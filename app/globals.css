@@ -1,0 +1,329 @@
+@import 'tailwindcss';
+
+/* ──────────────────────────────────────────────────────────
+   牛奶布艺 Milk Fabric · 设计令牌
+   核心：整块布从下被顶起。surface 必须亮于 base；阴影是紧贴边缘的
+   「布料折痕」(x=0, y 小, radius 小)，不是悬浮投影；高光是 radial。
+   强调色：青菜绿。
+   ────────────────────────────────────────────────────────── */
+:root {
+  /* 三层布料（档位 A · 极简） */
+  --mf-base: #f7f8f4; /* 整块布底色，略带青调 */
+  --mf-surface: #ffffff; /* 浮起表面（纯白） */
+  --mf-trough: #e7eae6; /* 凹槽（分段/Tab 容器） */
+
+  /* 冷灰偏青的阴影色（RGB，给 rgba 用） */
+  --mf-shadow: 56 71 60;
+
+  /* 青菜绿强调 */
+  --mf-accent: #19744c; /* 文字/图标用 */
+  --mf-accent-strong: #198253; /* 按钮填充（更深，白字更清晰） */
+  --mf-accent-deep: #106040; /* 渐变暗端 */
+  --mf-accent-soft: 78 169 107; /* RGB，用于淡色底/热力图 */
+  --mf-tint: #e3f4e8; /* 青菜绿淡色调面（tonal surface / 图标色块底） */
+
+  /* 文字 */
+  --mf-ink: #18362a; /* 主文字 */
+  --mf-secondary: #5d6b60; /* 次文字（≈60%） */
+
+  /* 状态色 */
+  --mf-danger: #d9534f;
+  --mf-warn: #e0a13a;
+
+  /* 高光 */
+  --mf-highlight: 255 255 255;
+
+  --radius: 19px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mf-base: #15171a; /* 亮蓝黑 */
+    --mf-surface: #232730; /* 再高一档 */
+    --mf-trough: #0f1114;
+    --mf-shadow: 0 0 0;
+    --mf-accent: #6fc488;
+    --mf-accent-strong: #4ea96b;
+    --mf-accent-deep: #3c9157;
+    --mf-accent-soft: 111 196 136;
+    --mf-tint: #1d2a21;
+    --mf-ink: #eef2ec;
+    --mf-secondary: #9aa89d;
+    --mf-highlight: 255 255 255;
+  }
+}
+
+/* 让 Tailwind 生成对应的颜色工具类（bg-base / text-accent 等） */
+@theme inline {
+  --color-base: var(--mf-base);
+  --color-surface: var(--mf-surface);
+  --color-trough: var(--mf-trough);
+  --color-accent: var(--mf-accent);
+  --color-accent-strong: var(--mf-accent-strong);
+  --color-tint: var(--mf-tint);
+  --color-ink: var(--mf-ink);
+  --color-secondary: var(--mf-secondary);
+  --color-danger: var(--mf-danger);
+  --color-warn: var(--mf-warn);
+  --radius-mf: var(--radius);
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei',
+    'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  background: var(--mf-base);
+  color: var(--mf-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'cv01', 'ss01';
+}
+
+/* 大标题收紧字距，质感更稳（参考设计语言：标题 -0.02em） */
+.tracking-title {
+  letter-spacing: -0.02em;
+}
+
+/* ── 扁平卡片（发丝描边，无阴影无高光）── */
+.mf-raised {
+  background: var(--mf-surface);
+  border: 1px solid rgba(var(--mf-shadow) / 0.1);
+  border-radius: var(--radius);
+  position: relative;
+}
+
+/* 选中凸起（Tab / 分段 / 键盘按键）——唯一保留的轻微上浮 */
+.mf-bump {
+  background: var(--mf-surface);
+  box-shadow: 0 1px 4px rgba(var(--mf-shadow) / 0.18);
+}
+
+/* 可按压：仅做缩放反馈（扁平，不改阴影） */
+.mf-pressable {
+  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mf-pressable:active {
+  transform: scale(0.98);
+}
+
+/* 菜品空图占位：暖青渐变 + 柔光，不再是死板灰块 */
+.mf-img-empty {
+  background:
+    radial-gradient(
+      ellipse at 50% 30%,
+      rgb(var(--mf-accent-soft) / 0.1) 0%,
+      transparent 70%
+    ),
+    var(--mf-trough);
+}
+
+/* 凹槽（分段选择器 / Tab Bar 容器） */
+.mf-trough {
+  background: var(--mf-trough);
+  border-radius: 999px;
+}
+
+/* 凹陷输入框 */
+.mf-inset {
+  background: var(--mf-trough);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 2px rgba(var(--mf-shadow) / 0.18);
+}
+
+/* 主要按钮填充（青菜绿实色，扁平） */
+.mf-accent-fill {
+  background: var(--mf-accent-strong);
+  color: #fff;
+}
+
+/* ── Dialog / Sheet 动画（替代 tailwindcss-animate） ── */
+@keyframes mf-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes mf-slide-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.mf-overlay[data-state='open'] {
+  animation: mf-fade-in 0.2s ease;
+}
+.mf-sheet[data-state='open'] {
+  animation: mf-slide-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (min-width: 640px) {
+  .mf-sheet[data-state='open'] {
+    animation: mf-fade-in 0.2s ease;
+  }
+}
+
+/* ── 设计 v2：分组列表 / 图标色块 / 色调面 / 描边 ── */
+
+/* iOS 内嵌分组列表：一个圆角容器，内部行用发丝线分隔 */
+.mf-list {
+  background: var(--mf-surface);
+  border: 1px solid rgba(var(--mf-shadow) / 0.1);
+  border-radius: 22px;
+  overflow: hidden;
+}
+.mf-row {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  padding: 0.85rem 1rem;
+  text-align: left;
+}
+/* 行间发丝分隔线，从图标右侧起（iOS inset）。用伪元素画 1px 线：
+   负 spread 的 inset box-shadow 在行高 < 2×spread 时会退化成整块涂色 */
+.mf-row + .mf-row {
+  position: relative;
+}
+.mf-row + .mf-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--mf-sep-inset, 0px);
+  height: 1px;
+  background: rgba(var(--mf-shadow) / 0.1);
+  pointer-events: none;
+}
+.mf-row-inset {
+  --mf-sep-inset: 3.9rem; /* 1rem 内边距 + 34px 图标 + 0.8rem 间距 */
+}
+.mf-row-press {
+  transition: background-color 0.15s ease;
+}
+.mf-row-press:active {
+  background: rgba(var(--mf-shadow) / 0.05);
+}
+
+/* 图标色块（行/卡片的前导标识，青菜绿调） */
+.mf-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--mf-tint);
+  color: var(--mf-accent);
+  flex: none;
+}
+
+/* 色调面卡片（柔和绿底，用于 hero / 强调区块） */
+.mf-tonal {
+  background: var(--mf-tint);
+  border-radius: var(--radius);
+  position: relative;
+}
+
+/* 描边卡片（极简扁平，制造层次对比） */
+.mf-outline {
+  background: var(--mf-surface);
+  border: 1px solid rgba(var(--mf-shadow) / 0.12);
+  border-radius: var(--radius);
+}
+
+/* 区块小标题 */
+.mf-section {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--mf-secondary);
+  padding-left: 0.25rem;
+}
+
+/* 文字省略 */
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ── 菜品无图占位：按名字散列的柔和色块 + 分类 emoji ── */
+.mf-dish-tile {
+  background:
+    radial-gradient(
+      ellipse at 50% 35%,
+      hsl(var(--tile-h, 140) 60% 92% / 0.9) 0%,
+      transparent 75%
+    ),
+    hsl(var(--tile-h, 140) 30% 95%);
+}
+@media (prefers-color-scheme: dark) {
+  .mf-dish-tile {
+    background:
+      radial-gradient(
+        ellipse at 50% 35%,
+        hsl(var(--tile-h, 140) 30% 26% / 0.9) 0%,
+        transparent 75%
+      ),
+      hsl(var(--tile-h, 140) 14% 18%);
+  }
+}
+
+/* 横向滑动的芯片栏：隐藏滚动条、两端留白可滑出屏幕 */
+.mf-rail {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-inline: 1rem;
+}
+.mf-rail::-webkit-scrollbar {
+  display: none;
+}
+
+/* 筛选芯片 */
+.mf-filter-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 2rem;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--mf-surface);
+  color: var(--mf-secondary);
+  border: 1px solid rgba(var(--mf-shadow) / 0.12);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.mf-filter-chip[aria-pressed='true'] {
+  background: var(--mf-accent-strong);
+  border-color: transparent;
+  color: #fff;
+}
+.mf-filter-chip .mf-count {
+  font-size: 0.6875rem;
+  opacity: 0.7;
+}
+
+/* 菜品行（44–48px 缩略图）：分隔线从缩略图右侧起 */
+.mf-row-dish {
+  --mf-sep-inset: 4.8rem;
+  padding-top: 0.6rem;
+  padding-bottom: 0.6rem;
+}

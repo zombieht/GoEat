@@ -1,0 +1,227 @@
+<p align="center">
+  <img src="public/icon-192.png" width="76" alt="饭搭子的猫咪饭碗标志">
+</p>
+
+<h1 align="center">饭搭子 GoEat</h1>
+
+<p align="center"><strong>家人一起点菜，轮流掌勺。</strong></p>
+
+<p align="center">
+  <a href="#快速部署">快速部署</a> ·
+  <a href="#第一顿饭">第一顿饭</a> ·
+  <a href="#备份与更新">备份与更新</a> ·
+  <a href="doc/API.md">API</a>
+</p>
+
+![GoEat 首页，左侧是近期饭局和掌勺人，右侧是可以直接加入饭局的今日灵感](doc/screenshots/home.jpg)
+
+**今晚吃什么？** 在家里的 NAS 或电脑上部署 GoEat，家人打开手机浏览器就能点菜。有人想吃清蒸鲈鱼，有人点了两份可乐鸡翅，掌勺的人只需看一张实时更新的菜单。
+
+内置 **324 道菜谱**和 **17 张厨房技巧图**，支持中英文切换。菜谱图片随应用提供，家庭数据和上传的照片保存在自己的设备上。
+
+**[v1.0.0 更新说明](CHANGELOG.md#v100)** · [智能图文菜谱](#智能图文菜谱) · [收藏与智能购物清单](#收藏与智能购物清单) · [添加到手机主屏幕](#添加到手机主屏幕)
+
+## 手机上点菜
+
+<p align="center">
+  <a href="doc/screenshots/login.jpg"><img width="32%" src="doc/screenshots/login.jpg" alt="登录页，选择家庭成员头像"></a>
+  <a href="doc/screenshots/order.jpg"><img width="32%" src="doc/screenshots/order.jpg" alt="饭局页，选择菜品并从底部查看全家菜单"></a>
+  <a href="doc/screenshots/book.jpg"><img width="32%" src="doc/screenshots/book.jpg" alt="图解菜谱，按菜名或分类查找做法"></a>
+</p>
+
+- **选头像登录** · 每位家人都有自己的账号，同一台设备也能切换成员。
+- **点菜和改份数** · 进入饭局，点菜图上的加号。手机上点底部的已点菜品汇总条，就能查看谁点了什么、各点了几份，关闭后可在原位置继续选菜。拿不定主意时，试试「随便来点」。
+- **找菜和继续浏览** · 菜品库和点菜页首批显示 12 道，下滑接近列表底部时自动加载下一页，每次最多追加 30 道。加载失败时可点击重试。搜索和分类覆盖整个菜品库。切回已访问的底部标签时，优先显示短期缓存并在后台核对数据。页面会尝试恢复上次的滚动位置，菜品库还会记住搜索词、分类和已加载的菜品。刷新页面或退出账号后清空这些浏览记录。
+- **边选边看做法** · 点菜图左上角的书本图标查看做法。也可以直接打开 `/cookbook` 浏览公开图册，无需登录，家庭私房菜不会出现在这里。
+
+## 快速部署
+
+使用 Docker Compose v2，支持 Linux AMD64 和 ARM64。镜像发布后，默认从 [GitHub Packages](https://github.com/zombieht/GoEat/pkgs/container/goeat) 拉取公开镜像，无需登录。查看 [最新版本](https://github.com/zombieht/GoEat/releases/latest) · [更新日志](CHANGELOG.md)。
+
+> [!IMPORTANT]
+> **默认手动更新**，Compose 不挂载 Docker 套接字。需要[网页一键更新](#网页一键更新)时，再按下方说明启用。
+
+**在 NAS 管理界面部署** · 新建 Compose 项目，粘贴 [docker-compose.yml](docker-compose.yml) 的完整内容，确认项目目录可持久保存 `./data`，检查挂载后启动。
+
+**在终端部署** · 下载配置到独立目录。
+
+```sh
+mkdir -p goeat && cd goeat
+curl -fsSL https://raw.githubusercontent.com/zombieht/GoEat/main/docker-compose.yml -o docker-compose.yml
+```
+
+确认配置后启动服务。
+
+```sh
+docker compose pull
+docker compose up -d
+docker compose ps
+```
+
+**打开家庭厨房** · 在同一局域网访问 `http://服务器局域网IP:3000`，例如 `http://192.168.1.10:3000`。在部署机器上可以直接打开 [localhost:3000](http://localhost:3000)。第一位完成初始化的成员是管理员，请先创建家庭，再分享地址。
+
+### 常用配置
+
+在 `docker-compose.yml` 同一目录的 `.env` 文件中按需设置。修改后执行 `docker compose up -d`。
+
+| 需求 | 设置 |
+| --- | --- |
+| 将访问端口改为 5173 | `GOEAT_PORT=5173` |
+| 使用最新正式版（默认） | `GOEAT_IMAGE=ghcr.io/zombieht/goeat:latest` |
+| 固定到指定版本 | `GOEAT_IMAGE=ghcr.io/zombieht/goeat:v1.0.0` |
+
+固定版本时，请把示例标签换成 [Releases](https://github.com/zombieht/GoEat/releases) 中已发布的版本。也可以使用 `sha-<完整提交哈希>` 标签。已有部署请沿用原数据目录、端口和容器名 `goeat`，避免重复创建服务。
+
+## 第一顿饭
+
+默认每天自动安排午餐和晚餐。想临时加一顿，点首页的「新建饭局」即可。
+
+1. **创建家庭**　设置家庭名称、管理员昵称和 6 位数字密码。点右上角头像进入「我的 → 家庭管理」，检查时区、注册开关和注册口令。
+2. **邀请家人**　家人在登录页点「注册」，填写昵称、设置密码，并按提示输入注册口令。下次点自己的头像登录即可。家人加入后可关闭注册。
+3. **选好今晚的菜**　从「近期饭局」进入晚餐，或在「今日灵感」点加号选择饭局。管理员可以调整饭局的重复日期、开饭时间和点菜截止时间。
+
+### 查看全家菜单
+
+手机上点底部的绿色汇总条，电脑上直接看右侧的「大家点了什么」。图里四个人点了四道菜，可乐鸡翅要做两份，所以一共是 **五份**。确认菜单和可用食材后，点「截止并开做」。
+
+![电脑端晚餐菜单，左侧选择分类，中间调整份数，右侧汇总四个人点的四道菜、五份餐](doc/screenshots/desktop.jpg)
+
+| 想做什么 | 去哪里 |
+| --- | --- |
+| 加入家里的拿手菜，导入或导出菜单 | 菜品库 |
+| 记录家里现有的食材 | 冰箱 |
+| 饭后评分、回看以前吃过什么 | 饭局 |
+| 看看家人各自下厨的次数 | 贡献墙 |
+| 接入快捷指令或 Home Assistant | 我的 → 开放 API，参阅 [API 文档](doc/API.md) |
+
+图中家庭成员和订单均为演示数据。上游图解由 AI 生成，可能与文字做法有差异，请结合实际情况判断。
+
+## 智能图文菜谱
+
+在「菜品库 → 添加 → 从菜谱链接导入」粘贴链接。管理员可在「我的 → 家庭管理 → 菜谱解析助手」配置并启用 LLM 辅助。启用后，网页内容会发给配置的模型。模型提取出有效的食材和步骤时，编辑器会自动切到「图文菜谱」。保存前请核对食材、用量和做法。无法提取完整结构时仍可使用普通文字。
+
+不配置模型也可以在添加菜品时选择「图文菜谱」，手动填写原方人数、食材和步骤。封面和难度可留空。GoEat 使用本地图标排版，不调用图片生成服务。已有内置菜品继续展示原图解。
+
+<p align="center">
+  <a href="doc/screenshots/recipe-card.jpg"><img width="300" src="doc/screenshots/recipe-card.jpg" alt="南派红烧肉图文菜谱导出示例，含封面、食材和分步做法"></a>
+</p>
+
+- **换算用量** · 打开已保存的菜谱，用加减按钮调整人数。原方人数不确定时按倍数换算。只有明确的数值会随之调整，步骤中的文字、原菜谱和订单保持不变。
+- **分享长图** · 点「保存长图」下载当前用量的 PNG。菜单导出和导入也会保留可编辑的图文信息。
+- **购物清单** · 点菜时每份对应一份原方。开启智能购物清单后，系统按点菜份数汇总图文菜谱的食材，扣除可换算的库存。范围、少许等不确定用量需人工核对。
+
+## 收藏与智能购物清单
+
+<p align="center">
+  <a href="doc/screenshots/library.jpg"><img width="32%" src="doc/screenshots/library.jpg" alt="菜品库的收藏和常吃分类"></a>
+  <a href="doc/screenshots/meal.jpg"><img width="32%" src="doc/screenshots/meal.jpg" alt="从饭局顶部打开智能购物清单"></a>
+  <a href="doc/screenshots/shopping.jpg"><img width="32%" src="doc/screenshots/shopping.jpg" alt="全家共享待购食材、用量和已买进度"></a>
+</p>
+
+**收藏** · 在菜品库或点菜页点爱心，两个页面都能用「收藏」筛选。点击后爱心立即变色，保存失败会恢复并提示。收藏跟随个人账号。「常吃」按本人点过这道菜的已完成饭局数排序，次数相同优先展示最近的，最多显示 12 道。同一顿点多份只算一次。
+
+**开启购物清单** · 管理员进入「我的 → 家庭管理 → 家庭设置」，打开「智能购物清单」并保存。默认关闭。开启后，全家都能从饭局顶部进入该顿饭的清单。关闭后隐藏入口、停止访问，保留已有记录。
+
+1. 点菜后，清单在本地解析菜谱，合并相同食材，按份数估算用量。无需配置 AI 服务。录入私房菜时，在做法中单独写一行「食材」，下面每行写一项，例如「土豆 200 克」，再用「步骤」另起一段。
+2. 用量明确时扣除未过期的库存。例如两份菜共需 400 克土豆，冰箱里有半斤，清单会提示还要买 150 克。单位不匹配、原料不完整或用量含糊时，请核对原菜谱，手动补充或忽略条目。
+3. 买到后点选食材，全家同步进度。点菜或库存变动后请重新核对清单。勾选不会把采购项写入冰箱，也不会扣减实际库存。
+
+### 添加到手机主屏幕
+
+在生产环境通过 **HTTPS** 打开 GoEat，进入「我的 → 添加到主屏幕」。支持安装提示的浏览器可直接安装。iPhone 或 iPad 请用 Safari 的「分享 → 添加到主屏幕」。开发测试可用 `localhost`，普通局域网 IP 的 HTTP 地址仍可在线点菜，但无法启用离线缓存。
+
+联网打开 `/cookbook` 并点开图解大图后，断网重新打开应用可查看已缓存的公开图解，最多保留 12 张大图和 96 张菜品缩略图。浏览器可能回收缓存。离线功能不会缓存家庭页面、上传文件或 API 数据，点菜和共享购物仍需连接服务器。
+
+## 备份与更新
+
+### 先备份数据
+
+在 Compose 项目目录执行以下命令。备份完成后请将压缩包移到安全位置，其中包含家庭数据和会话密钥。
+
+```sh
+docker compose stop goeat
+tar -czf "goeat-data-$(date +%Y%m%d-%H%M%S).tar.gz" ./data
+docker compose start goeat
+```
+
+请完整保留 `./data`。数据库位于 `data/app.db`，上传文件位于 `data/uploads`。另行保存 Compose 配置和自定义的 `.env`。
+
+### 网页一键更新
+
+适用于标准 Linux Docker Engine、官方 `latest` 镜像和默认容器主机名。固定版本或本地构建请使用[手动更新](#手动更新)。
+
+仅在可信主机上启用。套接字允许容器控制宿主机 Docker。要启用，请在 `docker-compose.yml` 的 `volumes` 下取消 `- /var/run/docker.sock:/var/run/docker.sock` 这一行的注释，执行 `docker compose up -d goeat`。
+
+1. 管理员在「我的 → 家庭管理 → 关于与更新」点「检查更新」，应用会比较当前镜像与 GHCR 上 `latest` 的摘要。
+2. 有新版时先完成备份，再点「立即更新」。拉取并核对镜像后，服务会短暂停机。更新期间请勿同时运行 Compose 操作。
+3. 临时容器 `goeat-update` 会保留数据挂载、端口、网络和环境配置。新容器通过健康检查后，旧容器会被删除，页面自动刷新。
+
+若启动或健康检查失败，更新助手会尝试恢复原容器。**恢复容器不会回滚数据库迁移**，必要时请从备份恢复数据。更新期间可运行 `docker logs -f goeat-update` 查看进度。如果宿主机重启打断更新，请用 `docker ps -a` 检查 `goeat` 和 `goeat-previous-*`，避免两个实例同时写入数据库。
+
+### 手动更新
+
+备份后，在原 Compose 项目目录执行以下命令。使用固定版本时，先修改 `.env` 中的镜像标签。
+
+```sh
+docker compose pull goeat
+docker compose up -d goeat
+docker compose logs --tail=50 goeat
+```
+
+## 开发与发布
+
+<details>
+<summary><strong>本机运行、测试与反向代理</strong></summary>
+
+
+推荐 Node.js 22 或 24。在项目根目录运行以下命令。
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+打开 [家庭厨房](http://localhost:5173/) 或 [图解菜谱](http://localhost:5173/cookbook)。如需让同一可信内网的手机访问，请停止本机服务，改用 `npx next start -H 0.0.0.0 -p 5173`。
+
+- **开发与测试**　运行 `npm run dev` 开发，运行 `npm test` 测试。生产构建会预生成 `public/thumbnails/` 中的预览图，无需备份这个目录。
+- **开发中新增数据库字段**　热更新不会重新执行启动迁移。若开发服务器运行期间新增了 `drizzle/` 迁移，先备份数据，再重启开发服务器，或在相同的 `DATA_DIR` 下执行 `npm run db:migrate`。
+- **本地构建镜像**　在源码目录的 `docker-compose.yml` 中注释 `image:`，取消 `build: .` 的注释，然后运行 `docker compose up -d --build`。
+- **反向代理**　实时同步使用 `/api/sync`。建议关闭该路径的响应缓冲并允许长连接。推送不可用时，浏览器会约每 3 秒轮询一次。标签页进入后台时暂停，返回前台时恢复。
+- **同步和缓存**　有在线订阅时，服务端监听 SQLite 数据库和 WAL 文件，合并短时间内的写入后读取已提交的版本。每 4 秒额外核对一次，兼容不支持文件通知的挂载目录。首页、饭局、菜品库、冰箱和贡献墙复用服务端查询结果，最长 30 秒，相关数据版本变化后立即失效。涉及个人点菜的查询按成员隔离。
+
+</details>
+
+<details>
+<summary><strong>发布正式版本到 GitHub Release 和 GHCR</strong></summary>
+
+[发布工作流](.github/workflows/packages.yml) 仅在新建并推送 `v主版本.次版本.修订号` 格式的标签时发布。普通分支推送、合并 PR、修改或删除已有标签，以及 `v1.0`、`v1.0.0-beta.1` 等标签均不会发布。
+
+1. 将 `package.json` 和 `package-lock.json` 的项目版本同步为 `1.0.0`。在 [CHANGELOG.md](CHANGELOG.md) 顶部新增与标签完全一致的二级标题，例如 `## v1.0.0`。用中文写本版变化和升级注意事项。正文可用三级标题、列表和代码块，到下一个二级标题或文件末尾结束。
+2. 运行 `node scripts/release-notes.mjs v1.0.0` 预览将写入 Release 的正文。标签与项目版本不一致、标题缺失、重复或正文为空时，工作流会在构建镜像前停止。
+3. 在干净目录中运行 `npm ci`、`npm test`、`npm run lint -- --max-warnings=0` 和 `npm run build`。再运行 `docker build --pull --target deps .`，用 Dockerfile 中的 Node.js 和 npm 检查依赖能否干净安装。若 `npm ci` 提示锁文件缺少条目，请用镜像对应版本的 npm 在干净目录中运行 `npm install --package-lock-only --ignore-scripts`，检查并提交锁文件差异，再次验证。
+4. 确认目标提交包含更新日志、提取脚本和工作流，再创建并推送未使用的版本标签。下列命令会触发正式发布，请替换示例版本号。
+
+```sh
+git tag -a v1.0.0 -m "GoEat v1.0.0"
+git push origin refs/tags/v1.0.0
+```
+
+[Actions](https://github.com/zombieht/GoEat/actions) 在 AMD64 和 ARM64 上分别构建并测试镜像，验证 Compose 启动、图册和数据库。v1.0.0 使用全新数据目录验证启动，另在 AMD64 上检查可选的 Docker 套接字和端口配置，不依赖已发布的旧镜像。两种架构都通过后，GHCR 发布版本标签、`latest` 和提交哈希标签。容器内版本号取自 Git 标签。
+
+镜像发布成功后，Actions 从**该标签指向的提交**读取中文更新说明，附上该版本的镜像拉取命令，创建 GitHub Release。重跑工作流时会保留已存在的 Release。工作流使用内置的 `GITHUB_TOKEN`，无需另行配置个人令牌。
+
+</details>
+
+## 数据来源与授权
+
+- 家庭点菜功能基于 [GanCook](https://github.com/Gloridust/GanCook) 提交 `03bd9b5cc1562f120c26abb53f62bec3ae64460a`。保留 [MIT 授权](LICENSE)。更多功能见[上游说明](doc/GanCook.md)和 [API 文档](doc/API.md)，部署以本页为准。
+- 图文来自 [king-jingxiang/HowToCook](https://github.com/king-jingxiang/HowToCook/tree/5eacdadecac3708c3ec59aa2bcd32aaaa804e22e)，保留 [MIT 授权](public/HowToCook-LICENSE.txt)。原始文字菜谱来自 [Anduin2017/HowToCook](https://github.com/Anduin2017/HowToCook)，见[原始许可](public/HowToCook-original-LICENSE.txt)。
+
+<details>
+<summary><strong>维护内置菜谱和图册</strong></summary>
+
+- 图册使用站点 images-1k 资源，红烧鱼头取自同一仓库的 JPEG。使用 `node scripts/catalog.mjs <图片版仓库路径> <按分类组织的JPEG目录>` 生成本地 WebP 封面、长图和 `lib/catalog.json`。图片版仓库完成 Git LFS 拉取后也可用其 public/images/dishes 作为图片目录。
+- 菜品库首次安装由 `lib/db/catalog.ts` 执行，厨房技巧只进入图册。安装标识防止重启时覆盖家庭编辑或恢复已删除菜品。调整内置菜谱后，已有数据库需单独迁移。
+
+</details>

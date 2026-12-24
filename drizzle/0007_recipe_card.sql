@@ -1,0 +1,1 @@
+ALTER TABLE `dishes` ADD `recipe_card` text;

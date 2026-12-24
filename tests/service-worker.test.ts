@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { runInNewContext } from 'node:vm'
+
+const source = readFileSync('public/sw.js', 'utf8')
+const origin = 'https://goeat.test'
+
+type FetchEvent = {
+  request: Request
+  respondWith: (response: Promise<Response>) => void
+  waitUntil: (write: Promise<void>) => void
+}
+
+function worker(put: (request: Request) => Promise<void>) {
+  let fetchHandler: (event: FetchEvent) => void
+  const entries = new Set<Request>()
+  let scans = 0
+  const cache = {
+    match: async () => undefined,
+    async put(request: Request) {
+      await put(request)
+      entries.add(request)
+    },
+    async keys() {
+      scans++
+      return [...entries]
+    },
+    delete: async (request: Request) => entries.delete(request),
+  }
+  runInNewContext(source, {
+    URL,
+    setTimeout,
+    caches: { open: async () => cache },
+    fetch: async () => new Response('image', { headers: { 'Content-Type': 'image/webp' } }),
+    self: {
+      location: { origin },
+      addEventListener(type: string, callback: typeof fetchHandler) {
+        if (type === 'fetch') fetchHandler = callback
+      },
+    },
+  })
+  function load(path: string) {
+    let response: Promise<Response> | undefined
+    let write: Promise<void> | undefined
+    fetchHandler({
+      request: new Request(origin + path),
+      respondWith(value) { response = value },
+      waitUntil(value) { write = value },
+    })
+    return { response, write }
+  }
+  return { load, entries, scans: () => scans }
+}
+
+test('图片响应不等待缓存写入，写入失败仍能显示', { timeout: 2000 }, async () => {
+  let reject!: () => void
+  const pending = new Promise<void>((_, fail) => { reject = fail })
+  const { load } = worker(() => pending)
+  const { response, write } = load('/recipes/0123456789abcdef.webp')
+  assert.equal(await (await response)?.text(), 'image')
+  reject()
+  await write
+})
+
+test('并发请求批量清理，独立限制图解和缩略图，不缓存家庭请求', async () => {
+  const { load, entries, scans } = worker(async () => {})
+  for (const path of ['/api/uploads/a.webp', '/home', '/recipes/0123456789abcdef.webp?v=1']) {
+    assert.equal(load(path).response, undefined)
+  }
+  const writes = []
+  for (let i = 0; i < 100; i++) {
+    const id = String(i).padStart(16, '0')
+    writes.push(load('/thumbnails/' + id + '-384.webp').write)
+    if (i < 15) writes.push(load('/recipes/' + id + '.webp').write)
+  }
+  await Promise.all(writes)
+  assert.equal(scans(), 1)
+  assert.equal(entries.size, 108)
+  assert.equal([...entries].filter((req) => req.url.includes('/recipes/')).length, 12)
+})

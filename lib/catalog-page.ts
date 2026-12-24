@@ -1,0 +1,103 @@
+import type Database from 'better-sqlite3'
+import type { DishPreview } from './dish-list'
+import { sortTagCounts } from './dish-categories'
+
+export type Filters = {
+  query?: string
+  tag?: string
+  ids?: string[]
+  ranked?: boolean
+  archived?: boolean
+}
+export type DishPage = { items: DishPreview[]; total: number }
+export type Catalog = {
+  first: DishPage
+  version: string
+  archived: number
+  tags: { tag: string; count: number }[]
+  mode: 'list' | 'grid'
+}
+type RawDish = Omit<DishPreview, 'tags' | 'hasInstructions'> & {
+  tags: string | null
+  hasInstructions: number
+}
+
+export function readPage(
+  sqlite: Database.Database,
+  filter: Filters,
+  offset = 0,
+  limit = 30,
+): DishPage {
+  const params: Record<string, string> = {
+    status: filter.archived ? 'archived' : 'active',
+  }
+  const clauses = ['d.status=@status']
+  if (filter.tag) {
+    params.tag = filter.tag
+    clauses.push('EXISTS (SELECT 1 FROM json_each(d.tags) WHERE value=@tag)')
+  }
+  const words =
+    filter.query?.trim().toLowerCase().split(/\s+/).filter(Boolean) ?? []
+  if (words.length) {
+    params.words = JSON.stringify(words)
+    clauses.push(`NOT EXISTS (SELECT 1 FROM json_each(@words) AS word
+    WHERE instr(lower(d.name || ' ' || coalesce(d.description,'') || ' ' ||
+      coalesce((SELECT group_concat(value,' ') FROM json_each(d.tags)),'')),word.value)=0)`)
+  }
+  let join = ''
+  let sort = 'd.created_at DESC,d.id DESC'
+  if (filter.ids) {
+    if (!filter.ids.length) return { total: 0, items: [] }
+    params.ids = JSON.stringify([...new Set(filter.ids)])
+    join = 'JOIN json_each(@ids) requested ON d.id=requested.value'
+    if (filter.ranked) sort = 'requested.key'
+  }
+  const from = 'FROM dishes d ' + join + ' WHERE ' + clauses.join(' AND ')
+  const total = sqlite
+    .prepare('SELECT count(*) ' + from)
+    .pluck()
+    .get(params) as number
+  const page = sqlite
+    .prepare(
+      `SELECT d.id,d.name,d.description,d.tags,d.image_path AS imagePath,
+   coalesce(d.instructions,'') <> '' AS hasInstructions ${from}
+   ORDER BY ${sort} LIMIT @limit OFFSET @offset`,
+    )
+    .all({ ...params, limit, offset }) as RawDish[]
+  const items = page.map((d) => ({
+    ...d,
+    tags: d.tags ? JSON.parse(d.tags) : null,
+    hasInstructions: Boolean(d.hasInstructions),
+  }))
+  return { total, items }
+}
+
+export function readCatalog(
+  sqlite: Database.Database,
+  version: string,
+): Catalog {
+  const first = readPage(sqlite, {}, 0, 12)
+  const stats = sqlite
+    .prepare(
+      `SELECT t.value AS tag,count(*) AS count
+   FROM dishes d,json_each(d.tags) t WHERE d.status='active' GROUP BY t.value`,
+    )
+    .all() as { tag: string; count: number }[]
+  const archived = sqlite
+    .prepare("SELECT count(*) FROM dishes WHERE status='archived'")
+    .pluck()
+    .get() as number
+  const images = sqlite
+    .prepare(
+      "SELECT count(*) FROM dishes WHERE status='active' AND image_path IS NOT NULL",
+    )
+    .pluck()
+    .get() as number
+  return {
+    first,
+    version,
+    archived,
+    tags: sortTagCounts(stats),
+    mode: images * 2 >= first.total ? 'grid' : 'list',
+  }
+}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f7f8f4" />
+    <title>饭搭子 · GoEat</title>
+    <style>
+      body {
+        margin: 3rem auto;
+        padding: 0 20px;
+        max-width: 680px;
+        background: #f7f8f4;
+        color: #19372c;
+        font: 16px/1.6 system-ui;
+      }
+      button {
+        padding: 12px 24px;
+        border-radius: 24px;
+        border: none;
+        background: #147550;
+        color: white;
+        font: inherit;
+      }
+      section {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+        gap: 12px;
+        margin-top: 24px;
+      }
+      img {
+        display: block;
+        width: 100%;
+        border-radius: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <strong>饭搭子 · GoEat</strong>
+    <h1>暂时连不上家庭厨房</h1>
+    <p>
+      请检查家里的网络和服务器。离线时可以打开下方已缓存的图解菜谱，点菜和购物清单需要联网。
+    </p>
+    <button>重新连接</button>
+    <section></section>
+    <script>
+      if (!navigator.language.startsWith('zh')) {
+        document.documentElement.lang = 'en'
+        document.querySelector('h1').textContent = 'Kitchen unavailable'
+        document.querySelector('p').textContent =
+          'Check your connection and server. Cached recipe images are available below. Orders and shopping require a connection.'
+        document.querySelector('button').textContent = 'Retry'
+      }
+      document.querySelector('button').onclick = () => location.reload()
+      caches
+        .open('goeat-public-v1')
+        .then((cache) => cache.keys())
+        .then((keys) => {
+          for (const key of keys.reverse()) {
+            const url = new URL(key.url)
+            if (
+              url.origin !== location.origin ||
+              !/^\/recipes\/[a-f0-9]{16}\.webp$/.test(url.pathname)
+            )
+              continue
+            const link = document.createElement('a')
+            link.href = url.href
+            const image = new Image()
+            image.alt = 'GoEat'
+            image.src = url.href
+            link.append(image)
+            document.querySelector('section').append(link)
+          }
+        })
+    </script>
+  </body>
+</html>

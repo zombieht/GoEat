@@ -1,0 +1,26 @@
+services:
+  goeat:
+    # 默认从 GitHub Packages 拉取公开镜像，支持 AMD64 和 ARM64。
+    # 更新：docker compose pull && docker compose up -d
+    image: ${GOEAT_IMAGE:-ghcr.io/zombieht/goeat:latest}
+    # 本地构建：在源码目录注释上面的 image，取消下一行注释，再运行 docker compose up -d --build。
+    # build: .
+    container_name: goeat
+    restart: unless-stopped
+    ports:
+      # 默认访问 http://服务器IP:3000。自定义端口可在 .env 中设置 GOEAT_PORT=5173。
+      - "${GOEAT_PORT:-3000}:3000"
+    volumes:
+      # 数据库、上传图片和自动生成的密钥。备份前请停服并复制整个 ./data 目录。
+      - ./data:/data
+      # 网页一键更新需要 Docker 管理权限，默认关闭。仅在可信主机上取消下一行注释。
+      # - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      # 可选。首次启动自动生成密钥并保存到 /data。
+      TZ: Asia/Shanghai
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/setup').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      start_period: 30s
+      timeout: 8s
+      retries: 3

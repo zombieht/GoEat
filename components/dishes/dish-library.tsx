@@ -1,0 +1,185 @@
+'use client'
+import type { Catalog } from '@/lib/catalog-page'
+import { useCatalog, useArchived } from '@/components/dishes/catalog-browser'
+import { Favorite } from '@/components/dishes/preferences'
+
+import { memo, useMemo, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { useT } from '@/components/i18n-provider'
+import { DishCard, DishRow } from '@/components/dishes/dish-card'
+import { DishForm } from '@/components/dishes/dish-form'
+import { LazyDish } from './lazy-dish'
+import type { DishPreview } from '@/lib/dish-list'
+import { DishFilterBar, NoMatch } from '@/components/dishes/dish-filter'
+import { ViewModeToggle, useViewMode } from '@/components/dishes/view-mode'
+import { List } from '@/components/ui/list'
+import type { Dish } from '@/lib/db/schema'
+
+type LibraryDish = DishPreview
+
+const LibraryItem = memo(function LibraryItem({
+  dish,
+  grid,
+  dimmed,
+  select,
+}: {
+  dish: LibraryDish
+  grid: boolean
+  dimmed: boolean
+  select: (dish: LibraryDish) => void
+}) {
+  const onClick = () => select(dish)
+  const favorite = !dimmed && <Favorite floating={grid} dish={dish} />
+  return grid ? (
+    <div className="relative min-w-0">
+      <DishCard dish={dish} dimmed={dimmed} onClick={onClick} />
+      {favorite}
+    </div>
+  ) : (
+    <DishRow dish={dish} dimmed={dimmed} onClick={onClick} trailing={favorite} />
+  )
+})
+
+const LibraryItems = memo(function LibraryItems({
+  list,
+  dimmed = false,
+  grid,
+  select,
+}: {
+  list: LibraryDish[]
+  dimmed?: boolean
+  grid: boolean
+  select: (dish: LibraryDish) => void
+}) {
+  const items = list.map((dish) => (
+    <LibraryItem
+      key={dish.id}
+      dish={dish}
+      dimmed={dimmed}
+      grid={grid}
+      select={select}
+    />
+  ))
+  return grid ? (
+    <div className="dish-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+      {items}
+    </div>
+  ) : (
+    <List>{items}</List>
+  )
+})
+
+export function DishLibrary({
+  catalog,
+  meId,
+  isAdmin,
+}: {
+  catalog: Catalog
+  meId: string
+  isAdmin: boolean
+}) {
+  const t = useT()
+  const { query, setQuery, tag, setTag, tags, visible, more, empty } =
+    useCatalog(catalog)
+  const archived = useArchived(catalog)
+  const [mode, setMode] = useViewMode(
+    'goeat.dishes.view',
+    catalog.mode,
+    'gancook.dishes.view',
+  )
+
+  // 整页只挂一个编辑表单 / 详情弹窗（菜多时每道菜一个实例会很卡）
+  const [selected, setSelected] = useState<LibraryDish | null>(null)
+
+  const suggestedTags = useMemo(() => tags.map((x) => x.tag), [tags])
+
+  const [editing, setEditing] = useState<Dish | null>(null)
+  const canManage = (d: Dish) => d.createdBy === meId || isAdmin
+  return (
+    <div className="dish-browser">
+      <div className="sticky top-0 z-20 -mx-4 mb-4 bg-base/92 px-4 pb-3 pt-2 backdrop-blur-md">
+        <DishFilterBar
+          query={query}
+          onQuery={setQuery}
+          tag={tag}
+          onTag={setTag}
+          tags={tags}
+          total={catalog.first.total}
+          trailing={<ViewModeToggle mode={mode} onChange={setMode} />}
+        />
+      </div>
+
+      {empty && catalog.first.total > 0 ? (
+        <NoMatch
+          tag={query ? null : tag}
+          onReset={() => {
+            setQuery('')
+            setTag(null)
+          }}
+        />
+      ) : (
+        <LibraryItems list={visible} grid={mode === 'grid'} select={setSelected} />
+      )}
+
+      {more}
+      {catalog.archived > 0 && (
+        <div className="mt-7">
+          <button
+            type="button"
+            onClick={archived.toggle}
+            className="mf-section mb-3 inline-flex items-center gap-1"
+          >
+            {t('dishes.archivedN', { n: catalog.archived })}
+            <ChevronDown
+              className={`h-4 w-4 transition-transform ${archived.open ? 'rotate-180' : ''}`}
+            />
+          </button>
+          {archived.open && (
+            <LibraryItems
+              list={archived.visible}
+              dimmed
+              grid={mode === 'grid'}
+              select={setSelected}
+            />
+          )}
+          {archived.more}
+        </div>
+      )}
+
+      {editing && canManage(editing) ? (
+        <DishForm
+          key={editing.id}
+          mode="edit"
+          dish={editing}
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditing(null)
+          }}
+          suggestedTags={suggestedTags}
+        />
+      ) : (
+        selected && (
+          <LazyDish
+            key={selected.id}
+            id={selected.id}
+            name={selected.name}
+            onClose={() => setSelected(null)}
+            footer={(dish) =>
+              canManage(dish) && (
+                <button
+                  className="mf-outline w-full py-3"
+                  onClick={() => {
+                    setSelected(null)
+                    setEditing(dish)
+                  }}
+                >
+                  {t('dishform.editTitle')}
+                </button>
+              )
+            }
+          />
+        )
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,391 @@
+button:enabled,
+a[href] {
+  cursor: pointer;
+}
+:is(a, button):focus-visible {
+  outline: 3px solid var(--mf-accent);
+  outline-offset: 2px;
+}
+.kitchen-header {
+  background: var(--mf-surface);
+  border-bottom: 1px solid rgb(var(--mf-shadow) / 0.09);
+}
+.kitchen-header > div,
+.kitchen-content {
+  width: min(1160px, 92%);
+  margin: auto;
+}
+.kitchen-header > div,
+.kitchen-header nav,
+.kitchen-header nav a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.kitchen-header > div {
+  height: 76px;
+}
+.kitchen-header nav {
+  gap: clamp(22px, 3vw, 48px);
+  height: 100%;
+}
+.kitchen-header nav a {
+  height: 100%;
+  gap: 8px;
+  touch-action: manipulation;
+  color: var(--mf-secondary);
+  font-weight: 600;
+  font-size: 15px;
+  position: relative;
+}
+.kitchen-header nav a:is(:hover, [aria-current]),
+.home-title :is(button, a):hover {
+  color: var(--mf-accent);
+}
+.kitchen-header nav a[aria-current]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: currentColor;
+  border-radius: 4px;
+}
+.tab-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.kitchen-header nav a:is(:active, :has([data-pending])) {
+  color: var(--mf-accent);
+}
+.kitchen-header
+  nav:has([data-pending])
+  a[aria-current]:not(:has([data-pending])) {
+  color: var(--mf-secondary);
+}
+.kitchen-header nav:has([data-pending]) a[aria-current]::after {
+  display: none;
+}
+.kitchen-header nav a:active .tab-icon,
+.tab-icon[data-pending] {
+  background: var(--mf-tint);
+  border-radius: 10px;
+  box-shadow: 0 0 0 5px var(--mf-tint);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tab-icon[data-pending] svg {
+    animation: tab-wait 650ms ease-in-out 180ms infinite alternate;
+  }
+  @keyframes tab-wait {
+    to {
+      opacity: 0.45;
+    }
+  }
+}
+.kitchen-content {
+  padding: 28px 0 72px;
+  max-width: 800px;
+}
+.kitchen-content:has(.family-banner, .dish-browser, .order-layout) {
+  max-width: 1160px;
+}
+.family-banner {
+  background: #e0f4cf;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 26px;
+  padding: 30px 40px;
+  margin-bottom: 28px;
+  color: #17442d;
+}
+.family-banner::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 38%;
+  background: url(/kitchen/family.webp) no-repeat right bottom/100% auto;
+  mask-image: linear-gradient(90deg, transparent, black 14%);
+  z-index: -1;
+}
+.family-banner h1 {
+  font-size: clamp(26px, 2.65vw, 36px);
+  line-height: 1.3;
+  font-weight: 800;
+  margin: 10px 0 5px;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.family-banner :is(h1, p) {
+  max-width: 42%;
+}
+.family-banner button {
+  border-radius: 99px;
+}
+.home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.17fr) minmax(0, 1fr);
+  gap: 32px;
+}
+.home-title,
+.home-title :is(h2, a, button) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.home-title {
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.home-title h2 {
+  font-size: 21px;
+  font-weight: 750;
+}
+.home-title h2 svg {
+  color: var(--mf-accent);
+  width: 22px;
+}
+.home-title :is(a, button) {
+  color: var(--mf-secondary);
+  font-size: 14px;
+  gap: 5px;
+  min-height: 32px;
+}
+.idea-add,
+.order-add {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: var(--mf-tint);
+  color: var(--mf-accent);
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  right: 10px;
+  bottom: 10px;
+}
+.order-add {
+  bottom: 52px;
+  background: var(--mf-accent-strong);
+  color: white;
+  box-shadow: 0 2px 6px #0002;
+}
+.idea-add:hover {
+  background: var(--mf-accent-strong);
+  color: white;
+}
+:is(.idea-card, a.mf-raised, button.mf-raised):hover {
+  border-color: var(--mf-accent);
+  box-shadow: 0 4px 16px rgb(var(--mf-shadow) / 0.07);
+}
+@media (min-width: 960px) {
+  .kitchen-content:has(.order-layout) .meal-head {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 24px;
+  }
+  .meal-head > div + div {
+    margin: 0;
+    border: 0;
+    padding: 0 0 0 24px;
+    border-left: 1px solid var(--mf-trough);
+  }
+  .order-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+    gap: 26px;
+  }
+  .order-summary {
+    position: sticky;
+    top: 18px;
+    max-height: calc(100dvh - 36px);
+    overflow: auto;
+    padding: 4px;
+  }
+  .order-jump {
+    display: none;
+  }
+  .dish-browser:has(.mf-rail) {
+    position: relative;
+    padding-left: 164px;
+    min-height: 70vh;
+  }
+  .dish-browser:has(.mf-rail) .dish-filters > div:first-child {
+    margin-bottom: 0;
+  }
+  .dish-browser .mf-rail {
+    position: absolute;
+    top: 8px;
+    left: -148px;
+    width: 146px;
+    flex-direction: column;
+    margin: 0;
+    padding: 6px;
+    background: var(--mf-surface);
+    border-radius: 18px;
+    max-height: 68vh;
+    overflow-y: auto;
+    gap: 3px;
+    border: 1px solid rgb(var(--mf-shadow) / 0.09);
+    scrollbar-width: thin;
+  }
+  .dish-browser .mf-rail::-webkit-scrollbar {
+    display: block;
+    width: 4px;
+  }
+  .dish-browser .mf-filter-chip {
+    justify-content: space-between;
+    border-radius: 12px;
+    border: 0;
+    height: 42px;
+    font-size: 14px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    overflow: auto;
+    text-align: left;
+  }
+  .dish-browser .mf-filter-chip:not([aria-pressed='true']):hover {
+    background: var(--mf-tint);
+  }
+}
+@media (max-width: 959px) {
+  .kitchen-header > div {
+    height: 62px;
+  }
+  .kitchen-header nav {
+    position: fixed;
+    z-index: 40;
+    inset: auto 0 0;
+    height: auto;
+    gap: 0;
+    padding: 8px 4% calc(8px + env(safe-area-inset-bottom));
+    background: var(--mf-surface);
+    box-shadow: 0 -1px 12px rgb(var(--mf-shadow) / 0.08);
+  }
+  .kitchen-header nav a {
+    flex: 1;
+    flex-direction: column;
+    font-size: 12px;
+    gap: 4px;
+    padding: 4px 0;
+  }
+  .kitchen-header nav a[aria-current]::after {
+    display: none;
+  }
+  .kitchen-content {
+    padding: 16px 0 calc(104px + env(safe-area-inset-bottom));
+  }
+  .kitchen-content:has(.order-jump) {
+    padding-bottom: calc(176px + env(safe-area-inset-bottom));
+  }
+  .home-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .family-banner {
+    padding: 22px;
+  }
+  .order-jump {
+    position: fixed;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    left: 4%;
+    width: 92%;
+    z-index: 30;
+    margin: 0;
+    background: var(--mf-tint);
+    box-shadow: 0 3px 16px #0002;
+  }
+  #who {
+    scroll-margin-top: 128px;
+  }
+}
+@media (max-width: 700px) {
+  .family-banner {
+    padding: 20px 20px 33%;
+    margin-bottom: 18px;
+  }
+  .family-banner::before {
+    background-image: url(/thumbnails/family.webp);
+    inset: 0;
+    mask-image: linear-gradient(to top, black 0%, black 32%, transparent 43%);
+  }
+  .family-banner :is(h1, p) {
+    max-width: 100%;
+  }
+  .family-banner p {
+    font-size: 13px;
+  }
+  .family-banner button {
+    margin-top: 12px;
+    height: 38px;
+  }
+  .home-title h2 {
+    font-size: 18px;
+  }
+  .home-title {
+    margin-bottom: 9px;
+  }
+  .idea-add {
+    bottom: 9px;
+  }
+}
+
+/* 内置长图生成的封面边缘带有图解文字，收紧取景范围。 */
+:is(.dish-browser, .idea-card) img[src*='howtocook-'] {
+  transform: scale(1.13);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-pressable,
+  .mf-filter-chip {
+    transition: none;
+  }
+  .mf-overlay,
+  .mf-sheet {
+    animation: none;
+  }
+}
+
+/* 已展开的长列表保留滚动高度，屏幕外的卡片推迟布局和绘制。 */
+@supports (content-visibility: auto) {
+  .dish-browser .mf-list > .mf-row-dish:nth-child(n + 13) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 3rem;
+  }
+}
+@supports (content-visibility: auto) and (width: 1cqw) {
+  .dish-browser .dish-grid {
+    container-type: inline-size;
+    --card-width: calc((100cqw - var(--dish-gap, 1rem)) / 2);
+  }
+  .dish-browser .dish-grid > :nth-child(n + 13) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto calc(var(--card-width) * 0.75 + 65px);
+  }
+  .order-layout .dish-grid {
+    --dish-gap: 0.75rem;
+  }
+  .order-layout .dish-browser .dish-grid > :nth-child(n + 13) {
+    contain-intrinsic-block-size: auto
+      calc((var(--card-width) - 2px) / 1.4 + 44px);
+  }
+  @media (min-width: 640px) {
+    .dish-browser .dish-grid {
+      --card-width: calc((100cqw - 2 * var(--dish-gap, 1rem)) / 3);
+    }
+  }
+  @media (min-width: 1024px) {
+    .kitchen-content:not(:has(.order-layout)) .dish-browser .dish-grid {
+      --card-width: calc((100cqw - 3rem) / 4);
+    }
+  }
+}
+
+/* Match the 4vw page gutter on narrow phones, including the nested chip rail. */
+@media (max-width: 399px) {
+  .dish-browser > .sticky,
+  .dish-filters .mf-rail {
+    margin-inline: -4vw;
+    padding-inline: 4vw;
+  }
+}
