@@ -166,7 +166,7 @@ body {
   animation: mf-slide-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @media (min-width: 640px) {
-  .mf-sheet[data-state='open'] {
+  .mf-sheet:not(.mf-bottom-sheet)[data-state='open'] {
     animation: mf-fade-in 0.2s ease;
   }
 }

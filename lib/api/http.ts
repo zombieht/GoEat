@@ -9,6 +9,7 @@ const MESSAGES: Record<string, string> = {
   badJson: 'Request body must be a JSON object',
   mealNotFound: 'Meal not found',
   dishNotFound: 'Dish not found',
+  orderQuantityInvalid: 'quantity must be 1 to order or 0 to cancel',
   orderClosed: 'Ordering is closed for this meal',
   dateFmt: 'date must be YYYY-MM-DD',
   timeFmt: 'time must be HH:MM',

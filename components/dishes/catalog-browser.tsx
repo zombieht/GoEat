@@ -126,6 +126,8 @@ export function useCatalog(catalog: Catalog, picked?: Set<string>) {
   const [tag, setTag] = useState<string | null>(
     picked ? null : memory.library.tag,
   )
+  // 最后一项被本人取消或被掌勺人移除时，「已点」入口会消失。
+  if (tag === PICKED && picked?.size === 0) setTag(null)
   useEffect(() => {
     if (!picked) memory.saveLibrary({ query, tag })
   }, [query, tag, picked, memory])

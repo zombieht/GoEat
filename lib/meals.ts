@@ -170,8 +170,6 @@ export type MealSummary = {
   participants: number
   /** 不同菜品数 */
   dishCount: number
-  /** 总份数 */
-  servings: number
   /** 点得最多的几道菜名 */
   topDishes: string[]
   /** 我点了几道（不同菜品数） */
@@ -183,7 +181,6 @@ export type MealSummary = {
 const EMPTY_SUMMARY: MealSummary = {
   participants: 0,
   dishCount: 0,
-  servings: 0,
   topDishes: [],
   mine: 0,
   rating: null,
@@ -203,7 +200,6 @@ export function mealSummaries(
       mealId: orders.mealId,
       participants: sql<number>`count(distinct ${orders.userId})`,
       dishCount: sql<number>`count(distinct ${orders.dishId})`,
-      servings: sql<number>`sum(${orders.quantity})`,
       mine: sql<number>`sum(case when ${orders.userId} = ${meId} then 1 else 0 end)`,
     })
     .from(orders)
@@ -214,7 +210,6 @@ export function mealSummaries(
     const s = out.get(r.mealId)!
     s.participants = r.participants
     s.dishCount = r.dishCount
-    s.servings = r.servings ?? 0
     s.mine = r.mine ?? 0
   }
 
@@ -222,13 +217,12 @@ export function mealSummaries(
     .select({
       mealId: orders.mealId,
       name: dishes.name,
-      n: sql<number>`sum(${orders.quantity})`,
     })
     .from(orders)
     .innerJoin(dishes, eq(orders.dishId, dishes.id))
     .where(inArray(orders.mealId, mealIds))
     .groupBy(orders.mealId, orders.dishId)
-    .orderBy(desc(sql`sum(${orders.quantity})`), asc(dishes.name))
+    .orderBy(desc(sql`count(*)`), asc(dishes.name))
     .all()
   for (const r of perDish) {
     const s = out.get(r.mealId)!

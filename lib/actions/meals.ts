@@ -11,7 +11,6 @@ import { notifyMealInBackground } from '@/lib/notify/dispatch'
 import {
   addOrdersFor,
   createMealFor,
-  setOrderQuantityFor,
   type CreateMealInput,
 } from '@/lib/services/meals'
 
@@ -85,25 +84,7 @@ function revalidateMeal(mealId: string) {
   revalidatePath('/home')
 }
 
-/**
- * 设置我在某饭局对某道菜的份数（0 = 取消）。仅在点菜开放且未截止时。
- * 份数支持「包子 ×5」这类早餐场景。
- */
-export async function setOrderQuantity(
-  mealId: string,
-  dishId: string,
-  quantity: number,
-): Promise<ActionResult> {
-  const t = await getT()
-  const me = await getCurrentUser()
-  if (!me) return { ok: false, error: t('err.loginRequired') }
-  const res = setOrderQuantityFor(me, mealId, dishId, quantity)
-  if (!res.ok) return { ok: false, error: t(`err.${res.code}`) }
-  revalidateMeal(mealId)
-  return { ok: true }
-}
-
-/** 一次点上多道菜（「随便来点」一键全点）。已点过的保持原份数。 */
+/** 一次点上多道菜（「随便来点」一键全点）。已点过的不会重复添加。 */
 export async function addOrders(
   mealId: string,
   dishIds: string[],

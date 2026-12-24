@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic'
 
 /**
  * 以令牌所属成员的身份点菜：
- * - { dishId, quantity }：设置份数（0 = 取消）
+ * - { dishId, quantity }：1 点菜，0 取消
  * - { dishIds: [...] }：一次点上多道（各 1 份，已点的不变）
  */
 export const POST = withApi<{ id: string }>(async (req, user, { id }) => {
@@ -15,7 +15,7 @@ export const POST = withApi<{ id: string }>(async (req, user, { id }) => {
   const res = Array.isArray(body.dishIds)
     ? addOrdersFor(user, id, body.dishIds.map(String))
     : body.dishId && body.quantity !== undefined
-      ? setOrderQuantityFor(user, id, String(body.dishId), Number(body.quantity))
+      ? setOrderQuantityFor(user, id, String(body.dishId), body.quantity)
       : ({ ok: false, code: 'badJson' } as const)
   if (!res.ok) return fail(res.code)
   revalidatePath(`/meals/${id}`)

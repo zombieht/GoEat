@@ -89,7 +89,7 @@ export function DishRow({
   )
   const cls = cn('mf-row mf-row-inset mf-row-dish', dimmed && 'opacity-50')
   if (trailing) {
-    // 尾部有自己的按钮（如点菜步进器）时，整行不能再是 button（避免按钮嵌套）
+    // 尾部有自己的按钮（如点菜按钮）时，整行不能再是 button（避免按钮嵌套）
     return (
       <div className={cls}>
         <button

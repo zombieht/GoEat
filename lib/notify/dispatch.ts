@@ -1,4 +1,5 @@
 import 'server-only'
+import { groupOrders } from '@/lib/order-groups'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { notifyChannels, type NotifyChannel } from '@/lib/db/schema'
@@ -11,7 +12,6 @@ import {
   buildRequest,
   responseError,
   type NotifyContext,
-  type NotifyDish,
 } from './format'
 import { getNotifyConfig } from './settings'
 
@@ -33,16 +33,6 @@ export function mealContext(mealId: string): NotifyContext | null {
   const { meal, cook, orders } = detail
   const tz = getSettings().timezone
   const cfg = getNotifyConfig()
-  const byDish = new Map<string, NotifyDish>()
-  for (const o of orders) {
-    let d = byDish.get(o.dishId)
-    if (!d) {
-      d = { name: o.dishName, total: 0, people: [] }
-      byDish.set(o.dishId, d)
-    }
-    d.total += o.quantity
-    d.people.push(o.quantity > 1 ? `${o.userName}×${o.quantity}` : o.userName)
-  }
   return {
     locale: cfg.locale,
     familyName: getSettings().familyName,
@@ -55,7 +45,11 @@ export function mealContext(mealId: string): NotifyContext | null {
       deadline: fmtTime(meal.orderDeadline, tz),
       minutesLeft: Math.max(0, Math.round((meal.orderDeadline - nowSec()) / 60)),
     },
-    dishes: [...byDish.values()].sort((a, b) => b.total - a.total),
+    dishes: groupOrders(orders).map(({ dish, people }) => ({
+      name: dish.dishName,
+      total: 1,
+      people: people.map((p) => p.userName),
+    })),
     cookName: cook?.name ?? null,
     link: mealLink(cfg.baseUrl, meal.id),
   }

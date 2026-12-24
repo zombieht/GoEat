@@ -11,10 +11,12 @@ export function LazyDish({
   name,
   onClose,
   footer,
+  bottomSheet,
 }: {
   id: string
   name: string
   onClose: () => void
+  bottomSheet?: boolean
   footer?: (dish: Dish) => ReactNode
 }) {
   const [dish, setDish] = useState<Dish | null>(null)
@@ -41,19 +43,33 @@ export function LazyDish({
   const toggle = (open: boolean) => {
     if (!open) onClose()
   }
-  if (dish)
-    return (
-      <DishDetails
-        dish={dish}
-        open
-        onOpenChange={toggle}
-        footer={footer?.(dish)}
-      />
-    )
   return (
     <Dialog open onOpenChange={toggle}>
-      <DialogContent title={name}>
-        {failed ? (
+      <DialogContent
+        title={dish?.name ?? name}
+        bottomSheet={bottomSheet}
+        className={
+          bottomSheet
+            ? 'flex max-h-[90dvh] flex-col'
+            : 'max-h-[90dvh] overflow-y-auto'
+        }
+      >
+        {dish ? (
+          <>
+            <div
+              className={
+                bottomSheet
+                  ? 'min-h-0 overflow-y-auto overscroll-contain'
+                  : undefined
+              }
+            >
+              <DishDetails dish={dish} />
+            </div>
+            {footer && (
+              <div className="shrink-0 pt-4 empty:hidden">{footer(dish)}</div>
+            )}
+          </>
+        ) : failed ? (
           <button
             className="mf-outline w-full py-3"
             onClick={() => {

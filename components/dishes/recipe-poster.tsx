@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useRef, useState } from 'react'
-import { Download, Minus, Plus } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { useLocale } from '@/components/i18n-provider'
 import { amountText, type RecipeCard } from '@/lib/recipe/card'
 import { RecipeArt } from './recipe-art'
@@ -41,7 +41,6 @@ function lines(text: string, limit: number) {
 function layout(
   name: string,
   card: RecipeCard,
-  factor: number,
   cover: boolean,
 ) {
   const title = lines(name, 10)
@@ -57,7 +56,7 @@ function layout(
       x: 28 + cell * (j + 0.5),
       y,
       names: lines(item.name, (cell - 5) / 14),
-      amounts: lines(amountText(item, factor), (cell - 5) / 13),
+      amounts: lines(amountText(item), (cell - 5) / 13),
     }))
     foods.push(...row)
     y +=
@@ -93,20 +92,6 @@ function Heading({ y, label }: { y: number; label: string }) {
   )
 }
 
-function servingsLabel(servings: string, factor: number, zh: boolean) {
-  const match = servings.match(
-    /^(\d+)(?:\s*([-–~至～])\s*(\d+))?\s*(人份?|份|servings?)?$/i,
-  )
-  if (!match)
-    return servings && factor !== 1 ? servings + ' × ' + factor : servings
-  const end = match[3] ? match[2] + Number(match[3]) * factor : ''
-  return (
-    Math.round(Number(match[1]) * factor) +
-    end +
-    (match[4] || (zh ? '人份' : ' servings'))
-  )
-}
-
 export function RecipePoster({
   name,
   card,
@@ -117,25 +102,21 @@ export function RecipePoster({
   imagePath: string | null
 }) {
   const zh = useLocale() === 'zh'
-  const original = card.servings.match(
-    /^([1-9]\d?)\s*(?:人份?|份|servings?)?$/i,
-  )
-  const base = original ? Number(original[1]) : 1
-  const [quantity, setQuantity] = useState(base)
-  const factor = quantity / base
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const ref = useRef<SVGSVGElement>(null)
   const id = useId().replace(/[^a-z0-9]/gi, '')
   const cover = imagePath ? '/api/uploads/' + imagePath : null
-  const page = layout(name, card, factor, Boolean(cover))
+  const page = layout(name, card, Boolean(cover))
   const { height } = page
   const meta = [
     card.difficulty &&
       (zh ? '难度 ' : '') +
         '★'.repeat(card.difficulty) +
         '☆'.repeat(5 - card.difficulty),
-    servingsLabel(card.servings, factor, zh),
+    /^\d+(?:[-–~至～]\d+)?$/.test(card.servings)
+      ? card.servings + (zh ? '人份' : ' servings')
+      : card.servings,
   ]
     .filter(Boolean)
     .join('    ·    ')
@@ -154,36 +135,7 @@ export function RecipePoster({
   }
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <div className="flex items-center rounded-full bg-trough">
-          <button
-            type="button"
-            aria-label={zh ? '减少份量' : 'Decrease quantity'}
-            className="grid size-10 place-items-center disabled:opacity-35"
-            disabled={busy || quantity <= 1}
-            onClick={() => setQuantity(quantity - 1)}
-          >
-            <Minus size={16} />
-          </button>
-          <output className="min-w-12 text-center font-semibold">
-            {original
-              ? zh
-                ? quantity + ' 人份'
-                : 'Serves ' + quantity
-              : zh
-                ? quantity + ' 倍量'
-                : quantity + '×'}
-          </output>
-          <button
-            type="button"
-            aria-label={zh ? '增加份量' : 'Increase quantity'}
-            className="grid size-10 place-items-center disabled:opacity-35"
-            disabled={busy || quantity >= 99}
-            onClick={() => setQuantity(quantity + 1)}
-          >
-            <Plus size={16} />
-          </button>
-        </div>
+      <div className="mb-3 flex justify-end text-sm">
         <button
           type="button"
           disabled={busy}
@@ -194,13 +146,6 @@ export function RecipePoster({
           {busy ? '…' : zh ? '保存长图' : 'Save PNG'}
         </button>
       </div>
-      {factor !== 1 && (
-        <p className="mb-2 text-xs text-secondary">
-          {zh
-            ? '仅换算食材表中的数值，做法沿用原文，不改变点菜份数。'
-            : 'Only ingredient quantities scale. Directions and orders stay unchanged.'}
-        </p>
-      )}
       {failed && (
         <p role="alert" className="mb-2 text-sm text-danger">
           {zh
@@ -370,7 +315,7 @@ export function RecipePoster({
       <ul className="sr-only">
         {card.ingredients.map((item, i) => (
           <li key={i}>
-            {item.name} {amountText(item, factor)}
+            {item.name} {amountText(item)}
           </li>
         ))}
       </ul>

@@ -180,7 +180,7 @@ export function PantryBoard({ items, today }: { items: PantryItem[]; today: stri
                           <div className="flex shrink-0 items-center gap-1 rounded-full bg-tint p-0.5">
                             <button
                               type="button"
-                              aria-label={t('picker.minus')}
+                              aria-label={t('pantry.decrease')}
                               disabled={qty <= 0}
                               onClick={() => bump(item, -1)}
                               className="flex h-8 w-8 items-center justify-center rounded-full text-accent active:bg-black/5 disabled:opacity-40"
@@ -192,7 +192,7 @@ export function PantryBoard({ items, today }: { items: PantryItem[]; today: stri
                             </span>
                             <button
                               type="button"
-                              aria-label={t('picker.plus')}
+                              aria-label={t('pantry.increase')}
                               onClick={() => bump(item, 1)}
                               className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-strong text-white"
                             >

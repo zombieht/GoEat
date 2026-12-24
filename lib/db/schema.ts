@@ -126,7 +126,7 @@ export const orders = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    // 份数（如「包子 ×5」）；同一人同一道菜只占一行，靠份数累加
+    // 每人每餐每道菜一行，新订单固定为 1，保留历史份数
     quantity: integer('quantity').notNull().default(1),
     note: text('note'),
     createdAt: integer('created_at').notNull().default(now),

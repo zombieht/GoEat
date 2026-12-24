@@ -13,7 +13,7 @@ import {
   memo,
 } from 'react'
 import { useRouter } from 'next/navigation'
-import { BookOpen, Check, Minus, Plus } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useT } from '@/components/i18n-provider'
 import { createOrderBatch } from '@/lib/order-batch'
@@ -28,70 +28,16 @@ import { List } from '@/components/ui/list'
 import { Button } from '@/components/ui/button'
 import type { DishPreview as PickDish } from '@/lib/dish-list'
 
-const MAX_QTY = 99
-
-function Stepper({
-  qty,
-  onChange,
-  compact,
-}: {
-  qty: number
-  onChange: (n: number) => void
-  compact?: boolean
-}) {
-  const t = useT()
-  const size = compact ? 'h-7 w-7' : 'h-8 w-8'
-  if (qty === 0) {
-    return (
-      <button
-        type="button"
-        onClick={() => onChange(1)}
-        aria-label={t('picker.add')}
-        className={cn(
-          size,
-          'flex shrink-0 items-center justify-center rounded-full border border-accent/40 text-accent active:bg-tint',
-        )}
-      >
-        <Plus className="h-4 w-4" strokeWidth={2.5} />
-      </button>
-    )
-  }
-  return (
-    <div className="flex shrink-0 items-center gap-1 rounded-full bg-tint p-0.5">
-      <button
-        type="button"
-        onClick={() => onChange(qty - 1)}
-        aria-label={t('picker.minus')}
-        className={cn(
-          size,
-          'flex items-center justify-center rounded-full text-accent active:bg-black/5',
-        )}
-      >
-        <Minus className="h-4 w-4" strokeWidth={2.5} />
-      </button>
-      <span className="min-w-[1.25rem] text-center text-sm font-semibold tabular-nums text-accent">
-        {qty}
-      </span>
-      <button
-        type="button"
-        onClick={() => onChange(Math.min(MAX_QTY, qty + 1))}
-        aria-label={t('picker.plus')}
-        className={cn(
-          size,
-          'flex items-center justify-center rounded-full bg-accent-strong text-white',
-        )}
-      >
-        <Plus className="h-4 w-4" strokeWidth={2.5} />
-      </button>
-    </div>
-  )
+export type OrderPickerHandle = {
+  flush: () => Promise<boolean>
+  remove: (dishId: string, scope: 'mine' | 'all') => Promise<boolean>
 }
 
 export function OrderPicker({
   mealId,
   catalog,
   initialQty,
-  flushRef,
+  pickerRef,
   onSave,
   deadline,
   recentDishIds,
@@ -102,7 +48,7 @@ export function OrderPicker({
   catalog: Catalog
   /** 我已点的：dishId → 份数 */
   initialQty: Record<string, number>
-  flushRef: React.Ref<() => Promise<boolean>>
+  pickerRef: React.Ref<OrderPickerHandle>
   onSave: (summary: OrderSummary) => void
   deadline: number
   /** 最近几天吃过的菜（「随便来点」时少推荐） */
@@ -118,11 +64,6 @@ export function OrderPicker({
   const [error, setError] = useState('')
   const [detail, setDetail] = useState<PickDish | null>(null)
   const queue = useRef<ReturnType<typeof createOrderBatch> | null>(null)
-  useImperativeHandle(
-    flushRef,
-    () => () => queue.current?.flush() ?? Promise.resolve(true),
-    [],
-  )
   const save = useRef(onSave)
   const failure = t('home.failed')
   useEffect(() => {
@@ -200,12 +141,30 @@ export function OrderPicker({
   )
 
   const change = useCallback(
-    (dishId: string, next: number) => {
+    (dishId: string, next: 0 | 1) => {
       setOptimistic((prev) => ({ ...prev, [dishId]: next }))
       setError('')
       queue.current?.set(dishId, next, deadline * 1000 - Date.now() < 1500)
     },
     [deadline],
+  )
+
+  useImperativeHandle(
+    pickerRef,
+    () => ({
+      flush: () => queue.current?.flush() ?? Promise.resolve(true),
+      remove: (dishId, scope) => {
+        const batch = queue.current
+        if (!batch) return Promise.resolve(false)
+        if (scope === 'all') {
+          setError('')
+          return batch.removeAll(dishId)
+        }
+        change(dishId, 0)
+        return batch.flush()
+      },
+    }),
+    [change],
   )
 
   if (catalog.first.total === 0) {
@@ -283,6 +242,7 @@ export function OrderPicker({
       {more}
       {detail && (
         <LazyDish
+          bottomSheet
           key={detail.id}
           id={detail.id}
           name={detail.name}
@@ -317,31 +277,32 @@ const OrderItem = memo(function OrderItem({
   d: PickDish
   n: number
   list: boolean
-  change: (id: string, next: number) => void
+  change: (id: string, next: 0 | 1) => void
   setDetail: (dish: PickDish) => void
 }) {
   const t = useT()
-  const hasInfo = (d: PickDish) =>
-    Boolean(d.hasInstructions || d.description || d.imagePath)
+  const picked = n > 0
+  const showDetail = () => setDetail(d)
+
+  const orderButton = (
+    <button
+      type="button"
+      className="order-add"
+      aria-label={t(picked ? 'picker.unpick' : 'picker.add') + ' ' + d.name}
+      onClick={() => change(d.id, picked ? 0 : 1)}
+    >
+      {picked ? <Check size={19} strokeWidth={3} /> : <Plus size={19} />}
+    </button>
+  )
 
   return list ? (
     <DishRow
       dish={d}
-      onClick={() => change(d.id, n > 0 ? 0 : 1)}
+      onClick={showDetail}
       trailing={
         <span className="flex items-center gap-1.5">
           <Favorite dish={d} />
-          {hasInfo(d) && (
-            <button
-              type="button"
-              onClick={() => setDetail(d)}
-              aria-label={t('picker.howTo')}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-secondary/70 active:bg-black/5"
-            >
-              <BookOpen className="h-[17px] w-[17px]" />
-            </button>
-          )}
-          <Stepper qty={n} onChange={(v) => change(d.id, v)} />
+          {orderButton}
         </span>
       }
     />
@@ -349,12 +310,14 @@ const OrderItem = memo(function OrderItem({
     <div
       className={cn(
         'mf-raised relative overflow-hidden p-0',
-        n > 0 && 'ring-2 ring-accent ring-offset-2 ring-offset-base',
+        picked && 'ring-2 ring-accent ring-offset-2 ring-offset-base',
       )}
     >
       <button
         type="button"
-        onClick={() => change(d.id, n > 0 ? 0 : 1)}
+        onClick={showDetail}
+        aria-haspopup="dialog"
+        aria-label={t('picker.howTo') + ' ' + d.name}
         className="mf-pressable block w-full text-left"
       >
         <DishThumb
@@ -369,37 +332,8 @@ const OrderItem = memo(function OrderItem({
           {d.name}
         </p>
       </button>
-      {hasInfo(d) && (
-        <button
-          type="button"
-          onClick={() => setDetail(d)}
-          aria-label={t('picker.howTo')}
-          className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-surface/85 text-secondary backdrop-blur"
-        >
-          <BookOpen className="h-[15px] w-[15px]" />
-        </button>
-      )}
       <Favorite floating dish={d} />
-      {n === 0 ? (
-        <button
-          className="order-add"
-          aria-label={t('picker.add') + ' ' + d.name}
-          onClick={() => change(d.id, 1)}
-        >
-          <Plus size={19} />
-        </button>
-      ) : (
-        <>
-          <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-accent-strong px-1.5 text-xs font-bold text-white">
-            {n > 1 ? `×${n}` : <Check className="h-4 w-4" strokeWidth={3} />}
-          </span>
-          <div className="absolute inset-x-0 bottom-[52px] flex justify-center">
-            <span className="rounded-full bg-surface/90 shadow-sm backdrop-blur">
-              <Stepper compact qty={n} onChange={(v) => change(d.id, v)} />
-            </span>
-          </div>
-        </>
-      )}
+      {orderButton}
     </div>
   )
 })

@@ -48,7 +48,7 @@ test('从网页原料到模型图文草稿，保留真实封面和可读纯文�
   assert.equal(card.ingredients[0].amount, 0.5)
 })
 
-test('图文清单优先读取数值，按点菜份数合并并扣除同义库存', () => {
+test('图文清单优先读取数值，按一份原方计算并扣除同义库存', () => {
   const dishRecipeCard = parseLlmRecipeOutput(JSON.stringify(raw)).recipeCard
   const result = shoppingList(
     [
@@ -64,7 +64,8 @@ test('图文清单优先读取数值，按点菜份数合并并扣除同义库�
     '2026-01-01',
   )
   assert.equal(result.rows.length, 2)
-  assert.equal(result.rows[0].need, 500)
+  assert.equal(result.rows[0].amount, 500)
+  assert.equal(result.rows[0].need, 0)
   assert.equal(result.rows[0].unit, '克')
   assert.equal(result.rows[1].need, null)
 })

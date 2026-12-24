@@ -152,7 +152,6 @@ a[href] {
 }
 .idea-add,
 .order-add {
-  position: absolute;
   display: grid;
   place-items: center;
   background: var(--mf-tint);
@@ -160,11 +159,18 @@ a[href] {
   border-radius: 50%;
   width: 34px;
   height: 34px;
+}
+.idea-add,
+.dish-grid .order-add {
+  position: absolute;
   right: 10px;
   bottom: 10px;
 }
-.order-add {
+.dish-grid .order-add {
   bottom: 52px;
+}
+.order-add {
+  flex-shrink: 0;
   background: var(--mf-accent-strong);
   color: white;
   box-shadow: 0 2px 6px #0002;

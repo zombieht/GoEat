@@ -4,7 +4,7 @@ import { getT } from '@/lib/i18n/server'
 import { getMealDetail } from '@/lib/meals'
 import { validChanges } from '@/lib/order-batch'
 import { orderSummary } from '@/lib/order-summary'
-import { setOrderQuantityFor } from '@/lib/services/meals'
+import { removeDishOrdersFor, setOrderQuantityFor } from '@/lib/services/meals'
 import { getSettings } from '@/lib/settings'
 import { pageRevision } from '@/lib/sync-server'
 
@@ -28,8 +28,10 @@ async function orders(req: Request, { params }: Context) {
     const changes = await req.json().catch(() => null)
     if (!validChanges(changes)) return new Response(null, { status: 400 })
     db.transaction(() => {
-      for (const { dishId, quantity } of changes) {
-        const result = setOrderQuantityFor(me, id, dishId, quantity)
+      for (const { dishId, quantity, removeAll } of changes) {
+        const result = removeAll
+          ? removeDishOrdersFor(me, id, dishId)
+          : setOrderQuantityFor(me, id, dishId, quantity)
         if (!result.ok) errors[dishId] = t('err.' + result.code)
       }
     })

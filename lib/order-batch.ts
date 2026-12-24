@@ -1,5 +1,11 @@
 export const MAX_BATCH = 50
-export type QuantityChange = { dishId: string; quantity: number }
+export type QuantityChange =
+  | { dishId: string; quantity: 0 | 1; removeAll?: never }
+  | { dishId: string; quantity: 0; removeAll: true }
+
+export function isOrderQuantity(value: unknown): value is 0 | 1 {
+  return value === 0 || value === 1
+}
 
 export function validChanges(value: unknown): value is QuantityChange[] {
   return (
@@ -12,9 +18,9 @@ export function validChanges(value: unknown): value is QuantityChange[] {
         typeof item.dishId === 'string' &&
         item.dishId.length > 0 &&
         item.dishId.length <= 128 &&
-        Number.isInteger(item.quantity) &&
-        item.quantity >= 0 &&
-        item.quantity <= 99,
+        isOrderQuantity(item.quantity) &&
+        (item.removeAll === undefined ||
+          (item.removeAll === true && item.quantity === 0)),
     )
   )
 }
@@ -34,17 +40,14 @@ export function newerOrders<T extends { context: string; version: string }>(
 export function createOrderBatch(
   send: (changes: QuantityChange[]) => Promise<void | boolean>,
 ) {
-  const pending = new Map<string, number>()
+  const pending = new Map<string, QuantityChange>()
   let timer: ReturnType<typeof setTimeout> | undefined
   let running: Promise<boolean> | undefined
   let started = 0
   async function drain() {
     let ok = true
     while (pending.size) {
-      const changes = Array.from(pending, ([dishId, quantity]) => ({
-        dishId,
-        quantity,
-      })).slice(0, MAX_BATCH)
+      const changes = Array.from(pending.values()).slice(0, MAX_BATCH)
       for (const { dishId } of changes) pending.delete(dishId)
       if ((await send(changes)) === false) ok = false
     }
@@ -60,12 +63,16 @@ export function createOrderBatch(
     }
     return running ?? Promise.resolve(true)
   }
-  function set(dishId: string, quantity: number, immediate = false) {
+  function set(dishId: string, quantity: 0 | 1, immediate = false) {
     if (!pending.size) started = Date.now()
-    pending.set(dishId, quantity)
+    pending.set(dishId, { dishId, quantity })
     clearTimeout(timer)
     if (immediate || pending.size >= MAX_BATCH) void flush()
     else timer = setTimeout(flush, Math.min(200, 800 - (Date.now() - started)))
   }
-  return { set, flush, has: (id: string) => pending.has(id) }
+  function removeAll(dishId: string) {
+    pending.set(dishId, { dishId, quantity: 0, removeAll: true })
+    return flush()
+  }
+  return { set, removeAll, flush, has: (id: string) => pending.has(id) }
 }

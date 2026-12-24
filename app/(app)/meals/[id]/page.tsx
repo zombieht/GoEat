@@ -16,6 +16,7 @@ import {
 import { requireUser } from '@/lib/auth/user'
 import { getSettings } from '@/lib/settings'
 import { getMealDetail } from '@/lib/meals'
+import { canRemoveDishForAll } from '@/lib/order-groups'
 import { fmtTime, fmtDateLabel, deadlineText, nowSec } from '@/lib/time'
 import { getT } from '@/lib/i18n/server'
 import { Avatar } from '@/components/ui/avatar'
@@ -146,6 +147,7 @@ export default async function MealDetailPage({
           key={meal.id}
           meal={meal}
           canManage={canManage}
+          canRemoveAll={canRemoveDishForAll(me, meal.cookId)}
           orderingOpen={orderingOpen}
           initial={summary}
           activeDishes={activeDishes}

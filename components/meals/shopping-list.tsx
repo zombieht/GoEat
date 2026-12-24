@@ -60,8 +60,8 @@ export function ShoppingList({
       </section>
       <p className="mb-3 text-xs leading-5 text-secondary">
         {zh
-          ? '按菜谱和份数估算，已扣除同单位或可换算的库存。请核对用量，勾选只同步采购进度。'
-          : 'Estimates use recipe quantities and matching stock. Verify amounts. Checking only updates this list.'}
+          ? '每道菜只按一份原方估算，已扣除同单位或可换算的库存。请核对用量，勾选只同步采购进度。'
+          : 'Each dish counts once, with matching stock deducted. Verify amounts. Checking only updates this list.'}
       </p>
       {missing.length > 0 && (
         <p className="mb-3 text-sm text-amber-700">

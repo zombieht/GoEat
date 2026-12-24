@@ -41,7 +41,7 @@ test('点菜、份数、掌勺、评价和删除都会推动饭局版本', (t) =
   ]) {
     const before = clock()
     db.exec(statement)
-    for (const view of ['home', 'meals', 'detail', 'wall'] as const) {
+    for (const view of ['home', 'meals', 'detail', 'shopping', 'wall'] as const) {
       assert.notEqual(
         revision(view, clock()),
         revision(view, before),

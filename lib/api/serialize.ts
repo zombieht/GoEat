@@ -1,4 +1,5 @@
 import 'server-only'
+import { groupOrders } from '@/lib/order-groups'
 import type { Dish, Meal, PantryItem, User } from '@/lib/db/schema'
 import type { MealDetail } from '@/lib/meals'
 
@@ -37,23 +38,15 @@ export function mealOut(m: Meal) {
 }
 
 export function mealDetailOut(d: MealDetail) {
-  const byDish = new Map<
-    string,
-    { dishId: string; name: string; total: number; orders: { userId: string; userName: string; quantity: number }[] }
-  >()
-  for (const o of d.orders) {
-    let g = byDish.get(o.dishId)
-    if (!g) {
-      g = { dishId: o.dishId, name: o.dishName, total: 0, orders: [] }
-      byDish.set(o.dishId, g)
-    }
-    g.total += o.quantity
-    g.orders.push({ userId: o.userId, userName: o.userName, quantity: o.quantity })
-  }
   return {
     ...mealOut(d.meal),
     cook: d.cook ? { id: d.cook.id, name: d.cook.name } : null,
-    dishes: [...byDish.values()].sort((a, b) => b.total - a.total),
+    dishes: groupOrders(d.orders).map(({ dish, people }) => ({
+      dishId: dish.dishId,
+      name: dish.dishName,
+      total: 1,
+      orders: people.map((person) => ({ ...person, quantity: 1 })),
+    })),
     reviews: d.reviews.map((r) => ({
       userId: r.userId,
       userName: r.userName,

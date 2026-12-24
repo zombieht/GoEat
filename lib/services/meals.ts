@@ -1,9 +1,11 @@
 import 'server-only'
+import { isOrderQuantity } from '@/lib/order-batch'
 import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { dishes, meals, orders, type Meal, type User } from '@/lib/db/schema'
 import { getSettings } from '@/lib/settings'
 import { getMeal } from '@/lib/meals'
+import { canRemoveDishForAll } from '@/lib/order-groups'
 import { localDateTimeToSec, nowSec } from '@/lib/time'
 import { notifyMealInBackground } from '@/lib/notify/dispatch'
 import { isValidDate, isValidTime } from '@/lib/date-input'
@@ -15,8 +17,6 @@ import { isValidDate, isValidTime } from '@/lib/date-input'
 export type ServiceResult<T = void> =
   | { ok: true; value: T }
   | { ok: false; code: string }
-
-export const MAX_QTY = 99
 
 export type CreateMealInput = {
   mealType: 'breakfast' | 'lunch' | 'dinner'
@@ -57,30 +57,47 @@ export function createMealFor(user: User, input: CreateMealInput): ServiceResult
   return { ok: true, value: row }
 }
 
-function orderingGuard(mealId: string): string | null {
-  const meal = getMeal(mealId)
+function orderingGuard(meal: Meal | undefined): string | null {
   if (!meal) return 'mealNotFound'
   if (meal.status !== 'ordering' || nowSec() >= meal.orderDeadline) return 'orderClosed'
   return null
 }
 
-/** 设置某人在某饭局对某道菜的份数（0 = 取消） */
+/** 仅清除这场饭局中该菜的点菜记录，保留菜谱。 */
+export function removeDishOrdersFor(
+  user: User,
+  mealId: string,
+  dishId: string,
+): ServiceResult {
+  const meal = getMeal(mealId)
+  const guard = orderingGuard(meal)
+  if (guard) return { ok: false, code: guard }
+  if (!canRemoveDishForAll(user, meal?.cookId ?? null))
+    return { ok: false, code: 'cookOrAdmin' }
+
+  db.delete(orders)
+    .where(and(eq(orders.mealId, mealId), eq(orders.dishId, dishId)))
+    .run()
+  return { ok: true, value: undefined }
+}
+
+/** 每人每餐每道菜只能点一份，0 表示取消 */
 export function setOrderQuantityFor(
   user: User,
   mealId: string,
   dishId: string,
-  quantity: number,
+  quantity: unknown,
 ): ServiceResult<{ quantity: number }> {
-  const guard = orderingGuard(mealId)
+  const guard = orderingGuard(getMeal(mealId))
   if (guard) return { ok: false, code: guard }
 
-  const qty = Math.max(0, Math.min(MAX_QTY, Math.floor(Number(quantity) || 0)))
+  if (!isOrderQuantity(quantity)) return { ok: false, code: 'orderQuantityInvalid' }
   const mine = and(
     eq(orders.mealId, mealId),
     eq(orders.dishId, dishId),
     eq(orders.userId, user.id),
   )
-  if (qty === 0) {
+  if (quantity === 0) {
     db.delete(orders).where(mine).run()
     return { ok: true, value: { quantity: 0 } }
   }
@@ -91,22 +108,22 @@ export function setOrderQuantityFor(
     .get()
   if (!dish) return { ok: false, code: 'dishNotFound' }
   db.insert(orders)
-    .values({ mealId, dishId, userId: user.id, quantity: qty })
+    .values({ mealId, dishId, userId: user.id, quantity })
     .onConflictDoUpdate({
       target: [orders.mealId, orders.dishId, orders.userId],
-      set: { quantity: qty },
+      set: { quantity },
     })
     .run()
-  return { ok: true, value: { quantity: qty } }
+  return { ok: true, value: { quantity } }
 }
 
-/** 一次点上多道菜（已点过的保持原份数） */
+/** 一次点上多道菜（已点过的不会重复添加） */
 export function addOrdersFor(
   user: User,
   mealId: string,
   dishIds: string[],
 ): ServiceResult<{ added: number }> {
-  const guard = orderingGuard(mealId)
+  const guard = orderingGuard(getMeal(mealId))
   if (guard) return { ok: false, code: guard }
   const ids = [...new Set(dishIds)].slice(0, 20)
   if (ids.length === 0) return { ok: true, value: { added: 0 } }

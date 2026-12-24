@@ -6,7 +6,7 @@ import { ChevronRight, Users } from 'lucide-react'
 import { useT } from '@/components/i18n-provider'
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog'
 import { LiveSync } from '@/components/live-sync'
-import { OrderPicker } from './order-picker'
+import { OrderPicker, type OrderPickerHandle } from './order-picker'
 import { OrderedDishes } from './ordered-dishes'
 import { StatusAction } from './meal-controls'
 import { newerOrders } from '@/lib/order-batch'
@@ -17,6 +17,7 @@ import type { Meal } from '@/lib/db/schema'
 export function OrderPanel({
   meal,
   canManage,
+  canRemoveAll,
   initial,
   orderingOpen,
   activeDishes,
@@ -24,13 +25,14 @@ export function OrderPanel({
 }: {
   meal: Meal
   canManage: boolean
+  canRemoveAll: boolean
   initial: OrderSummary
   orderingOpen: boolean
   activeDishes: Catalog | null
   children: ReactNode
 }) {
   const { id: mealId, mealType, orderDeadline: deadline } = meal
-  const flushRef = useRef<() => Promise<boolean>>(null)
+  const pickerRef = useRef<OrderPickerHandle>(null)
   const t = useT()
   const sep = t('common.listSep')
   const router = useRouter()
@@ -41,7 +43,6 @@ export function OrderPanel({
     recentDishIds,
     groups: dishGroups,
     participantCount,
-    servings,
   } = current
   const myPickedCount = Object.keys(mine).length
   const apply = useCallback(
@@ -67,12 +68,11 @@ export function OrderPanel({
       router.refresh()
     }
   }, [apply, mealId, router])
-  const counts = t('detail.summaryServings', {
+  const counts = t('detail.summary', {
     p: participantCount,
     d: dishGroups.length,
-    s: servings,
   })
-  const flushOrders = () => flushRef.current?.() ?? Promise.resolve(true)
+  const flushOrders = () => pickerRef.current?.flush() ?? Promise.resolve(true)
   const statusAction = canManage &&
     (meal.status === 'ordering' || meal.status === 'cooking') && (
       <div className="mt-4">
@@ -85,7 +85,17 @@ export function OrderPanel({
         {orderingOpen ? t('detail.noOrdersOpen') : t('detail.noOrdersClosed')}
       </div>
     ) : (
-      <OrderedDishes groups={dishGroups} />
+      <OrderedDishes
+        groups={dishGroups}
+        mine={mine}
+        canRemoveAll={canRemoveAll}
+        onRemove={
+          orderingOpen && activeDishes
+            ? (id, scope) =>
+                pickerRef.current?.remove(id, scope) ?? Promise.resolve(false)
+            : undefined
+        }
+      />
     )
   return (
     <>
@@ -111,17 +121,12 @@ export function OrderPanel({
                     <Users className="h-[18px] w-[18px] shrink-0 text-accent" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-ink">
-                        {t('detail.summary', {
-                          p: participantCount,
-                          d: dishGroups.length,
-                        })}
+                        {counts}
                       </span>
                       <span className="block truncate text-xs text-secondary">
                         {dishGroups
                           .slice(0, 4)
-                          .map((g) =>
-                            g.total > 1 ? `${g.name}×${g.total}` : g.name,
-                          )
+                          .map((g) => g.name)
                           .join(sep)}
                       </span>
                     </span>
@@ -153,7 +158,7 @@ export function OrderPanel({
               catalog={activeDishes}
               deadline={deadline}
               initialQty={mine}
-              flushRef={flushRef}
+              pickerRef={pickerRef}
               onSave={apply}
               recentDishIds={recentDishIds}
             />

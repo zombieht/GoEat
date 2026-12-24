@@ -1,4 +1,5 @@
 import 'server-only'
+import { groupOrders } from '@/lib/order-groups'
 import { and, eq, gte, ne } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { meals as mealsTable, orders as ordersTable } from '@/lib/db/schema'
@@ -24,7 +25,7 @@ export function orderSummary(
   const mine = Object.fromEntries(
     orders
       .filter((o) => o.userId === userId)
-      .map((o) => [o.dishId, o.quantity]),
+      .map((o) => [o.dishId, 1]),
   )
   const recentDishIds = orderingOpen
     ? db
@@ -42,47 +43,13 @@ export function orderSummary(
         .map((r) => r.id)
     : []
 
-  // 按菜聚合「谁点了 / 共几份」
-  type Group = {
-    dishId: string
-    name: string
-    image: string | null
-    tags: string[] | null
-    description: string | null
-    instructions: string | null
-    total: number
-    people: { id: string; name: string; qty: number }[]
-  }
-  const byDish = new Map<string, Group>()
-  for (const o of orders) {
-    let g = byDish.get(o.dishId)
-    if (!g) {
-      g = {
-        dishId: o.dishId,
-        name: o.dishName,
-        image: o.dishImage,
-        tags: o.dishTags,
-        description: o.dishDescription,
-        instructions: o.dishInstructions,
-        total: 0,
-        people: [],
-      }
-      byDish.set(o.dishId, g)
-    }
-    g.total += o.quantity
-    g.people.push({ id: o.userId, name: o.userName, qty: o.quantity })
-  }
-  const dishGroups = [...byDish.values()].sort((a, b) => b.total - a.total)
+  const dishGroups = groupOrders(orders)
   const participantCount = new Set(orders.map((o) => o.userId)).size
-  const servings = dishGroups.reduce((s, g) => s + g.total, 0)
 
   const pantry = dishGroups.length > 0 ? listPantry() : []
   const today = todayLocal(tz)
 
   const sep = t('common.listSep')
-  const whoText = (g: Group) =>
-    g.people.map((p) => (p.qty > 1 ? `${p.name} ×${p.qty}` : p.name)).join(sep)
-
   // 菜单以外的状态变化需要重新渲染服务端的权限按钮和饭局信息。
   const context = JSON.stringify([
     userId,
@@ -96,23 +63,22 @@ export function orderSummary(
     mine,
     recentDishIds,
     participantCount,
-    servings,
-    groups: dishGroups.map((g) => ({
-      dishId: g.dishId,
-      name: g.name,
-      image: g.image,
-      tags: g.tags,
-      description: g.description,
-      hasInstructions: Boolean(g.instructions),
-      total: g.total,
-      who: whoText(g),
+    groups: dishGroups.map(({ dish, people }) => ({
+      dishId: dish.dishId,
+      name: dish.dishName,
+      image: dish.dishImage,
+      tags: dish.dishTags,
+      description: dish.dishDescription,
+      hasInstructions: Boolean(dish.dishInstructions),
+      hasOthers: people.some((p) => p.userId !== userId),
+      who: people.map((p) => p.userName).join(sep),
       pantry: pantryMatches(
         {
-          id: g.dishId,
-          name: g.name,
-          description: g.description,
-          instructions: g.instructions,
-          tags: g.tags,
+          id: dish.dishId,
+          name: dish.dishName,
+          description: dish.dishDescription,
+          instructions: dish.dishInstructions,
+          tags: dish.dishTags,
         },
         pantry,
         today,

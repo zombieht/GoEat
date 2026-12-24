@@ -17,7 +17,7 @@ export type NotifyMeal = {
   minutesLeft?: number
 }
 
-export type NotifyDish = { name: string; total: number; people: string[] }
+export type NotifyDish = { name: string; total: 1; people: string[] }
 
 export type NotifyContext = {
   locale: NotifyLocale
@@ -46,7 +46,7 @@ function mealName(ctx: NotifyContext): string {
 function dishLines(ctx: NotifyContext): string[] {
   return ctx.dishes.map((d) => {
     const who = d.people.length ? `（${d.people.join(ctx.locale === 'zh' ? '、' : ', ')}）` : ''
-    return `· ${d.name} ×${d.total}${who}`
+    return `· ${d.name}${who}`
   })
 }
 

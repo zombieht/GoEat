@@ -34,8 +34,8 @@
 | DELETE | `/dishes/:id` | 删除菜品（点过的菜只下架，保留历史） |
 | GET | `/meals` | 进行中的饭局；`?status=history&limit=20` 看历史 |
 | POST | `/meals` | 开一顿饭局 |
-| GET | `/meals/:id` | 饭局详情：按菜聚合的「谁点了几份」、评价 |
-| POST | `/meals/:id/orders` | 点菜 / 改份数 / 取消 |
+| GET | `/meals/:id` | 饭局详情：按菜汇总的点菜人名单、评价 |
+| POST | `/meals/:id/orders` | 点菜 / 取消 |
 | POST | `/meals/:id/recommend` | 智能配一桌（只推荐，不下单） |
 | GET | `/pantry` | 家里库存（快过期的在前） |
 | POST | `/pantry` | 新增库存 |
@@ -76,16 +76,16 @@ curl -X POST $BASE/dishes \
 curl -X POST $BASE/meals -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"mealType":"dinner","date":"2026-11-21","diningTime":"18:30","deadline":"16:30","title":"周六晚饭"}'
 
-# 点 2 份某道菜（quantity 为 0 即取消）
+# 点 1 份某道菜（quantity 为 0 即取消）
 curl -X POST $BASE/meals/<mealId>/orders -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"dishId":"<dishId>","quantity":2}'
+  -d '{"dishId":"<dishId>","quantity":1}'
 
 # 一次点上多道（各 1 份，已点的保持不变）
 curl -X POST $BASE/meals/<mealId>/orders -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"dishIds":["<dishId1>","<dishId2>"]}'
 ```
 
-点菜截止后再点会返回 `409 orderClosed`。
+同一饭局中，多人点同一道菜只计一份。饭局详情中每道菜的 `total` 固定为 1，`orders` 列出所有点菜成员，其中的 `quantity` 表示该成员已选中，不应相加。取消仅移除本人的选择。单道点菜的 `quantity` 只接受数字 `1`（点菜）或 `0`（取消），其他值返回 `400 orderQuantityInvalid`。点菜截止后再点会返回 `409 orderClosed`。
 
 ### 今天吃点啥（智能推荐）
 
@@ -127,12 +127,12 @@ curl -X POST $BASE/pantry -H "Authorization: Bearer $TOKEN" -H 'Content-Type: ap
 {
   "event": "cooking",
   "title": "👩‍🍳 点菜结束：周六晚饭（11/21 晚餐）",
-  "text": "掌勺：奶奶，18:30 开饭。要做这些：\n· 红烧肉 ×3（爸爸、妈妈×2）",
+  "text": "掌勺：奶奶，18:30 开饭。要做这些：\n· 红烧肉（爸爸、妈妈）",
   "link": "https://goeat.example.com/meals/…",
   "family": "我家",
   "meal": { "id": "…", "title": "周六晚饭", "mealType": "dinner", "date": "2026-11-21", "diningTime": "18:30", "deadline": "16:30", "minutesLeft": 0 },
   "cook": "奶奶",
-  "dishes": [{ "name": "红烧肉", "total": 3, "people": ["爸爸", "妈妈×2"] }]
+  "dishes": [{ "name": "红烧肉", "total": 1, "people": ["爸爸", "妈妈"] }]
 }
 ```
 

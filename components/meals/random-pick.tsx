@@ -252,7 +252,7 @@ export function RandomPick({
                   </span>
                   <button
                     type="button"
-                    aria-label={t('picker.minus')}
+                    aria-label={t('random.fewerDishes')}
                     onClick={() => setCount(tag, -1)}
                     className="flex h-7 w-7 items-center justify-center rounded-full active:bg-black/5"
                   >
@@ -263,7 +263,7 @@ export function RandomPick({
                   </span>
                   <button
                     type="button"
-                    aria-label={t('picker.plus')}
+                    aria-label={t('random.moreDishes')}
                     onClick={() => setCount(tag, 1)}
                     className="flex h-7 w-7 items-center justify-center rounded-full active:bg-black/5"
                   >

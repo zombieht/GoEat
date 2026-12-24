@@ -21,7 +21,7 @@ const ctx: NotifyContext = {
     deadline: '16:30',
     minutesLeft: 25,
   },
-  dishes: [{ name: '红烧肉', total: 3, people: ['爸爸', '妈妈×2'] }],
+  dishes: [{ name: '红烧肉', total: 1, people: ['爸爸', '妈妈'] }],
   cookName: '奶奶',
   link: 'https://goeat.example.com/meals/m1',
 }
@@ -30,7 +30,7 @@ test('cooking message lists the menu and the cook', () => {
   const msg = buildMessage('cooking', ctx)
   assert.match(msg.title, /点菜结束/)
   assert.match(msg.text, /掌勺：奶奶/)
-  assert.match(msg.text, /红烧肉 ×3（爸爸、妈妈×2）/)
+  assert.match(msg.text, /红烧肉（爸爸、妈妈）/)
   assert.match(msg.text, /goeat\.example\.com\/meals\/m1$/)
 })
 

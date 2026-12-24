@@ -144,12 +144,8 @@ export function ingredients(text: string) {
 
 const round = (n: number) => Math.round(n * 100) / 100
 export function shoppingList(orders: Order[], stock: Stock[], today: string) {
-  const dishes = new Map<string, Order>()
-  for (const order of orders) {
-    const existing = dishes.get(order.dishId)
-    if (existing) existing.quantity += order.quantity
-    else dishes.set(order.dishId, { ...order })
-  }
+  // 每道菜只取一次原方，忽略点菜人数和旧订单中的份数。
+  const dishes = new Map(orders.map((order) => [order.dishId, order]))
   const needs = new Map<string, Ingredient & { sources: string[] }>()
   const missing: string[] = []
   for (const dish of dishes.values()) {
@@ -167,12 +163,7 @@ export function shoppingList(orders: Order[], stock: Stock[], today: string) {
       group.amount =
         group.amount === null || item.amount === null
           ? null
-          : round(
-              group.amount +
-                (item.roundUp
-                  ? Math.ceil(item.amount * dish.quantity)
-                  : item.amount * dish.quantity),
-            )
+          : round(group.amount + (item.roundUp ? Math.ceil(item.amount) : item.amount))
       needs.set(id, group)
     }
   }

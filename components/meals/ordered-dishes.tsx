@@ -1,8 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { BookOpen, Refrigerator } from 'lucide-react'
-import { List, Row } from '@/components/ui/list'
+import { BookOpen, Refrigerator, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { List } from '@/components/ui/list'
 import { DishThumb } from '@/components/dishes/dish-thumb'
 import { LazyDish } from '@/components/dishes/lazy-dish'
 import { useT } from '@/components/i18n-provider'
@@ -14,8 +16,8 @@ export type OrderedDish = {
   tags: string[] | null
   description: string | null
   hasInstructions: boolean
-  total: number
   who: string
+  hasOthers: boolean
   /** 家里库存里用得上的（如「鸡蛋 6 个」） */
   pantry: string[]
 }
@@ -24,21 +26,62 @@ export type OrderedDish = {
  * 「大家点了什么」：掌勺人的要做清单。点一行看简介和做法，
  * 并提示家里库存里有哪些用得上（备菜时心里有数）。
  */
-export function OrderedDishes({ groups }: { groups: OrderedDish[] }) {
+export function OrderedDishes({
+  groups,
+  mine,
+  canRemoveAll,
+  onRemove,
+}: {
+  groups: OrderedDish[]
+  mine: Record<string, number>
+  canRemoveAll: boolean
+  onRemove?: (dishId: string, scope: 'mine' | 'all') => Promise<boolean>
+}) {
+  const [removing, setRemoving] = useState<string[]>([])
+  const [failed, setFailed] = useState(false)
   const t = useT()
   const [open, setOpen] = useState<OrderedDish | null>(null)
+  const [targetId, setTargetId] = useState<string | null>(null)
+  const target =
+    canRemoveAll && onRemove
+      ? groups.find((g) => g.dishId === targetId && g.hasOthers)
+      : undefined
   const sep = t('common.listSep')
+
+  function removeLabel(dish: OrderedDish) {
+    return canRemoveAll && dish.hasOthers
+      ? t('detail.removeDish', { name: dish.name })
+      : t('picker.unpick') + ' ' + dish.name
+  }
+
+  async function remove(dishId: string, scope: 'mine' | 'all') {
+    setTargetId(null)
+    if (!onRemove) return
+    setFailed(false)
+    setRemoving((ids) => [...ids, dishId])
+    try {
+      if (!(await onRemove(dishId, scope))) setFailed(true)
+    } finally {
+      setRemoving((ids) => ids.filter((id) => id !== dishId))
+    }
+  }
 
   return (
     <>
+      {failed && (
+        <p role="alert" className="mb-2 text-sm text-danger">
+          {t('home.failed')}
+        </p>
+      )}
       <List>
         {groups.map((g) => (
-          <Row
-            key={g.dishId}
-            chevron={false}
-            className="mf-row-dish"
-            onClick={() => setOpen(g)}
-            leading={
+          <div key={g.dishId} className="mf-row mf-row-inset mf-row-dish">
+            <button
+              type="button"
+              className="mf-row-press flex min-w-0 flex-1 items-center gap-[0.8rem] text-left"
+              onClick={() => setOpen(g)}
+              aria-haspopup="dialog"
+            >
               <DishThumb
                 name={g.name}
                 imagePath={g.image}
@@ -47,27 +90,68 @@ export function OrderedDishes({ groups }: { groups: OrderedDish[] }) {
                 className="h-11 w-11 shrink-0 rounded-xl"
                 emojiClassName="text-[22px]"
               />
-            }
-            title={
-              <span className="inline-flex max-w-full items-center gap-1.5">
-                <span className="truncate">{g.name}</span>
-                {g.hasInstructions && (
-                  <BookOpen
-                    aria-label={t('picker.howTo')}
-                    className="h-3.5 w-3.5 shrink-0 text-secondary/60"
-                  />
-                )}
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-[15px] font-medium text-ink">
+                  <span className="truncate">{g.name}</span>
+                  {g.hasInstructions && (
+                    <BookOpen
+                      aria-label={t('picker.howTo')}
+                      className="h-3.5 w-3.5 shrink-0 text-secondary/60"
+                    />
+                  )}
+                </span>
+                <span className="mt-0.5 block break-all text-xs text-secondary">
+                  {g.who}
+                </span>
               </span>
-            }
-            subtitle={g.who}
-            trailing={
-              <span className="rounded-full bg-tint px-2.5 py-1 text-sm font-semibold tabular-nums text-accent">
-                ×{g.total}
-              </span>
-            }
-          />
+            </button>
+            {onRemove && (canRemoveAll || mine[g.dishId] > 0) && (
+              <button
+                type="button"
+                className="grid size-10 shrink-0 place-items-center rounded-full text-danger hover:bg-danger/10 disabled:opacity-40"
+                aria-label={removeLabel(g)}
+                title={removeLabel(g)}
+                disabled={removing.includes(g.dishId)}
+                onClick={() => {
+                  if (canRemoveAll && g.hasOthers) setTargetId(g.dishId)
+                  else void remove(g.dishId, 'mine')
+                }}
+              >
+                <Trash2 size={18} />
+              </button>
+            )}
+          </div>
         ))}
       </List>
+
+      {target && (
+        <Dialog open onOpenChange={(v) => !v && setTargetId(null)}>
+          <DialogContent title={target.name} bottomSheet>
+            <p className="mb-4 break-words text-sm text-secondary">
+              {t('detail.removeHint', { who: target.who })}
+            </p>
+            <div className="grid gap-2">
+              {mine[target.dishId] > 0 && (
+                <Button
+                  variant="secondary"
+                  onClick={() => void remove(target.dishId, 'mine')}
+                >
+                  {t('detail.removeMine')}
+                </Button>
+              )}
+              <Button
+                variant="danger"
+                onClick={() => void remove(target.dishId, 'all')}
+              >
+                {t('detail.removeAll')}
+              </Button>
+              <Button variant="ghost" onClick={() => setTargetId(null)}>
+                {t('common.cancel')}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {open && (
         <LazyDish

@@ -12,7 +12,7 @@ const order = {
 }
 const potato = { name: '马铃薯', quantity: 0.5, unit: '斤', expiresOn: today }
 
-test('按菜品合并多人的份数，跨菜谱换算库存，不重复扣减', () => {
+test('多人点同一道菜只算一份，忽略旧订单的多份数量，跨菜谱换算库存，不重复扣减', () => {
   const { rows } = shoppingList(
     [
       order,
@@ -28,10 +28,10 @@ test('按菜品合并多人的份数，跨菜谱换算库存，不重复扣减',
     today,
   )
   assert.equal(rows.length, 3)
-  assert.equal(rows[0].amount, 1000)
-  assert.equal(rows[0].need, 750)
+  assert.equal(rows[0].amount, 300)
+  assert.equal(rows[0].need, 50)
   assert.equal(rows[0].unit, '克')
-  assert.equal(rows[1].need, 8)
+  assert.equal(rows[1].need, 2)
   assert.equal(rows[2].need, null)
   assert.equal(order.quantity, 2)
 })
@@ -45,12 +45,12 @@ test('库存充足、单位不符和没有用量分开处理，需求改变后�
     today,
   )
   assert.equal(rows[0].need, 0)
-  assert.equal(rows[1].need, 4)
+  assert.equal(rows[1].need, 2)
   assert.equal(rows[1].uncertain, true)
   assert.equal(rows[2].uncertain, true)
   assert.notEqual(
     rows[1].key,
-    shoppingList([{ ...order, quantity: 1 }], [], today).rows[1].key,
+    shoppingList([order, { ...order, dishId: '2' }], [], today).rows[1].key,
   )
 })
 test('只解析食材，排除工具、可选项、操作步骤和区间猜测', () => {
