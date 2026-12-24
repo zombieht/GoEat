@@ -2,16 +2,14 @@
 # bookworm-slim (glibc) 以保证 better-sqlite3 / sharp 原生模块兼容
 
 # ---------- 依赖 ----------
-FROM node:22-bookworm-slim AS deps
+FROM node:26-bookworm-slim AS deps
 WORKDIR /app
-# 编译 better-sqlite3 原生模块所需工具（若无预编译包则现编）
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
-    && rm -rf /var/lib/apt/lists/*
+# better-sqlite3 13 随包提供 Linux amd64 和 arm64 的预编译模块。
 COPY package.json package-lock.json* ./
 RUN npm ci
 
 # ---------- 构建 ----------
-FROM node:22-bookworm-slim AS builder
+FROM node:26-bookworm-slim AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
@@ -19,7 +17,7 @@ COPY . .
 RUN npm test && DATA_DIR=/tmp/goeat-build GOEAT_STANDALONE=1 npm run build
 
 # ---------- 运行 ----------
-FROM node:22-bookworm-slim AS runner
+FROM node:26-bookworm-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

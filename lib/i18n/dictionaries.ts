@@ -183,6 +183,8 @@ const zh: Messages = {
   'me.logout': '退出登录',
   'me.language': '语言',
   'profile.title': '编辑资料',
+  'profile.crop': '裁剪头像',
+  'profile.zoom': '缩放头像',
   'profile.tapPhoto': '点击更换头像',
   // 更新
   'update.title': '关于与更新',
@@ -664,6 +666,8 @@ const en: Messages = {
   'me.logout': 'Log out',
   'me.language': 'Language',
   'profile.title': 'Edit profile',
+  'profile.crop': 'Crop avatar',
+  'profile.zoom': 'Zoom avatar',
   'profile.tapPhoto': 'Tap to change photo',
   'update.title': 'About & updates',
   'update.current': 'Current version',

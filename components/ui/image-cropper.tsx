@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useState, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useState } from 'react'
+import * as Dialog from '@radix-ui/react-dialog'
 import Cropper from 'react-easy-crop'
 import 'react-easy-crop/react-easy-crop.css'
 import { Button } from '@/components/ui/button'
@@ -20,18 +20,14 @@ export function ImageCropper({
   aspect?: number
   maxSide?: number
   onCancel: () => void
-  onConfirm: (blob: Blob) => void
+  onConfirm: (blob: Blob) => void | Promise<void>
 }) {
   const t = useT()
   const [crop, setCrop] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
   const [pixels, setPixels] = useState<CropArea | null>(null)
   const [busy, setBusy] = useState(false)
-  const mounted = useSyncExternalStore(
-    () => () => undefined,
-    () => true,
-    () => false,
-  )
+  const [failed, setFailed] = useState(false)
 
   const onCropComplete = useCallback((_: unknown, areaPixels: CropArea) => {
     setPixels(areaPixels)
@@ -40,53 +36,76 @@ export function ImageCropper({
   const confirm = async () => {
     if (!pixels) return
     setBusy(true)
+    setFailed(false)
     try {
       const blob = await getCroppedBlob(src, pixels, maxSide)
-      onConfirm(blob)
+      await onConfirm(blob)
+    } catch {
+      setFailed(true)
     } finally {
       setBusy(false)
     }
   }
 
-  if (!mounted) return null
-
-  return createPortal(
-    <div className="fixed inset-0 z-[60] flex flex-col bg-black/85">
-      <div className="relative flex-1">
-        <Cropper
-          image={src}
-          crop={crop}
-          zoom={zoom}
-          aspect={aspect}
-          cropShape={aspect === 1 ? 'round' : 'rect'}
-          showGrid={false}
-          onCropChange={setCrop}
-          onZoomChange={setZoom}
-          onCropComplete={onCropComplete}
-        />
-      </div>
-      <div className="space-y-4 bg-base p-5 pb-[calc(env(safe-area-inset-bottom)+20px)]">
-        <input
-          type="range"
-          min={1}
-          max={3}
-          step={0.01}
-          value={zoom}
-          onChange={(e) => setZoom(Number(e.target.value))}
-          className="w-full"
-          style={{ accentColor: 'var(--mf-accent-strong)' }}
-          aria-label="zoom"
-        />
-        <div className="flex gap-3">
-          <Button variant="trough" className="flex-1" onClick={onCancel}>
-            {t('common.cancel')}
-          </Button>
-          <Button className="flex-1" loading={busy} onClick={confirm}>
-            {t('common.save')}
-          </Button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && !busy && onCancel()}>
+      <Dialog.Portal>
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="fixed inset-0 z-[60] flex flex-col bg-black/85"
+        >
+          <Dialog.Title className="sr-only">{t('profile.crop')}</Dialog.Title>
+          <div className="relative flex-1">
+            <Cropper
+              image={src}
+              crop={crop}
+              zoom={zoom}
+              aspect={aspect}
+              cropShape={aspect === 1 ? 'round' : 'rect'}
+              showGrid={false}
+              onCropChange={setCrop}
+              onZoomChange={setZoom}
+              onCropComplete={onCropComplete}
+            />
+          </div>
+          <div className="space-y-4 bg-base p-5 pb-[calc(env(safe-area-inset-bottom)+20px)]">
+            <input
+              type="range"
+              min={1}
+              max={3}
+              step={0.01}
+              value={zoom}
+              onChange={(e) => setZoom(Number(e.target.value))}
+              className="w-full"
+              style={{ accentColor: 'var(--mf-accent-strong)' }}
+              aria-label={t('profile.zoom')}
+            />
+            {failed && (
+              <p role="alert" className="text-danger">
+                {t('err.saveFailed')}
+              </p>
+            )}
+            <div className="flex gap-3">
+              <Button
+                variant="trough"
+                className="flex-1"
+                disabled={busy}
+                onClick={onCancel}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                className="flex-1"
+                disabled={!pixels}
+                loading={busy}
+                onClick={confirm}
+              >
+                {t('common.save')}
+              </Button>
+            </div>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }

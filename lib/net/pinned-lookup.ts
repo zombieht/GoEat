@@ -39,7 +39,7 @@ export async function createPinnedLookup(
   const selected = eligible[(options.addressIndex ?? 0) % eligible.length]
   if (!selected) throw new Error('UNSAFE_URL')
 
-  return ((
+  return (
     _hostname: string,
     options: { all?: boolean },
     callback: (
@@ -53,5 +53,5 @@ export async function createPinnedLookup(
       return
     }
     callback(null, selected.address, selected.family)
-  }) as LookupFunction
+  }
 }
