@@ -308,13 +308,15 @@ a[href] {
 }
 @media (max-width: 700px) {
   .family-banner {
-    padding: 20px 20px 33%;
+    padding: 20px 20px calc(100% / 3 + 12px);
     margin-bottom: 18px;
   }
   .family-banner::before {
     background-image: url(/thumbnails/family.webp);
-    inset: 0;
-    mask-image: linear-gradient(to top, black 0%, black 32%, transparent 43%);
+    /* 遮罩只覆盖插画上沿，不随问候语换行而下移。 */
+    inset: auto 0 0;
+    aspect-ratio: 3 / 1;
+    mask-image: linear-gradient(to bottom, transparent, black 4%);
   }
   .family-banner :is(h1, p) {
     max-width: 100%;
