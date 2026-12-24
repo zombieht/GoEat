@@ -87,7 +87,7 @@ export function BottomNav({
         <Link
           href="/me"
           prefetch={false}
-          aria-label={t('nav.me')}
+          aria-label={`${name} · ${t('nav.me')}`}
           className="flex items-center gap-2 text-sm font-semibold"
         >
           <Avatar
@@ -96,7 +96,7 @@ export function BottomNav({
             src={avatar ? '/api/uploads/' + avatar : null}
           />
           <span className="max-w-24 truncate">{name}</span>
-          <ChevronDown size={15} />
+          <ChevronDown aria-hidden="true" size={15} />
         </Link>
       </div>
     </header>

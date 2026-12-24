@@ -3,6 +3,7 @@
 import * as React from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
+import { useT } from '@/components/i18n-provider'
 import { cn } from '@/lib/utils'
 
 export const Dialog = DialogPrimitive.Root
@@ -15,31 +16,40 @@ export const DialogContent = React.forwardRef<
     title?: string
     bottomSheet?: boolean
   }
->(({ className, children, title, bottomSheet, ...props }, ref) => (
-  <DialogPrimitive.Portal>
-    <DialogPrimitive.Overlay className="mf-overlay fixed inset-0 z-50 bg-black/30" />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        'mf-sheet fixed inset-x-0 bottom-0 z-50 mx-auto max-w-md rounded-t-[28px] bg-base p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] shadow-[0_-6px_30px_rgba(56,71,60,0.18)]',
-        !bottomSheet &&
-          'sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-[28px]',
-        bottomSheet && 'mf-bottom-sheet',
-        className,
-      )}
-      {...props}
-    >
-      <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-trough sm:hidden" />
-      {title && (
-        <DialogPrimitive.Title className="mb-4 text-lg font-semibold text-ink">
-          {title}
-        </DialogPrimitive.Title>
-      )}
-      {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-surface text-secondary hover:text-ink">
-        <X className="h-5 w-5" />
-      </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
-  </DialogPrimitive.Portal>
-))
+>(({ className, children, title, bottomSheet, ...props }, ref) => {
+  const t = useT()
+  return (
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay className="mf-overlay fixed inset-0 z-50 bg-black/30" />
+      <DialogPrimitive.Content
+        ref={ref}
+        className={cn(
+          'mf-sheet fixed inset-x-0 bottom-0 z-50 mx-auto max-w-md rounded-t-[28px] bg-base p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] shadow-[0_-6px_30px_rgba(56,71,60,0.18)]',
+          !bottomSheet &&
+            'sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-[28px]',
+          bottomSheet && 'mf-bottom-sheet',
+          className,
+        )}
+        {...props}
+      >
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-trough sm:hidden"
+        />
+        {title && (
+          <DialogPrimitive.Title className="mb-4 text-lg font-semibold text-ink">
+            {title}
+          </DialogPrimitive.Title>
+        )}
+        {children}
+        <DialogPrimitive.Close
+          aria-label={t('common.close')}
+          className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-surface text-secondary hover:text-ink"
+        >
+          <X aria-hidden="true" className="h-5 w-5" />
+        </DialogPrimitive.Close>
+      </DialogPrimitive.Content>
+    </DialogPrimitive.Portal>
+  )
+})
 DialogContent.displayName = 'DialogContent'

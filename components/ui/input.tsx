@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 
-/** 凹陷输入框（trough fill + 顶部内阴影），聚焦时叠青菜绿半透 ring */
+/** 凹陷输入框（trough fill + 顶部内阴影），键盘聚焦时显示高对比度青菜绿焦点轮廓 */
 export const Input = React.forwardRef<
   HTMLInputElement,
   React.InputHTMLAttributes<HTMLInputElement>
@@ -10,8 +10,8 @@ export const Input = React.forwardRef<
     <input
       ref={ref}
       className={cn(
-        'mf-inset h-11 w-full px-4 text-[15px] text-ink outline-none placeholder:text-secondary/70',
-        'focus:ring-2 focus:ring-accent/50',
+        'mf-inset h-11 w-full px-4 text-[15px] text-ink placeholder:text-secondary/70',
+        'focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         className,
       )}
       {...props}
@@ -28,8 +28,8 @@ export const Textarea = React.forwardRef<
     <textarea
       ref={ref}
       className={cn(
-        'mf-inset min-h-[88px] w-full px-4 py-3 text-[15px] text-ink outline-none placeholder:text-secondary/70',
-        'focus:ring-2 focus:ring-accent/50',
+        'mf-inset min-h-[88px] w-full px-4 py-3 text-[15px] text-ink placeholder:text-secondary/70',
+        'focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         className,
       )}
       {...props}

@@ -77,6 +77,9 @@ export function ShoppingList({
         }}
       >
         <Input
+          name="item"
+          aria-label={zh ? '补充采购项' : 'Add shopping item'}
+          enterKeyHint="done"
           disabled={pending}
           className="min-w-0 flex-1 text-base placeholder:text-secondary"
           maxLength={80}
@@ -87,6 +90,7 @@ export function ShoppingList({
           }
         />
         <button
+          type="submit"
           aria-label={t('common.add')}
           disabled={pending || !label.trim()}
           className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-strong text-white disabled:opacity-50"
@@ -110,8 +114,8 @@ export function ShoppingList({
               : 'No groceries needed yet. Order dishes to build a list.'}
           </p>
         )}
-        {[...shown]
-          .sort(
+        {shown
+          .toSorted(
             (a, b) =>
               Number(a.state === 'checked') - Number(b.state === 'checked'),
           )

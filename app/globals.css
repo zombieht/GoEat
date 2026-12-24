@@ -7,24 +7,26 @@
    强调色：青菜绿。
    ────────────────────────────────────────────────────────── */
 :root {
+  color-scheme: light dark;
+
   /* 三层布料（档位 A · 极简） */
-  --mf-base: #f7f8f4; /* 整块布底色，略带青调 */
-  --mf-surface: #ffffff; /* 浮起表面（纯白） */
-  --mf-trough: #e7eae6; /* 凹槽（分段/Tab 容器） */
+  --mf-base: light-dark(#f7f8f4, #15171a); /* 整块布底色，略带青调 / 亮蓝黑 */
+  --mf-surface: light-dark(#ffffff, #232730); /* 浮起表面 */
+  --mf-trough: light-dark(#e7eae6, #0f1114); /* 凹槽（分段/Tab 容器） */
 
   /* 冷灰偏青的阴影色（RGB，给 rgba 用） */
   --mf-shadow: 56 71 60;
 
   /* 青菜绿强调 */
-  --mf-accent: #19744c; /* 文字/图标用 */
-  --mf-accent-strong: #198253; /* 按钮填充（更深，白字更清晰） */
-  --mf-accent-deep: #106040; /* 渐变暗端 */
+  --mf-accent: light-dark(#19744c, #6fc488); /* 文字/图标用 */
+  --mf-accent-strong: light-dark(#198253, #4ea96b); /* 按钮填充 */
+  --mf-accent-deep: light-dark(#106040, #3c9157); /* 渐变暗端 */
   --mf-accent-soft: 78 169 107; /* RGB，用于淡色底/热力图 */
-  --mf-tint: #e3f4e8; /* 青菜绿淡色调面（tonal surface / 图标色块底） */
+  --mf-tint: light-dark(#e3f4e8, #1d2a21); /* 青菜绿淡色调面（tonal surface / 图标色块底） */
 
   /* 文字 */
-  --mf-ink: #18362a; /* 主文字 */
-  --mf-secondary: #5d6b60; /* 次文字（≈60%） */
+  --mf-ink: light-dark(#18362a, #eef2ec); /* 主文字 */
+  --mf-secondary: light-dark(#5d6b60, #9aa89d); /* 次文字（≈60%） */
 
   /* 状态色 */
   --mf-danger: #d9534f;
@@ -34,22 +36,13 @@
   --mf-highlight: 255 255 255;
 
   --radius: 19px;
+  accent-color: var(--mf-accent-strong);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --mf-base: #15171a; /* 亮蓝黑 */
-    --mf-surface: #232730; /* 再高一档 */
-    --mf-trough: #0f1114;
     --mf-shadow: 0 0 0;
-    --mf-accent: #6fc488;
-    --mf-accent-strong: #4ea96b;
-    --mf-accent-deep: #3c9157;
     --mf-accent-soft: 111 196 136;
-    --mf-tint: #1d2a21;
-    --mf-ink: #eef2ec;
-    --mf-secondary: #9aa89d;
-    --mf-highlight: 255 255 255;
   }
 }
 
@@ -262,21 +255,17 @@ body {
   background:
     radial-gradient(
       ellipse at 50% 35%,
-      hsl(var(--tile-h, 140) 60% 92% / 0.9) 0%,
+      light-dark(
+          hsl(var(--tile-h, 140) 60% 92% / 0.9),
+          hsl(var(--tile-h, 140) 30% 26% / 0.9)
+        )
+        0%,
       transparent 75%
     ),
-    hsl(var(--tile-h, 140) 30% 95%);
-}
-@media (prefers-color-scheme: dark) {
-  .mf-dish-tile {
-    background:
-      radial-gradient(
-        ellipse at 50% 35%,
-        hsl(var(--tile-h, 140) 30% 26% / 0.9) 0%,
-        transparent 75%
-      ),
-      hsl(var(--tile-h, 140) 14% 18%);
-  }
+    light-dark(
+      hsl(var(--tile-h, 140) 30% 95%),
+      hsl(var(--tile-h, 140) 14% 18%)
+    );
 }
 
 /* 横向滑动的芯片栏：隐藏滚动条、两端留白可滑出屏幕 */

@@ -45,11 +45,21 @@ export function SetupForm() {
       </p>
 
       {step === 'info' ? (
-        <div className="w-full space-y-4">
+        <form
+          className="w-full space-y-4"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            next()
+          }}
+        >
           <div>
             <Label htmlFor="familyName">{t('setup.familyName')}</Label>
             <Input
               id="familyName"
+              name="familyName"
+              autoComplete="organization"
+              enterKeyHint="next"
               placeholder={t('setup.familyNamePh')}
               value={familyName}
               maxLength={20}
@@ -60,19 +70,36 @@ export function SetupForm() {
             <Label htmlFor="name">{t('setup.yourName')}</Label>
             <Input
               id="name"
+              name="name"
+              autoComplete="nickname"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="next"
+              required
+              aria-invalid={!!error || undefined}
+              aria-describedby={error ? 'setup-error' : undefined}
               placeholder={t('setup.yourNamePh')}
               value={name}
               maxLength={12}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value)
+                if (error) setError('')
+              }}
             />
           </div>
-          <Button className="mt-2 w-full" size="lg" onClick={next}>
+          <Button type="submit" className="mt-2 w-full" size="lg">
             {t('setup.next')}
           </Button>
           {error && (
-            <p className="text-center text-sm text-danger">{error}</p>
+            <p
+              id="setup-error"
+              role="alert"
+              className="text-center text-sm text-danger"
+            >
+              {error}
+            </p>
           )}
-        </div>
+        </form>
       ) : (
         <>
           <PinPad
@@ -92,7 +119,7 @@ export function SetupForm() {
           >
             {t('setup.prev')}
           </button>
-          <div className="mt-2 h-5 text-sm text-danger">
+          <div role="status" className="mt-2 h-5 text-sm text-danger">
             {pending ? (
               <span className="text-secondary">{t('setup.creating')}</span>
             ) : (

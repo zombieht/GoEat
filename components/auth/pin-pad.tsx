@@ -2,6 +2,7 @@
 
 import { Delete } from 'lucide-react'
 import { motion } from 'framer-motion'
+import { useT } from '@/components/i18n-provider'
 import { cn } from '@/lib/utils'
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del']
@@ -20,6 +21,7 @@ export function PinPad({
   length?: number
   error?: boolean
 }) {
+  const t = useT()
   const press = (k: string) => {
     if (k === 'del') {
       onChange(value.slice(0, -1))
@@ -35,6 +37,7 @@ export function PinPad({
     <div className="pin-pad flex flex-col items-center gap-7">
       {/* 圆点显示 */}
       <motion.div
+        aria-hidden="true"
         className="flex gap-3.5"
         animate={error ? { x: [0, -8, 8, -6, 6, 0] } : { x: 0 }}
         transition={{ duration: 0.4 }}
@@ -58,11 +61,12 @@ export function PinPad({
       <div className="grid w-full max-w-[268px] grid-cols-3 gap-3">
         {KEYS.map((k, i) =>
           k === '' ? (
-            <span key={i} />
+            <span key={i} aria-hidden="true" />
           ) : (
             <button
               key={i}
               type="button"
+              aria-label={k === 'del' ? t('common.backspace') : undefined}
               onClick={() => press(k)}
               className={cn(
                 'flex aspect-square w-full items-center justify-center rounded-3xl text-2xl font-medium text-ink',
@@ -71,7 +75,11 @@ export function PinPad({
                   : 'mf-bump mf-pressable',
               )}
             >
-              {k === 'del' ? <Delete className="h-6 w-6" /> : k}
+              {k === 'del' ? (
+                <Delete aria-hidden="true" className="h-6 w-6" />
+              ) : (
+                k
+              )}
             </button>
           ),
         )}

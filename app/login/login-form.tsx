@@ -5,6 +5,7 @@ import styles from './login.module.css'
 import { ChevronRight, House, ArrowLeftRight } from 'lucide-react'
 import { Segmented } from '@/components/ui/segmented'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Avatar } from '@/components/ui/avatar'
 import { PinPad } from '@/components/auth/pin-pad'
 import { useT } from '@/components/i18n-provider'
@@ -100,7 +101,6 @@ export function LoginForm({
                   <button
                     key={m.id}
                     type="button"
-                    title={m.name}
                     onClick={() => {
                       setSelected(m)
                       reset()
@@ -163,22 +163,54 @@ export function LoginForm({
 
         {/* 注册：输入新昵称 + 密码 */}
         {mode === 'register' && (
-          <>
+          <form
+            className="w-full"
+            noValidate
+            onSubmit={(e) => e.preventDefault()}
+          >
             <div className="mb-4 w-full space-y-3">
-              <Input
-                aria-label={t('login.nickname')}
-                placeholder={t('login.nickname')}
-                value={name}
-                maxLength={12}
-                onChange={(e) => setName(e.target.value)}
-              />
-              {hasJoinCode && (
+              <div>
+                <Label htmlFor="register-nickname">{t('login.nickname')}</Label>
                 <Input
-                  aria-label={t('login.joinCode')}
-                  placeholder={t('login.joinCode')}
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value)}
+                  id="register-nickname"
+                  name="nickname"
+                  autoComplete="username"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint={hasJoinCode ? 'next' : 'done'}
+                  required
+                  aria-invalid={!!error || undefined}
+                  aria-describedby={error ? 'login-status' : undefined}
+                  value={name}
+                  maxLength={12}
+                  onChange={(e) => {
+                    setName(e.target.value)
+                    if (error) setError('')
+                  }}
                 />
+              </div>
+              {hasJoinCode && (
+                <div>
+                  <Label htmlFor="register-join-code">
+                    {t('login.joinCode')}
+                  </Label>
+                  <Input
+                    id="register-join-code"
+                    name="joinCode"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    enterKeyHint="done"
+                    required
+                    value={joinCode}
+                    onChange={(e) => {
+                      setJoinCode(e.target.value)
+                      if (error) setError('')
+                    }}
+                  />
+                </div>
               )}
             </div>
             <h2 className={styles.title}>{t('login.subRegister')}</h2>
@@ -195,10 +227,14 @@ export function LoginForm({
               }}
               error={!!error}
             />
-          </>
+          </form>
         )}
 
-        <div role="status" className="text-center text-sm text-danger">
+        <div
+          id="login-status"
+          role="status"
+          className="text-center text-sm text-danger"
+        >
           {pending ? (
             <span className="text-secondary">{t('common.wait')}</span>
           ) : (
