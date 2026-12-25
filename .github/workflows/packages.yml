@@ -51,6 +51,8 @@ jobs:
           test "$(docker image inspect -f '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$GOEAT_IMAGE")" = "$GITHUB_REF_NAME"
           test "$(docker run --rm --entrypoint printenv "$GOEAT_IMAGE" APP_VERSION)" = "$GITHUB_REF_NAME"
           test "$(docker image inspect -f '{{.Architecture}}' "$GOEAT_IMAGE")" = "${{ matrix.arch }}"
+      - name: Verify runtime modules and assets
+        run: bash scripts/test-image.sh "$GOEAT_IMAGE"
       - name: Verify Compose startup and bundled recipes
         run: |
           trap 'docker compose logs --tail 40; docker compose down' EXIT

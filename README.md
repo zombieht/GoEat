@@ -19,7 +19,7 @@
 
 内置 **324 道菜谱**和 **17 张厨房技巧图**，支持中英文切换。菜谱图片随应用提供，家庭数据和上传的照片保存在自己的设备上。
 
-**[v1.0.1 更新说明](CHANGELOG.md#v101)** · [智能图文菜谱](#智能图文菜谱) · [收藏与智能购物清单](#收藏与智能购物清单) · [添加到手机主屏幕](#添加到手机主屏幕)
+**[v1.0.2 更新说明](CHANGELOG.md#v102)** · [智能图文菜谱](#智能图文菜谱) · [收藏与智能购物清单](#收藏与智能购物清单) · [添加到手机主屏幕](#添加到手机主屏幕)
 
 ## 手机上点菜
 
@@ -68,7 +68,7 @@ docker compose ps
 | --- | --- |
 | 将访问端口改为 5173 | `GOEAT_PORT=5173` |
 | 使用最新正式版（默认） | `GOEAT_IMAGE=ghcr.io/zombieht/goeat:latest` |
-| 固定到指定版本 | `GOEAT_IMAGE=ghcr.io/zombieht/goeat:v1.0.1` |
+| 固定到指定版本 | `GOEAT_IMAGE=ghcr.io/zombieht/goeat:v1.0.2` |
 
 固定版本时，请把示例标签换成 [Releases](https://github.com/zombieht/GoEat/releases) 中已发布的版本。也可以使用 `sha-<完整提交哈希>` 标签。已有部署请沿用原数据目录、端口和容器名 `goeat`，避免重复创建服务。
 
@@ -188,6 +188,15 @@ npm start
 - **开发中新增数据库字段**　热更新不会重新执行启动迁移。若开发服务器运行期间新增了 `drizzle/` 迁移，先备份数据，再重启开发服务器，或在相同的 `DATA_DIR` 下执行 `npm run db:migrate`。
 - **本地构建镜像**　在源码目录的 `docker-compose.yml` 中注释 `image:`，取消 `build: .` 的注释，然后运行 `docker compose up -d --build`。
 - **反向代理**　实时同步使用 `/api/sync`。建议关闭该路径的响应缓冲并允许长连接。推送不可用时，浏览器会约每 3 秒轮询一次。标签页进入后台时暂停，返回前台时恢复。
+- **镜像检查**　在仓库根目录使用本机 Docker、Bash 和 Node.js 执行下面的命令。测试使用临时容器，以 `app` 用户验证目录权限、SQLite 读写、Sharp 图片转码、图册和缩略图，不挂载家庭数据目录。
+
+```sh
+docker build --pull -t goeat:ci .
+bash scripts/test-image.sh goeat:ci
+```
+
+CI 在 Linux AMD64 和 ARM64 上分别构建并验证完整镜像。构建时从 standalone 副本移除重复的静态资源和迁移目录，最终镜像按变更频率分层复制，将 `public` 前置以提升后续升级时的层缓存命中率；原生模块按 Debian glibc 和当前架构保留。调整基础镜像或升级 Sharp、better-sqlite3 时，请一并检查[裁剪脚本](scripts/prepare-standalone.mjs)和两个架构的运行结果。
+
 - **同步和缓存**　有在线订阅时，服务端监听 SQLite 数据库和 WAL 文件，合并短时间内的写入后读取已提交的版本。每 4 秒额外核对一次，兼容不支持文件通知的挂载目录。首页、饭局、菜品库、冰箱和贡献墙复用服务端查询结果，最长 30 秒，相关数据版本变化后立即失效。涉及个人点菜的查询按成员隔离。
 
 </details>
@@ -197,14 +206,14 @@ npm start
 
 [发布工作流](.github/workflows/packages.yml) 仅在新建并推送 `v主版本.次版本.修订号` 格式的标签时发布。普通分支推送、合并 PR、修改或删除已有标签，以及 `v1.0`、`v1.0.0-beta.1` 等标签均不会发布。
 
-1. 将 `package.json` 和 `package-lock.json` 的项目版本同步为 `1.0.1`。在 [CHANGELOG.md](CHANGELOG.md) 顶部新增与标签完全一致的二级标题，例如 `## v1.0.1`。用中文写本版变化和升级注意事项。正文可用三级标题、列表和代码块，到下一个二级标题或文件末尾结束。
-2. 运行 `node scripts/release-notes.mjs v1.0.1` 预览将写入 Release 的正文。标签与项目版本不一致、标题缺失、重复或正文为空时，工作流会在构建镜像前停止。
-3. 在干净目录中运行 `npm ci`、`npm test`、`npm run lint -- --max-warnings=0` 和 `npm run build`。再运行 `docker build --pull --target deps .`，检查精简镜像中依赖能否干净安装并加载 SQLite 预编译模块。CI 也会执行这一步。若 `npm ci` 提示锁文件缺少条目，请用镜像对应版本的 npm 在干净目录中运行 `npm install --package-lock-only --ignore-scripts`，检查并提交锁文件差异，再次验证。
+1. 将 `package.json` 和 `package-lock.json` 的项目版本同步为 `1.0.2`。在 [CHANGELOG.md](CHANGELOG.md) 顶部新增与标签完全一致的二级标题，例如 `## v1.0.2`。用中文写本版变化和升级注意事项。正文可用三级标题、列表和代码块，到下一个二级标题或文件末尾结束。
+2. 运行 `node scripts/release-notes.mjs v1.0.2` 预览将写入 Release 的正文。标签与项目版本不一致、标题缺失、重复或正文为空时，工作流会在构建镜像前停止。
+3. 在干净目录中运行 `npm ci`、`npm test`、`npm run lint -- --max-warnings=0` 和 `npm run build`。再按上面的镜像检查步骤验证最终运行环境。若 `npm ci` 提示锁文件缺少条目，请用镜像对应版本的 npm 在干净目录中运行 `npm install --package-lock-only --ignore-scripts`，检查并提交锁文件差异，再次验证。
 4. 确认目标提交包含更新日志、提取脚本和工作流，推送到 `main` 并等待 CI 通过，再为该提交创建并推送未使用的版本标签。下列命令会触发正式发布，请替换示例版本号。
 
 ```sh
-git tag -a v1.0.1 -m "GoEat v1.0.1"
-git push origin refs/tags/v1.0.1
+git tag -a v1.0.2 -m "GoEat v1.0.2"
+git push origin refs/tags/v1.0.2
 ```
 
 [Actions](https://github.com/zombieht/GoEat/actions) 在 AMD64 和 ARM64 上分别构建并测试镜像，验证 Compose 启动、图册和数据库。AMD64 还会检查可选的 Docker 套接字和端口配置。从 v1.0.1 开始，工作流会使用已发布的 `latest` 镜像测试容器替换和数据保留。两种架构都通过后，GHCR 发布版本标签、`latest` 和提交哈希标签。容器内版本号取自 Git 标签。
