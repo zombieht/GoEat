@@ -4,9 +4,10 @@
 # ---------- 依赖 ----------
 FROM node:26-bookworm-slim AS deps
 WORKDIR /app
-# better-sqlite3 13 随包提供 Linux amd64 和 arm64 的预编译模块。
-COPY package.json package-lock.json* ./
-RUN npm ci
+COPY package.json package-lock.json ./
+# 使用随包提供的预编译模块，避免 npm 在精简镜像里触发 node-gyp。
+RUN npm ci --ignore-scripts \
+    && node -e "const db = require('better-sqlite3')(':memory:'); db.exec('CREATE TABLE smoke(id INTEGER)'); db.close()"
 
 # ---------- 构建 ----------
 FROM node:26-bookworm-slim AS builder

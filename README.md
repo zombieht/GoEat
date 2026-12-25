@@ -199,7 +199,7 @@ npm start
 
 1. 将 `package.json` 和 `package-lock.json` 的项目版本同步为 `1.0.1`。在 [CHANGELOG.md](CHANGELOG.md) 顶部新增与标签完全一致的二级标题，例如 `## v1.0.1`。用中文写本版变化和升级注意事项。正文可用三级标题、列表和代码块，到下一个二级标题或文件末尾结束。
 2. 运行 `node scripts/release-notes.mjs v1.0.1` 预览将写入 Release 的正文。标签与项目版本不一致、标题缺失、重复或正文为空时，工作流会在构建镜像前停止。
-3. 在干净目录中运行 `npm ci`、`npm test`、`npm run lint -- --max-warnings=0` 和 `npm run build`。再运行 `docker build --pull --target deps .`，用 Dockerfile 中的 Node.js 和 npm 检查依赖能否干净安装。若 `npm ci` 提示锁文件缺少条目，请用镜像对应版本的 npm 在干净目录中运行 `npm install --package-lock-only --ignore-scripts`，检查并提交锁文件差异，再次验证。
+3. 在干净目录中运行 `npm ci`、`npm test`、`npm run lint -- --max-warnings=0` 和 `npm run build`。再运行 `docker build --pull --target deps .`，检查精简镜像中依赖能否干净安装并加载 SQLite 预编译模块。CI 也会执行这一步。若 `npm ci` 提示锁文件缺少条目，请用镜像对应版本的 npm 在干净目录中运行 `npm install --package-lock-only --ignore-scripts`，检查并提交锁文件差异，再次验证。
 4. 确认目标提交包含更新日志、提取脚本和工作流，推送到 `main` 并等待 CI 通过，再为该提交创建并推送未使用的版本标签。下列命令会触发正式发布，请替换示例版本号。
 
 ```sh
