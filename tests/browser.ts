@@ -233,13 +233,33 @@ test('菜名生成与截图共用文本模型，封面独立调用，失败可�
   const progress = page.getByRole('progressbar', { name: '正在生成封面' })
   await progress.waitFor()
   assert.equal(await progress.getAttribute('aria-valuenow'), null)
+  const samples = await progress.evaluate((track) => {
+    const fill = track.firstElementChild!
+    const animation = fill.getAnimations()[0]
+    animation.pause()
+    return [0, 3, 10, 20, 30, 60, 90].map((seconds) => {
+      animation.currentTime = seconds * 1000
+      return new DOMMatrix(getComputedStyle(fill).transform).a
+    })
+  })
+  assert.deepEqual(samples, [0.05, 0.25, 0.55, 0.75, 0.86, 0.95, 0.95])
   await button(page, '切换为列表').click()
   await progress.waitFor()
   await button(page, '切换为网格').click()
   await progress.waitFor()
+  const startedAt = db.prepare('SELECT started_at FROM dish_cover_jobs').pluck().get() as number
+  await page.clock.setFixedTime(new Date((startedAt + 10) * 1000))
+  await page.reload()
+  await progress.waitFor()
+  await page.waitForFunction(() => {
+    const fill = document.querySelector('[role=progressbar] > span')
+    return fill && new DOMMatrix(getComputedStyle(fill).transform).a >= 0.55
+  })
   release()
+  const complete = page.getByRole('progressbar', { name: '封面已生成' })
+  await complete.waitFor()
+  await complete.waitFor({ state: 'hidden' })
   await page.getByRole('img', { name: '编辑后的豆腐' }).first().waitFor()
-  await progress.waitFor({ state: 'hidden' })
   assert.equal(covers.length, 1)
   assert.equal(covers[0].model, 'gemini-nano-banana-3')
   assert.match(covers[0].prompt, /编辑后的豆腐/)

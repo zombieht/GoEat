@@ -52,23 +52,27 @@ export function readPage(
     join = 'JOIN json_each(@ids) requested ON d.id=requested.value'
     if (filter.ranked) sort = 'requested.key'
   }
-  const from = 'FROM dishes d ' + join + ' WHERE ' + clauses.join(' AND ')
+  const source = 'FROM dishes d ' + join
+  const where = ' WHERE ' + clauses.join(' AND ')
   const total = sqlite
-    .prepare('SELECT count(*) ' + from)
+    .prepare('SELECT count(*) ' + source + where)
     .pluck()
     .get(params) as number
   const page = sqlite
     .prepare(
       `SELECT d.id,d.name,d.description,d.tags,d.image_path AS imagePath,
-   CASE WHEN d.image_path IS NULL THEN (
-     SELECT CASE
+   j.started_at AS coverStartedAt,
+   CASE
+       WHEN j.dish_id IS NULL THEN NULL
+       WHEN j.status='running' AND j.attempts > 1 THEN 'regenerating'
        WHEN j.status IN ('running', 'failed') THEN j.status
        WHEN NOT EXISTS (SELECT 1 FROM settings WHERE key='llm.image.enabled' AND value='1') THEN 'paused'
        WHEN j.attempts > 0 THEN 'retrying'
        ELSE 'queued'
-     END FROM dish_cover_jobs j WHERE j.dish_id=d.id
-   ) END AS coverStatus,
-   coalesce(d.instructions,'') <> '' AS hasInstructions ${from}
+   END AS coverStatus,
+   coalesce(d.instructions,'') <> '' AS hasInstructions
+   ${source} LEFT JOIN dish_cover_jobs j ON j.dish_id=d.id AND d.image_path IS NULL
+   ${where}
    ORDER BY ${sort} LIMIT @limit OFFSET @offset`,
     )
     .all({ ...params, limit, offset }) as RawDish[]

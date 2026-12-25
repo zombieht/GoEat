@@ -78,6 +78,7 @@ export const dishCoverJobs = sqliteTable(
       .default('pending'),
     attempts: integer('attempts').notNull().default(0),
     availableAt: integer('available_at').notNull().default(now),
+    startedAt: integer('started_at'),
     leaseToken: text('lease_token'),
     lastError: text('last_error'),
   },

@@ -78,6 +78,13 @@
       "when": 1798188953979,
       "tag": "0010_separate_image_provider",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798190820798,
+      "tag": "0011_cover_started_at",
+      "breakpoints": true
     }
   ]
 }

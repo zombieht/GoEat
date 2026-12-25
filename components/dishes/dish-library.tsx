@@ -3,7 +3,7 @@ import type { Catalog } from '@/lib/catalog-page'
 import { useCatalog, useArchived } from '@/components/dishes/catalog-browser'
 import { Favorite } from '@/components/dishes/preferences'
 
-import { memo, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useT } from '@/components/i18n-provider'
 import { DishCard, DishRow } from '@/components/dishes/dish-card'
@@ -32,11 +32,27 @@ const LibraryItem = memo(function LibraryItem({
   priority: boolean
   select: (dish: LibraryDish) => void
 }) {
+  // 只为本次看见过等待状态的菜品播放完成动画。
+  const pending =
+    !!dish.coverStatus && !['failed', 'paused'].includes(dish.coverStatus)
+  const [waiting, setWaiting] = useState(pending)
+  const finishing = waiting && !!dish.imagePath
+  if (!finishing && waiting !== pending) setWaiting(pending)
+  useEffect(() => {
+    if (!finishing) return
+    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 0
+      : 700
+    const timer = window.setTimeout(() => setWaiting(false), delay)
+    return () => window.clearTimeout(timer)
+  }, [finishing])
+  const coverStatus = finishing ? 'complete' : dish.coverStatus
   const onClick = () => select(dish)
   const favorite = !dimmed && <Favorite floating={grid} dish={dish} />
   return grid ? (
     <div className="relative min-w-0">
       <DishCard
+        coverStatus={coverStatus}
         dish={dish}
         dimmed={dimmed}
         priority={priority}
@@ -46,7 +62,7 @@ const LibraryItem = memo(function LibraryItem({
     </div>
   ) : (
     <DishRow
-      coverStatus={dish.coverStatus}
+      coverStatus={coverStatus}
       dish={dish}
       dimmed={dimmed}
       priority={priority}

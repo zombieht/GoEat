@@ -245,6 +245,8 @@ export const en: Messages = {
   'admin.recommendEnabled': 'Use AI for meal recommendations',
   'cover.queued': 'Cover queued',
   'cover.running': 'Generating cover',
+  'cover.regenerating': 'Regenerating cover',
+  'cover.complete': 'Cover ready',
   'cover.retrying': 'Waiting to retry',
   'cover.paused': 'Generation paused',
   'cover.failed': 'Cover failed',

@@ -261,6 +261,8 @@ export const zh: Messages = {
   'admin.recommendEnabled': '智能配餐使用 AI',
   'cover.queued': '封面排队中',
   'cover.running': '正在生成封面',
+  'cover.regenerating': '正在重新生成',
+  'cover.complete': '封面已生成',
   'cover.retrying': '等待自动重试',
   'cover.paused': '封面生成已暂停',
   'cover.failed': '封面生成失败',

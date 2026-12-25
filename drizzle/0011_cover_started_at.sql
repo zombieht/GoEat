@@ -1,0 +1,1 @@
+ALTER TABLE `dish_cover_jobs` ADD `started_at` integer;

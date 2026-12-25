@@ -34,6 +34,7 @@ export function syncCoverJob(
       set: {
         status: 'pending',
         attempts: 0,
+        startedAt: null,
         availableAt: now,
         leaseToken: null,
         lastError: null,
@@ -87,13 +88,14 @@ export function claimCover(db: Connection, now: number): CoverTask | undefined {
       tx.update(jobs)
         .set({
           status: 'running',
+          startedAt: now,
           leaseToken: token,
           availableAt: now + LEASE_SECONDS,
           attempts,
         })
         .where(eq(jobs.dishId, dish.id))
         .run()
-      if (job.status !== 'running') tx.run(bumpCoverRevision)
+      tx.run(bumpCoverRevision)
       return { dish, token, attempts }
     },
     { behavior: 'immediate' },
@@ -161,6 +163,7 @@ export function settleCover(
             status: 'pending',
             attempts: 0,
             availableAt: now,
+            startedAt: null,
             leaseToken: null,
             lastError: null,
           })
@@ -175,6 +178,7 @@ export function settleCover(
           .set({
             status: delay ? 'pending' : 'failed',
             availableAt: now + (delay || 0),
+            startedAt: null,
             leaseToken: null,
             lastError: result.failure.code,
           })

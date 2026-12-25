@@ -127,13 +127,18 @@ test('菜品预览随生图进度更新，续租不触发刷新，完成后移�
   assert.equal(preview().coverStatus, 'queued')
   const first = claimCover(db, 1)!
   assert.equal(preview().coverStatus, 'running')
+  assert.equal(preview().coverStartedAt, 1)
   const running = revision()
   renewCover(db, first, 10)
   assert.equal(revision(), running)
+  assert.equal(preview().coverStartedAt, 1)
   settleCover(db, first, { failure: { code: 'HTTP_503', retry: true } }, 12)
   assert.notEqual(revision(), running)
   assert.equal(preview().coverStatus, 'retrying')
+  assert.equal(preview().coverStartedAt, null)
   const second = claimCover(db, 42)!
+  assert.equal(preview().coverStatus, 'regenerating')
+  assert.equal(preview().coverStartedAt, 42)
   settleCover(db, second, { failure: { code: 'HTTP_401', retry: false } }, 43)
   assert.equal(preview().coverStatus, 'failed')
   syncCoverJob(db, 'a', true, 44)

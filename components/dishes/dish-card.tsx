@@ -1,18 +1,70 @@
 import * as React from 'react'
 import { useT } from '@/components/i18n-provider'
-import type { CoverStatus } from '@/lib/dish-list'
+import type { CoverStatus, DishPreview } from '@/lib/dish-list'
 import { cn } from '@/lib/utils'
 import { DishThumb } from '@/components/dishes/dish-thumb'
 import type { Dish } from '@/lib/db/schema'
 
-type CardDish = Pick<Dish, 'name' | 'description' | 'imagePath' | 'tags'>
+type CardDish = Pick<Dish, 'name' | 'description' | 'imagePath' | 'tags'> &
+  Pick<DishPreview, 'coverStartedAt'>
+type DisplayStatus = CoverStatus | 'complete'
 
-function CoverProgress({ status }: { status: CoverStatus }) {
+// 模型不提供百分比。用分段曲线模拟等待，收到图片前停在 95%。
+const progressFrames = [
+  [0, 0.05],
+  [3, 0.25],
+  [10, 0.55],
+  [20, 0.75],
+  [30, 0.86],
+  [60, 0.95],
+].map(([seconds, fraction]) => ({
+  offset: seconds / 60,
+  transform: `scaleX(${fraction})`,
+}))
+
+function CoverProgress({
+  status,
+  startedAt,
+}: {
+  status: DisplayStatus
+  startedAt?: number | null
+}) {
+  const bar = React.useRef<HTMLSpanElement>(null)
+  React.useLayoutEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const current = getComputedStyle(el).transform
+    for (const animation of el.getAnimations()) animation.cancel()
+    const reduced = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches
+    if (status === 'complete') {
+      el.animate([{ transform: current }, { transform: 'scaleX(1)' }], {
+        duration: reduced ? 0 : 400,
+        easing: 'ease-out',
+        fill: 'forwards',
+      })
+    } else if (status === 'running' || status === 'regenerating') {
+      const elapsed =
+        startedAt == null ? 0 : Math.max(0, Date.now() - startedAt * 1000)
+      const animation = el.animate(progressFrames, {
+        duration: 60000,
+        fill: 'both',
+      })
+      animation.currentTime = Math.min(elapsed, 60000)
+      if (reduced) animation.pause()
+    }
+  }, [status, startedAt])
   const t = useT()
   const label = t('cover.' + status)
   const active = status !== 'failed' && status !== 'paused'
   return (
-    <span className="block text-xs font-medium text-ink">
+    <span
+      className={cn(
+        'block text-xs font-medium text-ink',
+        status === 'complete' && 'mf-cover-out',
+      )}
+    >
       {label}
       {active && (
         <span
@@ -20,7 +72,11 @@ function CoverProgress({ status }: { status: CoverStatus }) {
           aria-label={label}
           className="mt-1.5 block h-1 overflow-hidden rounded-full bg-accent/15"
         >
-          <span className="mf-cover-progress block h-full w-2/5 rounded-full bg-accent" />
+          <span
+            ref={bar}
+            className="block h-full origin-left rounded-full bg-accent"
+            style={{ transform: 'scaleX(0.05)' }}
+          />
         </span>
       )}
     </span>
@@ -28,7 +84,8 @@ function CoverProgress({ status }: { status: CoverStatus }) {
 }
 
 function subline(dish: CardDish): string | null {
-  if (dish.tags && dish.tags.length > 0) return dish.tags.slice(0, 3).join(' · ')
+  if (dish.tags && dish.tags.length > 0)
+    return dish.tags.slice(0, 3).join(' · ')
   return dish.description || null
 }
 
@@ -36,11 +93,12 @@ function subline(dish: CardDish): string | null {
 export const DishCard = React.forwardRef<
   HTMLButtonElement,
   React.ButtonHTMLAttributes<HTMLButtonElement> & {
-    dish: CardDish & { coverStatus?: CoverStatus | null }
+    dish: CardDish
+    coverStatus?: DisplayStatus | null
     dimmed?: boolean
     priority?: boolean
   }
->(({ dish, dimmed, priority, className, ...props }, ref) => {
+>(({ dish, coverStatus, dimmed, priority, className, ...props }, ref) => {
   const sub = subline(dish)
   return (
     <button
@@ -61,11 +119,26 @@ export const DishCard = React.forwardRef<
           priority={priority}
           sizes="(max-width: 639px) calc(46vw - 8px), (max-width: 959px) 30vw, (max-width: 1023px) 25vw, 237px"
           className="aspect-[4/3] w-full"
-          emojiClassName={dish.coverStatus ? '-translate-y-5 text-[32px]' : 'text-[40px]'}
+          emojiClassName={
+            coverStatus ? '-translate-y-5 text-[32px]' : 'text-[40px]'
+          }
         />
-        {dish.coverStatus && !dish.imagePath && (
+        {coverStatus === 'complete' && (
+          <DishThumb
+            name={dish.name}
+            imagePath={null}
+            tags={dish.tags}
+            sizes="100vw"
+            className="mf-cover-out absolute inset-0 motion-reduce:hidden"
+            emojiClassName="-translate-y-5 text-[32px]"
+          />
+        )}
+        {coverStatus && (
           <span className="absolute inset-x-3 bottom-3 text-center">
-            <CoverProgress status={dish.coverStatus} />
+            <CoverProgress
+              status={coverStatus}
+              startedAt={dish.coverStartedAt}
+            />
           </span>
         )}
       </div>
@@ -97,7 +170,7 @@ export function DishRow({
   trailing?: React.ReactNode
   /** 覆盖默认副标题（默认：标签，或简介） */
   subtitle?: string
-  coverStatus?: CoverStatus | null
+  coverStatus?: DisplayStatus | null
 }) {
   const sub = subtitle ?? subline(dish)
   const body = (
@@ -108,19 +181,24 @@ export function DishRow({
         tags={dish.tags}
         priority={priority}
         sizes="48px"
-        className="h-12 w-12 shrink-0 rounded-[14px]"
+        className={cn(
+          'h-12 w-12 shrink-0 rounded-[14px]',
+          coverStatus === 'complete' && 'mf-cover-in',
+        )}
         emojiClassName="text-[24px]"
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-medium text-ink">
           {dish.name}
         </span>
-        {coverStatus && !dish.imagePath ? (
-          <CoverProgress status={coverStatus} />
-        ) : sub && (
-          <span className="mt-0.5 block truncate text-xs text-secondary">
-            {sub}
-          </span>
+        {coverStatus ? (
+          <CoverProgress status={coverStatus} startedAt={dish.coverStartedAt} />
+        ) : (
+          sub && (
+            <span className="mt-0.5 block truncate text-xs text-secondary">
+              {sub}
+            </span>
+          )
         )}
       </span>
     </>
