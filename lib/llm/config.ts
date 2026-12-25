@@ -172,3 +172,12 @@ export function chatCompletionsUrl(baseUrl: string): string {
   url.hash = ''
   return url.toString()
 }
+
+/**
+ * OpenAI 新一代与推理模型（gpt-5*、o1*、o3*、o4*）要求使用 max_completion_tokens
+ * 且通常不接受 temperature: 0。
+ */
+export function usesModernOpenAiParams(model: string): boolean {
+  const leaf = model.trim().split('/').pop() ?? ''
+  return /^(?:o[134](?:$|-)|gpt-5(?:$|-))/i.test(leaf)
+}

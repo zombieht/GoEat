@@ -66,9 +66,22 @@ export function isSpecializedGeminiModel(id: string): boolean {
   )
 }
 
+// OpenAI 模型目录包含生图、语音、向量、审核、视频、旧版补全和仅支持 Responses API 的专用模型。
+// 仅对官方接口筛选，保留代理服务自定义的模型 ID。
+export function isSpecializedOpenAiModel(id: string): boolean {
+  return (
+    /^(?:gpt-image-|dall-e-|text-embedding-|embedding-|tts-|whisper-|omni-moderation|text-moderation|babbage-|davinci-|curie|ada\b|text-|sora-|computer-use-|codex-)/i.test(
+      id,
+    ) ||
+    /(?:^|-)(?:realtime|transcribe|tts|audio|moderation|embedding|codex|deep-research)(?:-|$)/i.test(
+      id,
+    )
+  )
+}
+
 export function chatModelIds(endpoint: URL, ids: string[]): string[] {
   if (endpoint.hostname === 'api.openai.com') {
-    const models = ids.filter((id) => !/^(gpt-image-|dall-e-)/.test(id))
+    const models = ids.filter((id) => !isSpecializedOpenAiModel(id))
     if (!models.length) throw new Error('LLM_MODELS_INVALID')
     return models
   }

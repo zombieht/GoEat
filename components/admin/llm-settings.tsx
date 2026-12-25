@@ -312,27 +312,25 @@ function ModelPanel({
               </button>
             )}
           </div>
-          {(compatible || form.allowPrivateNetwork) && (
-            <div>
-              <div className="flex items-center justify-between gap-3 text-sm">
-                {t('admin.llmAllowPrivateNetwork')}
-                <Switch
-                  label={t('admin.llmAllowPrivateNetwork')}
-                  checked={form.allowPrivateNetwork}
-                  onChange={(allowPrivateNetwork) =>
-                    update({ allowPrivateNetwork })
-                  }
-                />
-              </div>
-              <p className="mt-2 text-xs leading-5 text-secondary">
-                {t(
-                  form.allowPrivateNetwork
-                    ? 'admin.llmAllowPrivateNetworkWarning'
-                    : 'admin.llmAllowPrivateNetworkDesc',
-                )}
-              </p>
+          <div>
+            <div className="flex items-center justify-between gap-3 text-sm">
+              {t('admin.llmAllowPrivateNetwork')}
+              <Switch
+                label={t('admin.llmAllowPrivateNetwork')}
+                checked={form.allowPrivateNetwork}
+                onChange={(allowPrivateNetwork) =>
+                  update({ allowPrivateNetwork })
+                }
+              />
             </div>
-          )}
+            <p className="mt-2 text-xs leading-5 text-secondary">
+              {t(
+                form.allowPrivateNetwork
+                  ? 'admin.llmAllowPrivateNetworkWarning'
+                  : 'admin.llmAllowPrivateNetworkDesc',
+              )}
+            </p>
+          </div>
           {!image && (
             <div className="space-y-3">
               {(

@@ -1,13 +1,27 @@
 import 'server-only'
-import { chatCompletionsUrl, type StoredLlmConfig } from './config'
+import {
+  chatCompletionsUrl,
+  usesModernOpenAiParams,
+  type StoredLlmConfig,
+} from './config'
 import { LlmHttpError, requestLlmJson } from './http'
 import { completionContent } from './json'
 
 const MAX_LLM_RESPONSE = 256 * 1024
 
-// 确认不支持 response_format 的服务（带上就 400/422、去掉就成功）记在进程内，之后直接不带
-const g = globalThis as unknown as { __goeatNoJsonMode?: Set<string> }
+// 确认不支持 response_format 或旧版 max_tokens/temperature 参数的服务记在进程内，后续直接跳过重试
+const g = globalThis as unknown as {
+  __goeatNoJsonMode?: Set<string>
+  __goeatModernTokenParam?: Set<string>
+}
 const noJsonMode = (g.__goeatNoJsonMode ??= new Set<string>())
+const modernTokenParam = (g.__goeatModernTokenParam ??= new Set<string>())
+
+function isLegacyParamError(error: unknown): boolean {
+  if (!(error instanceof LlmHttpError) || error.status !== 400) return false
+  const detail = error.detail ?? ''
+  return /max_completion_tokens|max_tokens|temperature/i.test(detail)
+}
 
 export type ChatJsonOptions = {
   system: string
@@ -35,38 +49,61 @@ export async function chatJson(
   const endpoint = new URL(chatCompletionsUrl(config.baseUrl))
   const target = `${endpoint.toString()}#${config.model}`
 
-  const call = async (jsonMode: boolean) => {
+  const send = async (jsonMode: boolean, modern: boolean) => {
+    const tokenLimit = modern
+      ? Math.max(options.maxTokens, 1024)
+      : options.maxTokens
+    const payload: Record<string, unknown> = {
+      model: config.model,
+      ...(modern
+        ? { max_completion_tokens: tokenLimit }
+        : {
+            temperature: options.temperature ?? 0,
+            max_tokens: tokenLimit,
+          }),
+      ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+      messages: [
+        { role: 'system', content: options.system },
+        {
+          role: 'user',
+          content: options.images?.length
+            ? [
+                { type: 'text', text: options.user },
+                ...options.images.map((url) => ({
+                  type: 'image_url',
+                  image_url: { url },
+                })),
+              ]
+            : options.user,
+        },
+      ],
+    }
     const data = await requestLlmJson(endpoint, {
       apiKey: config.apiKey,
       allowPrivateNetwork: config.allowPrivateNetwork,
       maxResponseBytes: MAX_LLM_RESPONSE,
       timeoutMs: options.timeoutMs,
       method: 'POST',
-      body: JSON.stringify({
-        model: config.model,
-        temperature: options.temperature ?? 0,
-        max_tokens: options.maxTokens,
-        ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-        messages: [
-          { role: 'system', content: options.system },
-          {
-            role: 'user',
-            content: options.images?.length
-              ? [
-                  { type: 'text', text: options.user },
-                  ...options.images.map((url) => ({
-                    type: 'image_url',
-                    image_url: { url },
-                  })),
-                ]
-              : options.user,
-          },
-        ],
-      }),
+      body: JSON.stringify(payload),
     })
     const content = completionContent(data)
     if (content === null) throw new Error('LLM_REQUEST_FAILED')
     return content
+  }
+
+  const call = async (jsonMode: boolean) => {
+    const preferModern =
+      modernTokenParam.has(target) || usesModernOpenAiParams(config.model)
+    try {
+      return await send(jsonMode, preferModern)
+    } catch (error) {
+      if (!preferModern && isLegacyParamError(error)) {
+        const content = await send(jsonMode, true)
+        modernTokenParam.add(target)
+        return content
+      }
+      throw error
+    }
   }
 
   if (!options.jsonMode || noJsonMode.has(target)) return call(false)

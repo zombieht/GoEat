@@ -1,3 +1,5 @@
+import { LlmHttpError } from './http'
+
 export type LlmDiscoveryErrorKey =
   | 'err.llmModelsAuthInvalid'
   | 'err.llmModelsRateLimited'
@@ -20,4 +22,15 @@ export function llmDiscoveryErrorKey(error: unknown): LlmDiscoveryErrorKey {
     default:
       return 'err.llmModelsFailed'
   }
+}
+
+/** 为面向管理员的测试/拉取模型提示补充 HTTP 状态码与精简原因，便于排查配置问题。 */
+export function formatLlmError(baseMessage: string, error: unknown): string {
+  if (error instanceof LlmHttpError) {
+    const parts: string[] = []
+    if (error.status) parts.push(`HTTP ${error.status}`)
+    if (error.detail) parts.push(error.detail)
+    if (parts.length > 0) return `${baseMessage}（${parts.join('：')}）`
+  }
+  return baseMessage
 }

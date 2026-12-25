@@ -16,8 +16,10 @@ import {
   requestLlmJson,
 } from '../lib/llm/http'
 import {
+  formatLlmError,
   llmDiscoveryErrorKey,
 } from '../lib/llm/discovery-error'
+import { usesModernOpenAiParams } from '../lib/llm/config'
 import {
   LLM_MODEL_DISCOVERY_TIMEOUT_MS,
 } from '../lib/llm/timeouts'
@@ -329,4 +331,77 @@ test('Gemini 官方目录优先选择对话模型，保留代理服务的模型�
   assert.deepEqual(chatModelIds(endpoint, ids), ['gemini-flash-lite-latest','gemini-2.5-flash'])
   assert.deepEqual(chatModelIds(new URL('https://gateway.example/v1/models'),ids),ids)
   assert.throws(()=>chatModelIds(endpoint, [ids[1]]), /LLM_MODELS_INVALID/)
+})
+
+test('OpenAI 官方目录过滤非对话专用模型，保留对话与推理模型', () => {
+  const ids = [
+    'babbage-002',
+    'dall-e-3',
+    'davinci-002',
+    'gpt-4o-audio-preview',
+    'gpt-4o-mini',
+    'gpt-4o-realtime-preview',
+    'gpt-5-mini',
+    'gpt-image-1',
+    'o3-mini',
+    'omni-moderation-latest',
+    'sora-2',
+    'text-embedding-3-small',
+    'tts-1',
+    'whisper-1',
+  ]
+  const openai = new URL('https://api.openai.com/v1/models')
+  assert.deepEqual(chatModelIds(openai, ids), [
+    'gpt-4o-mini',
+    'gpt-5-mini',
+    'o3-mini',
+  ])
+  assert.deepEqual(
+    chatModelIds(new URL('https://gateway.example/v1/models'), ids),
+    ids,
+  )
+  assert.equal(usesModernOpenAiParams('gpt-5-mini'), true)
+  assert.equal(usesModernOpenAiParams('openai/o3-mini'), true)
+  assert.equal(usesModernOpenAiParams('gpt-4o-mini'), false)
+})
+
+test('HTTP 错误保留精简详情并脱敏密钥，便于管理员排查', async () => {
+  const { server, baseUrl } = await listen((_request, response) => {
+    response.statusCode = 400
+    response.setHeader('Content-Type', 'application/json')
+    response.end(
+      JSON.stringify({
+        error: {
+          message:
+            "Unsupported parameter: 'max_tokens' for key sk-proj-1234567890abcdef",
+        },
+      }),
+    )
+  })
+  try {
+    await assert.rejects(
+      requestLlmJson(new URL(`${baseUrl}/chat/completions`), {
+        apiKey: '',
+        allowPrivateNetwork: true,
+        maxResponseBytes: 1024,
+        timeoutMs: 1_000,
+        method: 'POST',
+        body: '{}',
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof LlmHttpError)
+        assert.equal(error.status, 400)
+        assert.ok(error.detail?.includes("Unsupported parameter: 'max_tokens'"))
+        assert.ok(!error.detail?.includes('sk-proj-1234567890abcdef'))
+        assert.ok(error.detail?.includes('[redacted]'))
+        assert.match(
+          formatLlmError('模型连接失败', error),
+          /^模型连接失败（HTTP 400：Unsupported parameter/,
+        )
+        return true
+      },
+    )
+  } finally {
+    await close(server)
+  }
 })

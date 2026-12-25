@@ -13,14 +13,50 @@ export type LlmJsonRequestOptions = {
   googleInteractions?: boolean
 }
 
+const MAX_ERROR_BODY_BYTES = 4 * 1024
+
 export class LlmHttpError extends Error {
   constructor(
     code: string,
     readonly status?: number,
+    readonly detail?: string,
   ) {
     super(code)
     this.name = 'LlmHttpError'
   }
+}
+
+function extractErrorDetail(raw: string): string | undefined {
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  let message = ''
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      error?: string | { message?: unknown; code?: unknown }
+      message?: unknown
+    }
+    if (typeof parsed.error === 'string') {
+      message = parsed.error
+    } else if (parsed.error && typeof parsed.error === 'object') {
+      if (typeof parsed.error.message === 'string') {
+        message = parsed.error.message
+      } else if (typeof parsed.error.code === 'string') {
+        message = parsed.error.code
+      }
+    } else if (typeof parsed.message === 'string') {
+      message = parsed.message
+    }
+  } catch {
+    // 非 JSON 错误页（如 HTML 网关错误页）不直接暴露整段标签
+    if (!trimmed.startsWith('<')) message = trimmed
+  }
+  const cleaned = message
+    .replace(/\s+/g, ' ')
+    // 防止服务端把请求中的密钥原样反射到错误消息中
+    .replace(/\b(?:sk|AIza)[A-Za-z0-9_-]{8,}\b/g, '[redacted]')
+    .trim()
+    .slice(0, 180)
+  return cleaned || undefined
 }
 
 export function assertLlmEndpointUrl(
@@ -106,14 +142,30 @@ export async function requestLlmJson(
       (response) => {
         const status = response.statusCode ?? 0
         if (status < 200 || status >= 300) {
-          response.resume()
-          if (status === 401 || status === 403) {
-            return finish(new LlmHttpError('LLM_AUTH_INVALID', status))
-          }
-          if (status === 429) {
-            return finish(new LlmHttpError('LLM_RATE_LIMITED', status))
-          }
-          return finish(new LlmHttpError('LLM_REQUEST_FAILED', status))
+          const errChunks: Buffer[] = []
+          let errSize = 0
+          const code =
+            status === 401 || status === 403
+              ? 'LLM_AUTH_INVALID'
+              : status === 429
+                ? 'LLM_RATE_LIMITED'
+                : 'LLM_REQUEST_FAILED'
+          response.on('data', (chunk: Buffer) => {
+            if (errSize >= MAX_ERROR_BODY_BYTES) return
+            const remaining = MAX_ERROR_BODY_BYTES - errSize
+            const slice =
+              chunk.length > remaining ? chunk.subarray(0, remaining) : chunk
+            errChunks.push(slice)
+            errSize += slice.length
+          })
+          response.on('end', () => {
+            const detail = extractErrorDetail(
+              Buffer.concat(errChunks, errSize).toString('utf8'),
+            )
+            finish(new LlmHttpError(code, status, detail))
+          })
+          response.on('error', () => finish(new LlmHttpError(code, status)))
+          return
         }
         if (!isJsonContentType(response.headers['content-type'])) {
           response.resume()

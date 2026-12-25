@@ -23,7 +23,10 @@ import {
   isSpecializedGeminiModel,
 } from '@/lib/llm/model-list'
 import { chatJson } from '@/lib/llm/client'
-import { llmDiscoveryErrorKey } from '@/lib/llm/discovery-error'
+import {
+  formatLlmError,
+  llmDiscoveryErrorKey,
+} from '@/lib/llm/discovery-error'
 import { modelSettings, readModelConfig } from '@/lib/llm/settings'
 import type { User } from '@/lib/db/schema'
 
@@ -157,13 +160,14 @@ export async function testLlmConnection(
     }
     return { ok: true }
   } catch (error) {
+    const key = llmDiscoveryErrorKey(error)
+    const fallbackKey =
+      input.kind === 'image' || key !== 'err.llmModelsFailed'
+        ? key
+        : 'admin.testFailed'
     return {
       ok: false,
-      error: t(
-        input.kind === 'image'
-          ? llmDiscoveryErrorKey(error)
-          : 'admin.testFailed',
-      ),
+      error: formatLlmError(t(fallbackKey), error),
     }
   }
 }
@@ -197,7 +201,10 @@ export async function discoverLlmModels(
     const models = await fetchLlmModels(config, input.kind)
     return { ok: true, models }
   } catch (error) {
-    return { ok: false, error: t(llmDiscoveryErrorKey(error)) }
+    return {
+      ok: false,
+      error: formatLlmError(t(llmDiscoveryErrorKey(error)), error),
+    }
   }
 }
 
