@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import dynamic from 'next/dynamic'
-import { Languages, KeyRound, Settings, LogOut, Refrigerator, Plug } from 'lucide-react'
+import { Languages, KeyRound, Settings, LogOut, Plug } from 'lucide-react'
 import { List, Row } from '@/components/ui/list'
 import { IconChip } from '@/components/ui/icon-chip'
 import { LanguageSwitch } from '@/components/language-switch'
@@ -30,16 +30,6 @@ export function SettingsList({ isAdmin }: { isAdmin: boolean }) {
           title={t('me.language')}
           trailing={<LanguageSwitch className="w-[136px]" />}
           chevron={false}
-        />
-        <Row
-          leading={
-            <IconChip>
-              <Refrigerator />
-            </IconChip>
-          }
-          title={t('pantry.title')}
-          href="/pantry"
-          prefetch
         />
         <Row
           leading={

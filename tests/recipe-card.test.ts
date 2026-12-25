@@ -67,6 +67,8 @@ test('图文清单优先读取数值，按一份原方计算并扣除同义库�
   assert.equal(result.rows[0].amount, 500)
   assert.equal(result.rows[0].need, 0)
   assert.equal(result.rows[0].unit, '克')
+  assert.equal(result.rows[0].displayUnit, '公斤')
+  assert.equal(result.rows[0].displayAmount, 0.5)
   assert.equal(result.rows[1].need, null)
 })
 

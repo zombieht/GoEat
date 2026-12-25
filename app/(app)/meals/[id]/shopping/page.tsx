@@ -10,7 +10,8 @@ import { shoppingItems } from '@/lib/db/schema'
 import { getT } from '@/lib/i18n/server'
 import { getMealDetail } from '@/lib/meals'
 import { listPantry } from '@/lib/services/pantry'
-import { getSettings } from '@/lib/settings'
+import { getSettings, getSettingsMap } from '@/lib/settings'
+import { manualItem } from '@/lib/shopping-rules'
 import { shoppingList } from '@/lib/shopping'
 import { pageRevision } from '@/lib/sync-server'
 import { todayLocal } from '@/lib/time'
@@ -24,7 +25,8 @@ export default async function ShoppingPage({
   const { id } = await params
   const t = await getT()
   const version = pageRevision('shopping')
-  const settings = getSettings()
+  const preferences = getSettingsMap()
+  const settings = getSettings(preferences)
   const href = '/meals/' + encodeURIComponent(id)
   if (!settings.shoppingEnabled) redirect(href)
   const detail = getMealDetail(id)
@@ -34,6 +36,7 @@ export default async function ShoppingPage({
     detail.orders,
     listPantry(),
     todayLocal(settings.timezone),
+    preferences,
   )
   const stored = db
     .select()
@@ -43,21 +46,10 @@ export default async function ShoppingPage({
   const states = new Map(stored.map((s) => [s.key, s.state]))
   const items = rows.map((row) => ({
     ...row,
-    state: states.get(row.key) ?? 'open',
+    state: states.get(row.key) ?? ('auto' as const),
   }))
   for (const s of stored) {
-    if (s.label)
-      items.push({
-        name: s.label,
-        key: s.key,
-        state: s.state,
-        sources: [],
-        stock: [],
-        unit: '',
-        amount: null,
-        need: null,
-        uncertain: false,
-      })
+    if (s.label) items.push(manualItem(s.key, s.label, s.state))
   }
   return (
     <div className="mx-auto max-w-2xl">

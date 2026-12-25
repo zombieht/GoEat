@@ -2,36 +2,35 @@
 
 import { useOptimistic, useState, useTransition } from 'react'
 import { Input } from '@/components/ui/input'
-import { Check, Plus, ShoppingBasket, X } from 'lucide-react'
+import {
+  Plus,
+  ShoppingBasket,
+  Carrot,
+  Leaf,
+  ListPlus,
+  House,
+  Package,
+} from 'lucide-react'
 import { useLocale, useT } from '@/components/i18n-provider'
 import { useToast } from '@/components/ui/toast'
 import { changeShopping } from '@/lib/actions/shopping'
-import type { shoppingList } from '@/lib/shopping'
-
-type Row = ReturnType<typeof shoppingList>['rows'][number] & {
-  state: 'open' | 'checked' | 'hidden'
-}
+import { manualItem, shoppingSection } from '@/lib/shopping-rules'
+import { ShoppingRow, type Row, type Change } from './shopping-row'
 
 type OptimisticAction =
   | { action: 'add'; label: string; tempKey: string }
-  | { action: 'open' | 'checked' | 'hidden'; key: string }
+  | Exclude<Change, { action: 'add' }>
 
 function reduceItems(current: Row[], change: OptimisticAction): Row[] {
   if (change.action === 'add') {
-    return [
-      ...current,
-      {
-        name: change.label,
-        key: change.tempKey,
-        state: 'open',
-        sources: [],
-        stock: [],
-        unit: '',
-        amount: null,
-        need: null,
-        uncertain: false,
-      },
-    ]
+    return [...current, manualItem(change.tempKey, change.label, 'open')]
+  }
+  if (change.action === 'staple') {
+    return current.map((row) =>
+      row.name === change.name && !row.key.startsWith('manual:')
+        ? { ...row, staple: change.enabled }
+        : row,
+    )
   }
   return current.flatMap((row) => {
     if (row.key !== change.key) return [row]
@@ -103,13 +102,20 @@ export function ShoppingList({
     })
   }
 
-  const shown = optimisticItems.filter(
-    (i) => i.state !== 'hidden' && i.need !== 0,
-  )
+  const groups: Record<ReturnType<typeof shoppingSection>, Row[]> = {
+    food: [],
+    aromatics: [],
+    manual: [],
+    stocked: [],
+    staples: [],
+    hidden: [],
+  }
+  for (const row of optimisticItems) groups[shoppingSection(row)].push(row)
+  const { food, aromatics, manual, stocked, staples, hidden } = groups
+  const shown = [...food, ...aromatics, ...manual]
   const checked = shown.filter((i) => i.state === 'checked').length
-  const hidden = optimisticItems.filter((i) => i.state === 'hidden')
-  const stocked = optimisticItems.filter(
-    (i) => i.need === 0 && i.state !== 'hidden',
+  const renderRow = (item: Row) => (
+    <ShoppingRow key={item.key} item={item} run={run} />
   )
   return (
     <>
@@ -174,102 +180,75 @@ export function ShoppingList({
           {zh ? '保存失败，请刷新后重试' : 'Save failed. Refresh and retry.'}
         </p>
       )}
-      <div
-        className="mf-raised divide-y divide-[rgba(var(--mf-shadow)/0.1)] px-3"
-        aria-busy={pending}
-      >
+      <div className="space-y-4" aria-busy={pending}>
         {!shown.length && (
-          <p className="py-6 text-center text-sm text-secondary">
-            {zh
-              ? '暂无待购食材，点菜后会自动整理'
-              : 'No groceries needed yet. Order dishes to build a list.'}
+          <p className="py-3 text-center text-sm text-secondary">
+            {zh ? '当前没有待购项' : 'Nothing to buy right now'}
           </p>
         )}
-        {shown
-          .toSorted(
-            (a, b) =>
-              Number(a.state === 'checked') - Number(b.state === 'checked'),
-          )
-          .map((i) => {
-            const done = i.state === 'checked'
-            const isTemp = i.key.startsWith('manual:pending:')
-            return (
-              <div key={i.key} className="flex items-center gap-2 py-1">
-                <button
-                  type="button"
-                  disabled={isTemp}
-                  className="flex min-h-12 min-w-0 flex-1 items-center gap-3 py-2 text-left disabled:opacity-70"
-                  role="checkbox"
-                  aria-checked={done}
-                  onClick={() =>
-                    run({ key: i.key, action: done ? 'open' : 'checked' })
-                  }
-                >
-                  <span
-                    className={
-                      'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors ' +
-                      (done
-                        ? 'border-transparent bg-accent-strong text-white'
-                        : 'border-accent/40')
-                    }
-                  >
-                    {done && <Check size={16} />}
+        {[
+          { title: zh ? '食材' : 'Ingredients', rows: food, Icon: Carrot },
+          { title: zh ? '常用辅料' : 'Aromatics', rows: aromatics, Icon: Leaf },
+          {
+            title: zh ? '手动补充' : 'Added items',
+            rows: manual,
+            Icon: ListPlus,
+          },
+        ].map(
+          ({ title, rows, Icon }) =>
+            rows.length > 0 && (
+              <section key={title} className="mf-raised px-4 py-1">
+                <h2 className="flex items-center gap-2 py-3 font-semibold text-accent">
+                  <Icon size={18} />
+                  {title}
+                  <span className="ml-auto text-sm font-normal text-secondary">
+                    {rows.length}
                   </span>
-                  <span className="min-w-0 flex-1 break-words">
-                    <span
-                      className={
-                        'flex justify-between gap-2 font-semibold transition-colors ' +
-                        (done ? 'text-secondary line-through' : '')
-                      }
-                    >
-                      {i.name}
-                      {i.need !== null && (
-                        <span className="text-accent">
-                          {i.need}
-                          {i.unit}
-                        </span>
-                      )}
-                    </span>
-                    {i.sources.length > 0 && (
-                      <span className="mt-1 block text-xs leading-5 text-secondary">
-                        {i.sources.join(' · ')}
-                        {i.stock.length > 0 &&
-                          ' · ' +
-                            (zh ? '库存 ' : 'Stock ') +
-                            i.stock
-                              .map((q) => q || (zh ? '有记录' : 'listed'))
-                              .join(' + ')}
-                        {i.uncertain && ' · ' + (zh ? '需核对' : 'Verify')}
-                      </span>
-                    )}
+                </h2>
+                <div className="divide-y divide-[rgba(var(--mf-shadow)/0.1)]">
+                  {rows
+                    .toSorted(
+                      (a, b) =>
+                        Number(a.state === 'checked') -
+                        Number(b.state === 'checked'),
+                    )
+                    .map(renderRow)}
+                </div>
+              </section>
+            ),
+        )}
+        {[
+          {
+            title: zh ? '常备品' : 'Family staples',
+            rows: staples,
+            Icon: Package,
+          },
+          { title: zh ? '库存充足' : 'In stock', rows: stocked, Icon: House },
+        ].map(
+          ({ title, rows, Icon }) =>
+            rows.length > 0 && (
+              <details key={title} className="mf-raised group px-4">
+                <summary className="cursor-pointer py-4 font-semibold text-accent">
+                  <Icon size={18} className="mr-2 inline" />
+                  {title} · {rows.length}
+                  <span className="mt-1 block truncate text-xs font-normal text-secondary group-open:hidden">
+                    {rows.map((row) => row.name).join(zh ? '、' : ', ')}
                   </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isTemp}
-                  className="p-2 text-secondary disabled:opacity-40"
-                  aria-label={(zh ? '移除 ' : 'Remove ') + i.name}
-                  onClick={() => run({ key: i.key, action: 'hidden' })}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            )
-          })}
+                </summary>
+                {rows === staples && (
+                  <p className="pb-2 text-xs text-secondary">
+                    {zh
+                      ? '检查家里是否需要补充，加入待购后才计入进度。'
+                      : 'Check supplies. Only items added to the list count toward progress.'}
+                  </p>
+                )}
+                <div className="divide-y divide-[rgba(var(--mf-shadow)/0.1)]">
+                  {rows.map(renderRow)}
+                </div>
+              </details>
+            ),
+        )}
       </div>
-      {stocked.length > 0 && (
-        <details className="mt-5">
-          <summary className="cursor-pointer text-sm text-accent">
-            {zh ? '库存充足' : 'In stock'} · {stocked.length}
-          </summary>
-          {stocked.map((i) => (
-            <p className="py-1 text-sm" key={i.key}>
-              {i.name} · {i.amount}
-              {i.unit} / {zh ? '库存' : 'Stock'} {i.stock.join(' + ')}
-            </p>
-          ))}
-        </details>
-      )}
       {hidden.length > 0 && (
         <details className="mt-5">
           <summary className="cursor-pointer text-sm text-secondary">
@@ -280,7 +259,7 @@ export function ShoppingList({
               type="button"
               key={i.key}
               className="block py-2 text-sm text-accent"
-              onClick={() => run({ key: i.key, action: 'open' })}
+              onClick={() => run({ key: i.key, action: 'auto' })}
             >
               {zh ? '恢复 ' : 'Restore '}
               {i.name}

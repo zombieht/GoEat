@@ -277,3 +277,49 @@ test('编辑资料保存后弹出全局 Toast 提示并支持手动关闭', asyn
   await region.getByRole('button', { name: '关闭' }).click()
   await region.getByText('已保存').waitFor({ state: 'hidden' })
 })
+
+test('购物清单跨饭局同步家庭常备品，仅本餐加入待购，勾选后刷新保留', async (t) => {
+  db.exec(`INSERT OR REPLACE INTO settings(key,value) VALUES('shoppingEnabled','1');
+    INSERT INTO meals(id,date,dining_time,meal_type,order_deadline,status)
+      VALUES('shop1','2030-01-01',unixepoch(),'lunch',unixepoch(),'done'),
+            ('shop2','2030-01-02',unixepoch(),'lunch',unixepoch(),'done');
+    INSERT INTO dishes(id,name,instructions)
+      VALUES('shopping-dish','炒菜','食材：土豆 500 克、大蒜二十瓣、盐少许、豆瓣酱 1 勺');
+    INSERT INTO orders(id,meal_id,dish_id,user_id)
+      VALUES('so1','shop1','shopping-dish','u'), ('so2','shop2','shopping-dish','u')`)
+  const page = await openPage(t, '/meals/shop1/shopping')
+  await page.setViewportSize({ width: 375, height: 812 })
+  const other = await openPage(t, '/meals/shop2/shopping')
+  const progress = (value: string) =>
+    page.getByText('已买 ' + value + ' 项').waitFor()
+  await progress('0 / 3')
+  await page.getByText('约 2 头').waitFor()
+  await page.getByText('500 克').waitFor()
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  )
+  await button(page, '管理 豆瓣酱').click()
+  await button(page, '设为家庭常备品').click()
+  await progress('0 / 2')
+  await other.getByText('已买 0 / 2 项').waitFor()
+  await page.locator('summary').filter({ hasText: '常备品' }).click()
+  await button(page, '加入待购 盐').click()
+  await progress('0 / 3')
+  await page.getByRole('checkbox', { name: /盐/ }).click()
+  await progress('1 / 3')
+  await page
+    .locator('[aria-busy="false"]')
+    .filter({ hasText: '豆瓣酱' })
+    .first()
+    .waitFor()
+  await page.reload()
+  await progress('1 / 3')
+  await other.reload()
+  await other.getByText('已买 0 / 2 项').waitFor()
+  await other.locator('summary').filter({ hasText: '常备品' }).click()
+  await button(other, '管理 豆瓣酱').click()
+  await button(other, '取消家庭常备品').click()
+  await progress('1 / 4')
+})
