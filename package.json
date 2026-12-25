@@ -1,6 +1,6 @@
 {
   "name": "goeat",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "description": "饭搭子 GoEat — 可自部署到 NAS 的家庭点菜系统",
   "engines": {
