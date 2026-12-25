@@ -29,6 +29,8 @@ jobs:
           cache: 'npm'
       - name: Install dependencies
         run: npm ci
+      - name: Verify Docker dependencies and SQLite binding
+        run: docker build --pull --target deps .
       - name: Run tests
         run: npm test
       - name: Run lint
@@ -37,19 +39,3 @@ jobs:
         run: npx tsc --noEmit
       - name: Build production bundle
         run: DATA_DIR=/tmp/goeat-ci GOEAT_STANDALONE=1 npm run build
-
-  image:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - name: Build and verify runtime image
-        run: |
-          docker build --pull -t goeat:ci .
-          bash scripts/test-image.sh goeat:ci

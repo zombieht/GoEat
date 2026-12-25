@@ -9,7 +9,7 @@ GoEat 从 v1.0.0 开始记录正式版本。新版本排在前面，GitHub Relea
 ### 镜像与构建优化
 
 - 精简 Docker 镜像并优化升级层缓存：复制文件时直接设置权限（避免额外递归 `chown` 层），将变动频率低的 `public` 静态图册目录前置，去除 standalone 中重复打包的静态资源与迁移目录；SQLite 和 Sharp 仅保留当前 Linux 架构对应的原生模块。
-- AMD64 和 ARM64 构建增加独立容器验证，以非 root 身份 `app` 检查目录权限、SQLite 读写、Sharp WebP 转码以及全套菜谱图册和首页横幅缩略图完整性。
+- 发布工作流的 AMD64 和 ARM64 构建增加独立容器验证，以非 root 身份 `app` 检查目录权限、SQLite 读写、Sharp WebP 转码以及全套菜谱图册和首页横幅缩略图完整性。
 - 无需改动现有部署配置与数据目录，使用 `latest` 镜像时按常规流程 `docker compose pull && docker compose up -d` 升级即可。
 
 ## v1.0.1

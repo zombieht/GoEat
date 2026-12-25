@@ -195,7 +195,7 @@ docker build --pull -t goeat:ci .
 bash scripts/test-image.sh goeat:ci
 ```
 
-CI 在 Linux AMD64 和 ARM64 上分别构建并验证完整镜像。构建时从 standalone 副本移除重复的静态资源和迁移目录，最终镜像按变更频率分层复制，将 `public` 前置以提升后续升级时的层缓存命中率；原生模块按 Debian glibc 和当前架构保留。调整基础镜像或升级 Sharp、better-sqlite3 时，请一并检查[裁剪脚本](scripts/prepare-standalone.mjs)和两个架构的运行结果。
+发布工作流在 Linux AMD64 和 ARM64 上分别构建并验证完整镜像（日常 CI 仅验证 `deps` 依赖阶段）。构建时从 standalone 副本移除重复的静态资源和迁移目录，最终镜像按变更频率分层复制，将 `public` 前置以提升后续升级时的层缓存命中率；原生模块按 Debian glibc 和当前架构保留。调整基础镜像或升级 Sharp、better-sqlite3 时，请一并检查[裁剪脚本](scripts/prepare-standalone.mjs)和两个架构的运行结果。
 
 - **同步和缓存**　有在线订阅时，服务端监听 SQLite 数据库和 WAL 文件，合并短时间内的写入后读取已提交的版本。每 4 秒额外核对一次，兼容不支持文件通知的挂载目录。首页、饭局、菜品库、冰箱和贡献墙复用服务端查询结果，最长 30 秒，相关数据版本变化后立即失效。涉及个人点菜的查询按成员隔离。
 
