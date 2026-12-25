@@ -2,6 +2,7 @@
 import { createContext, useContext, useLayoutEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { createFavoriteChanges } from '@/lib/favorite-changes'
+import type { HistoryPage } from '@/lib/meal-history'
 import type { DishPage } from '@/lib/catalog-page'
 
 function createMemory() {
@@ -24,6 +25,7 @@ function createMemory() {
     },
     favorites: createFavoriteChanges(),
     catalog: new Map<string, DishPage>(),
+    history: new Map<boolean, { scope: string; pages: HistoryPage[] }>(),
     get library() {
       return library
     },

@@ -4,8 +4,7 @@ import { getT } from '@/lib/i18n/server'
 import {
   ImportError,
   MAX_IMPORT_BYTES,
-  importDishes,
-  parseImportFile,
+  importMenu,
 } from '@/lib/menu-transfer'
 
 export const dynamic = 'force-dynamic'
@@ -40,8 +39,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const list = parseImportFile(new Uint8Array(await file.arrayBuffer()), file.name)
-    const result = await importDishes(list, me.id)
+    const result = await importMenu(file, me.id)
     revalidatePath('/dishes')
     return Response.json({ ok: true, ...result })
   } catch (e) {

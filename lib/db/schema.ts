@@ -105,6 +105,10 @@ export const meals = sqliteTable(
   },
   (t) => [
     index('idx_meals_status').on(t.status),
+    index('idx_meals_dining').on(t.diningTime, t.id),
+    index('idx_meals_history')
+      .on(t.diningTime, t.id)
+      .where(sql`status IN ('done', 'cancelled')`),
     index('idx_meals_date').on(t.date),
     index('idx_meals_schedule').on(t.scheduleId),
   ],
@@ -134,6 +138,7 @@ export const orders = sqliteTable(
   (t) => [
     unique('uniq_order').on(t.mealId, t.dishId, t.userId),
     index('idx_orders_meal').on(t.mealId),
+    index('idx_orders_created').on(t.createdAt),
     index('idx_orders_user').on(t.userId),
   ],
 )

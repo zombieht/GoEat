@@ -1,6 +1,5 @@
 import { RestoreTab } from '@/components/tab-memory'
 import { cachedView } from '@/lib/view-cache'
-import { LiveSync } from '@/components/live-sync'
 import { pageRevision } from '@/lib/sync-server'
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
@@ -24,7 +23,6 @@ export default async function PantryPage() {
   return (
     <>
       <RestoreTab />
-      <LiveSync view="pantry" version={version} />
       <div className="mb-4">
         <Link
           href="/dishes"
@@ -42,7 +40,7 @@ export default async function PantryPage() {
             : t('pantry.sub')
         }
       />
-      <PantryBoard items={items} today={today} />
+      <PantryBoard version={version} items={items} today={today} />
     </>
   )
 }

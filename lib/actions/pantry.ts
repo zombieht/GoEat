@@ -7,7 +7,6 @@ import { normalizePantryInput } from '@/lib/pantry'
 import {
   createPantryItem,
   deletePantryItem,
-  getPantryItem,
   updatePantryItem,
 } from '@/lib/services/pantry'
 
@@ -28,19 +27,6 @@ export async function savePantryItem(
   } else {
     createPantryItem(input.value, me.id)
   }
-  revalidatePath('/pantry')
-  return { ok: true }
-}
-
-/** 快速调整数量（±1），减到 0 不删除，保留「家里常备」的条目 */
-export async function adjustPantryQuantity(id: string, delta: number): Promise<ActionResult> {
-  const t = await getT()
-  const me = await getCurrentUser()
-  if (!me) return { ok: false, error: t('err.loginRequired') }
-  const item = getPantryItem(id)
-  if (!item) return { ok: false, error: t('pantry.err.notFound') }
-  const next = Math.max(0, Math.min(99_999, (item.quantity ?? 0) + (Number(delta) || 0)))
-  updatePantryItem(id, { quantity: Math.round(next * 100) / 100 })
   revalidatePath('/pantry')
   return { ok: true }
 }

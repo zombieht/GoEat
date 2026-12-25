@@ -10,10 +10,9 @@ export async function GET() {
   const me = await getCurrentUser()
   if (!me) return new Response('unauthorized', { status: 401 })
 
-  const { zip } = await buildMenuExport()
   const s = getSettings()
   const filename = `goeat-menu-${todayLocal(s.timezone)}.zip`
-  return new Response(new Uint8Array(zip), {
+  return new Response(buildMenuExport(), {
     headers: {
       'Content-Type': 'application/zip',
       'Content-Disposition': `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`,

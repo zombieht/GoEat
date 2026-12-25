@@ -61,11 +61,57 @@ function aliases(name: string): string[] {
  * 把所有菜的分数一起抬高。它们（以及单字名称）只在菜名里出现时才算用得上。
  */
 const STAPLES = new Set([
-  '盐', '糖', '油', '醋', '水', '葱', '姜', '蒜', '酒', '面粉', '淀粉',
-  '白糖', '冰糖', '红糖', '酱油', '生抽', '老抽', '料酒', '蚝油', '香油', '芝麻油',
-  '食用油', '花生油', '菜籽油', '橄榄油', '味精', '鸡精', '胡椒', '胡椒粉', '花椒',
-  '八角', '桂皮', '香叶', '辣椒面', '豆瓣酱', '大葱', '小葱', '香葱', '生姜', '大蒜', '蒜头',
-  'salt', 'sugar', 'oil', 'vinegar', 'soy sauce', 'pepper', 'garlic', 'ginger', 'scallion', 'water',
+  '盐',
+  '糖',
+  '油',
+  '醋',
+  '水',
+  '葱',
+  '姜',
+  '蒜',
+  '酒',
+  '面粉',
+  '淀粉',
+  '白糖',
+  '冰糖',
+  '红糖',
+  '酱油',
+  '生抽',
+  '老抽',
+  '料酒',
+  '蚝油',
+  '香油',
+  '芝麻油',
+  '食用油',
+  '花生油',
+  '菜籽油',
+  '橄榄油',
+  '味精',
+  '鸡精',
+  '胡椒',
+  '胡椒粉',
+  '花椒',
+  '八角',
+  '桂皮',
+  '香叶',
+  '辣椒面',
+  '豆瓣酱',
+  '大葱',
+  '小葱',
+  '香葱',
+  '生姜',
+  '大蒜',
+  '蒜头',
+  'salt',
+  'sugar',
+  'oil',
+  'vinegar',
+  'soy sauce',
+  'pepper',
+  'garlic',
+  'ginger',
+  'scallion',
+  'water',
 ])
 
 function nameOnly(alias: string): boolean {
@@ -87,23 +133,40 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((ms(b) - ms(a)) / 86_400_000)
 }
 
-/** 某道菜用得上的库存（已过期的不算） */
+/** 每轮推荐只计算一次库存有效期、别名和匹配范围。 */
+export function preparePantry(pantry: RecPantryItem[], today: string) {
+  const available = pantry.flatMap((item) => {
+    if (item.quantity === 0) return []
+    const daysLeft = item.expiresOn ? daysBetween(today, item.expiresOn) : null
+    if (daysLeft !== null && daysLeft < 0) return []
+    const terms = aliases(item.name).map((term) => ({
+      term,
+      narrow: nameOnly(term),
+    }))
+    return [{ hit: { item, daysLeft }, terms }]
+  })
+  return (dish: RecDish, text = dishText(dish)) => {
+    const name = dish.name.toLowerCase()
+    const hits = []
+    for (const { hit, terms } of available) {
+      for (const { term, narrow } of terms) {
+        if ((narrow ? name : text).includes(term)) {
+          hits.push(hit)
+          break
+        }
+      }
+    }
+    return hits
+  }
+}
+
 export function pantryMatches(
   dish: RecDish,
   pantry: RecPantryItem[],
   today: string,
   text = dishText(dish),
-): { item: RecPantryItem; daysLeft: number | null }[] {
-  const out: { item: RecPantryItem; daysLeft: number | null }[] = []
-  for (const item of pantry) {
-    const daysLeft = item.expiresOn ? daysBetween(today, item.expiresOn) : null
-    if (daysLeft !== null && daysLeft < 0) continue
-    if (item.quantity === 0) continue
-    const name = dish.name.toLowerCase()
-    if (aliases(item.name).some((a) => (nameOnly(a) ? name : text).includes(a)))
-      out.push({ item, daysLeft })
-  }
-  return out
+) {
+  return preparePantry(pantry, today)(dish, text)
 }
 
 /** 计划 → 有序的槽位（具体分类在前，「不限」最后） */
@@ -132,12 +195,13 @@ export function slotPool(
 export function scoreDish(
   dish: RecDish,
   ctx: { pantry: RecPantryItem[]; recent: Set<string>; date: string },
+  match = preparePantry(ctx.pantry, ctx.date),
 ): { score: number; reasons: Reason[] } {
   const text = dishText(dish)
   const reasons: Reason[] = []
   let score = 1
 
-  const hits = pantryMatches(dish, ctx.pantry, ctx.date, text)
+  const hits = match(dish, text)
   const expiring = hits
     .filter((h) => h.daysLeft !== null && h.daysLeft <= 3)
     .sort((a, b) => a.daysLeft! - b.daysLeft!)
@@ -180,11 +244,14 @@ export function rulePick(input: {
   const recent = new Set(input.recentIds)
   const taken = new Set(input.excludeIds)
   const ctx = { pantry: input.pantry, recent, date: input.date }
+  const match = preparePantry(input.pantry, input.date)
+  const scores = new Map<RecDish, ReturnType<typeof scoreDish>>()
   const out: RulePick[] = []
   for (const slot of input.slots) {
     const ranked = slotPool(input.dishes, slot, taken)
       .map((d) => {
-        const s = scoreDish(d, ctx)
+        const s = scores.get(d) ?? scoreDish(d, ctx, match)
+        scores.set(d, s)
         return { d, reasons: s.reasons, rank: s.score + random() * 1.2 }
       })
       .sort((a, b) => b.rank - a.rank)

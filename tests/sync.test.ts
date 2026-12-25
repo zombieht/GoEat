@@ -5,7 +5,7 @@ import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { revision } from '../lib/sync'
-import {readPage} from '../lib/catalog-page'
+import { readPage } from '../lib/catalog-page'
 
 function fixture() {
   const db = new Database(':memory:')
@@ -41,12 +41,19 @@ test('点菜、份数、掌勺、评价和删除都会推动饭局版本', (t) =
   ]) {
     const before = clock()
     db.exec(statement)
-    for (const view of ['home', 'meals', 'detail', 'shopping', 'wall'] as const) {
-      assert.notEqual(
-        revision(view, clock()),
-        revision(view, before),
-        statement,
-      )
+    for (const view of [
+      'home',
+      'meals',
+      'detail',
+      'shopping',
+      'wall',
+    ] as const) {
+      const check =
+        statement.includes('reviews') &&
+        ['home', 'shopping', 'wall'].includes(view)
+          ? assert.equal
+          : assert.notEqual
+      check(revision(view, clock()), revision(view, before), statement)
     }
     assert.equal(revision('dishes', clock()), revision('dishes', before))
   }
@@ -68,7 +75,7 @@ test('回滚不发出更新，库存只刷新相关页面', (t) => {
 test('菜品列表不包含做法正文，仍可判断做法是否可用', (t) => {
   const { db, clock } = fixture()
   t.after(() => db.close())
-  const preview = () => readPage(db,{}).items[0]
+  const preview = () => readPage(db, {}).items[0]
   assert.equal(preview().hasInstructions, true)
   assert.ok(!('instructions' in preview()))
   const before = clock()
@@ -100,4 +107,21 @@ test('购物进度只通知清单，开关通知饭局，删除饭局和成员�
   db.exec('DELETE FROM users;DELETE FROM meals')
   for (const table of ['favorites', 'shopping_items'])
     assert.equal(db.prepare('SELECT * FROM ' + table).all().length, 0)
+})
+
+test('进行中的点菜不清空历史缓存，结束饭局及历史订单变更才刷新', (t) => {
+  const { db, clock } = fixture()
+  t.after(() => db.close())
+  const initial = clock()
+  db.exec("UPDATE meals SET title='晚饭'")
+  assert.equal(revision('wall', clock()), revision('wall', initial))
+  db.exec(
+    "INSERT INTO orders(id,meal_id,dish_id,user_id) VALUES('o','m','d','u')",
+  )
+  assert.equal(revision('history', clock()), revision('history', initial))
+  db.exec("UPDATE meals SET status='done'")
+  const ended = clock()
+  assert.notEqual(revision('history', ended), revision('history', initial))
+  db.exec('DELETE FROM orders')
+  assert.notEqual(revision('history', clock()), revision('history', ended))
 })

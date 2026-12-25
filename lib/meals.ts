@@ -1,5 +1,5 @@
 import 'server-only'
-import { eq, and, or, desc, asc, inArray, sql, exists, lt } from 'drizzle-orm'
+import { eq, and, desc, asc, inArray, sql, exists } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { meals, orders, dishes, users, reviews } from '@/lib/db/schema'
 import type { Meal } from '@/lib/db/schema'
@@ -40,12 +40,38 @@ export function getMeal(id: string): Meal | undefined {
   return db.select().from(meals).where(eq(meals.id, id)).get()
 }
 
+const summaryColumns = {
+  userId: users.id,
+  userName: users.name,
+  dishId: dishes.id,
+  dishName: dishes.name,
+  dishImage: dishes.imagePath,
+  dishTags: dishes.tags,
+  dishDescription: dishes.description,
+  dishInstructions: dishes.instructions,
+}
+
+// 点菜同步只需要摘要。跳过掌勺人、评价、头像和结构化菜谱。
+export function getOrderSnapshot(id: string) {
+  const meal = getMeal(id)
+  if (!meal) return null
+  const rows = db
+    .select(summaryColumns)
+    .from(orders)
+    .innerJoin(users, eq(orders.userId, users.id))
+    .innerJoin(dishes, eq(orders.dishId, dishes.id))
+    .where(eq(orders.mealId, id))
+    .orderBy(asc(orders.createdAt))
+    .all()
+  return { meal, orders: rows }
+}
+
 export function getMealDetail(id: string): MealDetail | null {
   const meal = getMeal(id)
   if (!meal) return null
 
   const cook = meal.cookId
-    ? db
+    ? (db
         .select({
           id: users.id,
           name: users.name,
@@ -53,23 +79,16 @@ export function getMealDetail(id: string): MealDetail | null {
         })
         .from(users)
         .where(eq(users.id, meal.cookId))
-        .get() ?? null
+        .get() ?? null)
     : null
 
   const orderRows = db
     .select({
+      ...summaryColumns,
       id: orders.id,
       note: orders.note,
       quantity: orders.quantity,
-      userId: users.id,
-      userName: users.name,
       userAvatar: users.avatarPath,
-      dishId: dishes.id,
-      dishName: dishes.name,
-      dishImage: dishes.imagePath,
-      dishTags: dishes.tags,
-      dishDescription: dishes.description,
-      dishInstructions: dishes.instructions,
       dishRecipeCard: dishes.recipeCard,
     })
     .from(orders)
@@ -117,8 +136,14 @@ export function listMealsBetween(from: string, to: string): Meal[] {
     .all()
 }
 
+// 与 idx_meals_history 的条件保持一致，避免参数化状态使 SQLite 跳过部分索引。
+const historyStatus = sql`${meals.status} IN ('done', 'cancelled')`
+
 const hasOrders = exists(
-  db.select({ one: sql`1` }).from(orders).where(eq(orders.mealId, meals.id)),
+  db
+    .select({ one: sql`1` })
+    .from(orders)
+    .where(eq(orders.mealId, meals.id)),
 )
 
 /**
@@ -133,18 +158,23 @@ export function listHistoryMeals(opts: {
 }): { items: Meal[]; hasMore: boolean } {
   const b = opts.before
   const where = and(
-    inArray(meals.status, ['done', 'cancelled']),
+    historyStatus,
     opts.includeEmpty ? undefined : hasOrders,
     b
-      ? or(lt(meals.diningTime, b.diningTime), and(eq(meals.diningTime, b.diningTime), lt(meals.id, b.id)))
+      ? sql`(${meals.diningTime}, ${meals.id}) < (${b.diningTime}, ${b.id})`
       : undefined,
   )
-  const rows = db
-    .select()
-    .from(meals)
+  const page = db
+    .select({ id: sql<string>`meals.id` })
+    .from(sql`meals INDEXED BY idx_meals_history`)
     .where(where)
     .orderBy(desc(meals.diningTime), desc(meals.id))
     .limit(opts.limit + 1)
+  const rows = db
+    .select()
+    .from(meals)
+    .where(inArray(meals.id, page))
+    .orderBy(desc(meals.diningTime), desc(meals.id))
     .all()
   return { items: rows.slice(0, opts.limit), hasMore: rows.length > opts.limit }
 }
@@ -155,12 +185,7 @@ export function countEmptyHistoryMeals(): number {
     db
       .select({ c: sql<number>`count(*)` })
       .from(meals)
-      .where(
-        and(
-          inArray(meals.status, ['done', 'cancelled']),
-          sql`not ${hasOrders}`,
-        ),
-      )
+      .where(and(historyStatus, sql`not ${hasOrders}`))
       .get()?.c ?? 0
   )
 }

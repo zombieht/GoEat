@@ -1,8 +1,9 @@
 import 'server-only'
 import { sql, inArray, isNotNull, and } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
-import { meals, orders } from '@/lib/db/schema'
+import { meals } from '@/lib/db/schema'
 import { listMembers } from '@/lib/auth/user'
+import { familyDay } from './family-day'
 import { getSettings } from '@/lib/settings'
 import { dayjs, todayLocal } from '@/lib/time'
 
@@ -18,16 +19,13 @@ export type MemberContribution = {
 }
 
 /** 当前连续活跃天数（截至今天往前数） */
-function currentStreak(
-  active: Set<string>,
-  today: string,
-): number {
+function currentStreak(active: Set<string>, today: string): number {
   let streak = 0
   let d = dayjs(today)
-  // 今天没活动也允许从昨天起算？这里严格：必须含今天才计；否则从最近活跃日回溯
-  // 采用「最近活跃日往前连续」：找到最近活跃日
+  // 今天尚无活动时，从昨天开始向前统计。
   if (!active.has(d.format('YYYY-MM-DD'))) {
-    if (active.has(d.subtract(1, 'day').format('YYYY-MM-DD'))) d = d.subtract(1, 'day')
+    if (active.has(d.subtract(1, 'day').format('YYYY-MM-DD')))
+      d = d.subtract(1, 'day')
     else return 0
   }
   while (active.has(d.format('YYYY-MM-DD'))) {
@@ -65,14 +63,12 @@ export function getContributions(): {
 
   // 点菜：按 userId + 下单当天（家庭时区）计「参与的饭局数」
   // 用 createdAt 反映当天的点菜活跃，而非饭局日期（可能在未来）
-  const orderRows = db
-    .select({
-      userId: orders.userId,
-      mealId: orders.mealId,
-      createdAt: orders.createdAt,
-    })
-    .from(orders)
-    .all()
+  const orderRows = db.$client
+    .prepare<
+      [],
+      { userId: string; mealId: string; createdAt: number }
+    >('SELECT user_id AS userId, meal_id AS mealId, created_at AS createdAt FROM orders ORDER BY meal_id')
+    .iterate()
 
   const cookMap = new Map<string, Record<string, number>>()
   for (const r of cookRows) {
@@ -81,20 +77,23 @@ export function getContributions(): {
     cookMap.get(r.userId)![r.date] = Number(r.c)
   }
 
-  // 先按 (user, day) 收集去重的饭局集合，再计数
-  const orderSets = new Map<string, Map<string, Set<string>>>()
-  for (const r of orderRows) {
-    const day = dayjs.unix(r.createdAt).tz(tz).format('YYYY-MM-DD')
-    if (!orderSets.has(r.userId)) orderSets.set(r.userId, new Map())
-    const byDay = orderSets.get(r.userId)!
-    if (!byDay.has(day)) byDay.set(day, new Set())
-    byDay.get(day)!.add(r.mealId)
-  }
+  // 利用 meal_id 索引逐场读取，只保留当前饭局的去重集合。
+  const toDay = familyDay(tz)
   const orderMap = new Map<string, Record<string, number>>()
-  for (const [userId, byDay] of orderSets) {
-    const rec: Record<string, number> = {}
-    for (const [day, meals2] of byDay) rec[day] = meals2.size
-    orderMap.set(userId, rec)
+  const seen = new Set<string>()
+  let mealId: string | undefined
+  for (const row of orderRows) {
+    if (mealId !== row.mealId) {
+      seen.clear()
+      mealId = row.mealId
+    }
+    const day = toDay(row.createdAt)
+    const key = day + row.userId
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (!orderMap.has(row.userId)) orderMap.set(row.userId, {})
+    const counts = orderMap.get(row.userId)!
+    counts[day] = (counts[day] ?? 0) + 1
   }
 
   const result = members.map((m) => {
@@ -117,7 +116,9 @@ export function getContributions(): {
   })
 
   // 做饭多的排前面
-  result.sort((a, b) => b.cookTotal - a.cookTotal || b.orderTotal - a.orderTotal)
+  result.sort(
+    (a, b) => b.cookTotal - a.cookTotal || b.orderTotal - a.orderTotal,
+  )
 
   return { members: result, today, weeks }
 }

@@ -9,7 +9,7 @@ export function userOut(u: User) {
   return { id: u.id, name: u.name, isAdmin: u.isAdmin, avatarUrl: img(u.avatarPath) }
 }
 
-export function dishOut(d: Dish) {
+export function dishOut(d: Pick<Dish, 'id' | 'name' | 'description' | 'tags' | 'imagePath' | 'status' | 'createdAt'> & {instructions?: string | null}) {
   return {
     id: d.id,
     name: d.name,

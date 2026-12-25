@@ -28,6 +28,7 @@ const MESSAGES: Record<string, string> = {
   dateInvalid: 'expiresOn must be a valid YYYY-MM-DD date',
   locationInvalid: 'location must be fridge, freezer or pantry',
   quantityRequired: 'quantity is required',
+  limitInvalid: 'limit must be an integer between 1 and 100',
   beforeInvalid: 'before must be the nextBefore value from the previous page',
 }
 

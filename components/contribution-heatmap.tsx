@@ -1,78 +1,81 @@
-import { dayjs } from '@/lib/time'
+'use client'
 
-const LEVEL_ALPHA = [0, 0.42, 0.62, 0.82, 1]
+import { useEffect, useRef } from 'react'
+import { useLocale } from '@/components/i18n-provider'
+import { CELL, STEP, heatmapIndex } from '@/lib/heatmap'
 
-function level(count: number): number {
-  if (count <= 0) return 0
-  if (count >= 4) return 4
-  return count
-}
+const LEVEL_ALPHA = [1, 0.42, 0.62, 0.82, 1]
 
-/**
- * GitHub 风格贡献热力图（服务端渲染，hover 用 title）。
- * 列 = 周，行 = 周日..周六；强度按当天次数着色（青菜绿）。
- */
 export function ContributionHeatmap({
-  data,
-  today,
-  weeks = 26,
+  counts,
+  days,
   label,
 }: {
-  data: Record<string, number>
-  today: string
-  weeks?: number
-  label?: string
+  counts: number[]
+  days: string[]
+  label: string
 }) {
-  const end = dayjs(today)
-  let gridStart = end.subtract(weeks * 7 - 1, 'day')
-  gridStart = gridStart.subtract(gridStart.day(), 'day') // 回到周日
-  const numCols = Math.ceil((end.diff(gridStart, 'day') + 1) / 7)
+  const ref = useRef<HTMLCanvasElement>(null)
+  const zh = useLocale() === 'zh'
+  const width = Math.ceil(days.length / 7) * STEP - 3
+  const height = 7 * STEP - 3
 
-  const cols: { date: string | null; count: number }[][] = []
-  for (let c = 0; c < numCols; c++) {
-    const col: { date: string | null; count: number }[] = []
-    for (let r = 0; r < 7; r++) {
-      const d = gridStart.add(c * 7 + r, 'day')
-      if (d.isAfter(end)) {
-        col.push({ date: null, count: 0 })
-      } else {
-        const ds = d.format('YYYY-MM-DD')
-        col.push({ date: ds, count: data[ds] ?? 0 })
-      }
+  useEffect(() => {
+    const canvas = ref.current
+    if (!canvas) return
+    function draw(target: HTMLCanvasElement) {
+      const scale = Math.min(window.devicePixelRatio || 1, 3)
+      target.width = Math.ceil(width * scale)
+      target.height = Math.ceil(height * scale)
+      const context = target.getContext('2d')
+      if (!context) return
+      context.scale(scale, scale)
+      const style = getComputedStyle(target)
+      const empty = style.color
+      const active = style.borderTopColor
+      counts.forEach((count, index) => {
+        context.fillStyle = count ? active : empty
+        context.globalAlpha = LEVEL_ALPHA[Math.min(count, 4)]
+        const x = Math.floor(index / 7) * STEP
+        const y = (index % 7) * STEP
+        context.beginPath()
+        if (context.roundRect) context.roundRect(x, y, CELL, CELL, 3)
+        else context.rect(x, y, CELL, CELL)
+        context.fill()
+      })
     }
-    cols.push(col)
-  }
+    const theme = window.matchMedia('(prefers-color-scheme: dark)')
+    const redraw = () => draw(canvas)
+    redraw()
+    theme.addEventListener('change', redraw)
+    return () => theme.removeEventListener('change', redraw)
+  }, [counts, width, height])
 
   return (
     <div>
-      {label && (
-        <p className="mb-1.5 text-xs font-medium text-secondary">{label}</p>
-      )}
+      <p className="mb-1.5 text-xs font-medium text-secondary">{label}</p>
       <div className="overflow-x-auto">
-        <div className="flex gap-[3px]">
-          {cols.map((col, ci) => (
-            <div key={ci} className="flex flex-col gap-[3px]">
-              {col.map((cell, ri) => {
-                if (!cell.date)
-                  return <div key={ri} className="h-[11px] w-[11px]" />
-                const lv = level(cell.count)
-                return (
-                  <div
-                    key={ri}
-                    title={`${cell.date} · ${cell.count} 次`}
-                    className="h-[11px] w-[11px] rounded-[3px]"
-                    style={{
-                      background:
-                        lv === 0
-                          ? 'var(--mf-trough)'
-                          : `rgb(var(--mf-accent-soft) / ${LEVEL_ALPHA[lv]})`,
-                    }}
-                  />
-                )
-              })}
-            </div>
-          ))}
-        </div>
+        <canvas
+          ref={ref}
+          width={width}
+          height={height}
+          role="img"
+          aria-label={label + ' · ' + days[0] + ' – ' + days.at(-1)}
+          style={{
+            width,
+            height,
+            color: 'var(--mf-trough)',
+            borderColor: 'rgb(var(--mf-accent-soft))',
+          }}
+          onPointerMove={(event) => {
+            const { offsetX, offsetY } = event.nativeEvent
+            const index = heatmapIndex(offsetX, offsetY, counts.length)
+            event.currentTarget.title =
+              index < 0
+                ? ''
+                : days[index] + ' · ' + counts[index] + (zh ? ' 次' : '')
+          }}
+        />
       </div>
     </div>
   )

@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { jsonObjectFrom } from '@/lib/llm/json'
 import {
   ANY_TAG,
-  pantryMatches,
+  preparePantry,
   slotPool,
   type RecDish,
   type RecPantryItem,
@@ -52,12 +52,13 @@ export function buildRecommendPrompt(input: LlmRecInput): LlmRecPrompt {
       candidates.push(d)
     }
   }
+  const match = preparePantry(input.pantry, input.date)
   for (const d of candidates) {
     const code = `d${++n}`
     idMap.set(code, d.id)
     codeOf.set(d.id, code)
     const desc = (d.description ?? '').replace(/\s+/g, ' ').slice(0, 40)
-    const uses = pantryMatches(d, input.pantry, input.date)
+    const uses = match(d)
       .map((h) => h.item.name)
       .slice(0, 3)
     lines.push(
@@ -165,7 +166,8 @@ export function parseRecommendOutput(
     // 先填具体分类，再填「不限」
     const slot =
       left.find(
-        (s) => s.count > 0 && s.tag !== ANY_TAG && (dish.tags ?? []).includes(s.tag),
+        (s) =>
+          s.count > 0 && s.tag !== ANY_TAG && (dish.tags ?? []).includes(s.tag),
       ) ?? left.find((s) => s.count > 0 && s.tag === ANY_TAG)
     if (!slot) continue
     slot.count--
@@ -188,7 +190,8 @@ export function remainingSlots(
     if (!dish) continue
     const slot =
       left.find(
-        (s) => s.count > 0 && s.tag !== ANY_TAG && (dish.tags ?? []).includes(s.tag),
+        (s) =>
+          s.count > 0 && s.tag !== ANY_TAG && (dish.tags ?? []).includes(s.tag),
       ) ?? left.find((s) => s.count > 0 && s.tag === ANY_TAG)
     if (slot) slot.count--
   }

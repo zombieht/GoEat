@@ -1,7 +1,14 @@
 import 'server-only'
 import { readFile } from 'node:fs/promises'
 import { join, normalize } from 'node:path'
-import { unzipSync, zipSync, strToU8, strFromU8, type Unzipped } from 'fflate'
+import { strToU8, strFromU8 } from 'fflate'
+import {
+  ImportError,
+  streamArchive,
+  withArchive,
+  type ArchiveFiles,
+  type ArchiveEntry,
+} from './menu-archive'
 import { asc, eq } from 'drizzle-orm'
 import { cardSchema } from './recipe/card-schema'
 import { recipeText, type RecipeCard } from './recipe/card'
@@ -9,7 +16,9 @@ import { z } from 'zod'
 import { db } from '@/lib/db/client'
 import { dishes } from '@/lib/db/schema'
 import { UPLOAD_DIR } from '@/lib/env'
-import { saveImage, deleteImage } from '@/lib/images'
+import { saveImage } from '@/lib/images'
+
+export { ImportError } from './menu-archive'
 import { getSettings } from '@/lib/settings'
 
 /**
@@ -28,8 +37,6 @@ const LEGACY_MANIFEST = 'gancook-menu.json'
 const ACCEPTED_MANIFESTS = [MANIFEST, LEGACY_MANIFEST] as const
 export const MAX_IMPORT_BYTES = 60 * 1024 * 1024
 const MAX_DISHES = 500
-const MAX_ENTRY_BYTES = 15 * 1024 * 1024
-const MAX_TOTAL_UNZIPPED = 300 * 1024 * 1024
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif|tiff?)$/i
 
 function isManifestName(name: string): boolean {
@@ -61,7 +68,7 @@ type ImportDish = {
   recipeCard?: RecipeCard | null
   tags: string[]
   archived: boolean
-  image: Uint8Array | null
+  image: (() => Promise<Buffer>) | null
   /** 来自「图片压缩包」：图片就是这道菜本身，图片读不了就不建这道菜 */
   imageOnly?: boolean
 }
@@ -73,17 +80,14 @@ export type ImportResult = {
   failedImages: number
 }
 
-export class ImportError extends Error {
-  constructor(public code: 'TOO_LARGE' | 'UNSUPPORTED' | 'BAD_FILE' | 'EMPTY') {
-    super(code)
-  }
-}
-
 // ── 导出 ──
 
-export async function buildMenuExport(): Promise<{ zip: Uint8Array; count: number }> {
+export function buildMenuExport() {
+  return streamArchive(menuEntries())
+}
+
+async function* menuEntries(): AsyncGenerator<ArchiveEntry> {
   const rows = db.select().from(dishes).orderBy(asc(dishes.createdAt)).all()
-  const files: Record<string, Uint8Array> = {}
   const list = []
   let n = 0
   for (const d of rows) {
@@ -94,7 +98,7 @@ export async function buildMenuExport(): Promise<{ zip: Uint8Array; count: numbe
         try {
           const buf = await readFile(join(UPLOAD_DIR, safe))
           image = `images/${String(++n).padStart(3, '0')}.webp`
-          files[image] = new Uint8Array(buf)
+          yield { name: image, data: buf }
         } catch {
           // 图片文件丢失：仍导出文字信息
         }
@@ -117,9 +121,7 @@ export async function buildMenuExport(): Promise<{ zip: Uint8Array; count: numbe
     family: getSettings().familyName,
     dishes: list,
   }
-  files[MANIFEST] = strToU8(JSON.stringify(manifest, null, 2))
-  // 图片已是 webp，再压缩没意义：level 0 直接存储，导出更快
-  return { zip: zipSync(files, { level: 0 }), count: rows.length }
+  yield { name: MANIFEST, data: strToU8(JSON.stringify(manifest)) }
 }
 
 // ── 导入 ──
@@ -137,30 +139,11 @@ function cleanTags(tags: (string | null | undefined)[]): string[] {
   ].slice(0, 6)
 }
 
-function safeUnzip(buf: Uint8Array): Unzipped {
-  let total = 0
-  try {
-    return unzipSync(buf, {
-      filter(file) {
-        const name = file.name
-        if (name.endsWith('/') || name.startsWith('__MACOSX/') || /(^|\/)\./.test(name))
-          return false
-        if (!isManifestName(name) && !IMAGE_EXT.test(name))
-          return false
-        // 防 zip 炸弹：按头部声明的解压后大小把关
-        if (file.originalSize > MAX_ENTRY_BYTES) return false
-        total += file.originalSize
-        if (total > MAX_TOTAL_UNZIPPED) throw new ImportError('TOO_LARGE')
-        return true
-      },
-    })
-  } catch (e) {
-    if (e instanceof ImportError) throw e
-    throw new ImportError('BAD_FILE')
-  }
-}
-
-function fromManifest(json: unknown, files: Unzipped | null, base = ''): ImportDish[] {
+function fromManifest(
+  json: unknown,
+  files: ArchiveFiles | null,
+  base = '',
+): ImportDish[] {
   const parsed = manifestSchema.safeParse(json)
   if (!parsed.success) throw new ImportError('BAD_FILE')
   return parsed.data.dishes.map((d) => {
@@ -168,120 +151,134 @@ function fromManifest(json: unknown, files: Unzipped | null, base = ''): ImportD
     return {
       name: d.name.trim().slice(0, 30),
       description: clean(d.description, 200),
-      instructions: d.recipeCard ? recipeText(d.recipeCard) : clean(d.instructions, 50_000),
+      instructions: d.recipeCard
+        ? recipeText(d.recipeCard)
+        : clean(d.instructions, 50_000),
       recipeCard: d.recipeCard,
       tags: cleanTags(d.tags ?? []),
       archived: Boolean(d.archived),
-      image: imgKey && files?.[imgKey] ? files[imgKey] : null,
+      image: imgKey ? (files?.get(imgKey) ?? null) : null,
     }
   })
 }
 
-function fromImageFolder(files: Unzipped): ImportDish[] {
-  const paths = Object.keys(files)
+function fromImageFolder(files: ArchiveFiles): ImportDish[] {
+  const paths = [...files.keys()]
     .filter((k) => IMAGE_EXT.test(k))
     .sort((a, b) => a.localeCompare(b, 'zh'))
     .slice(0, MAX_DISHES)
   // 「右键压缩文件夹」会多包一层同名目录：所有图片都在同一个顶层目录下时，这层不当标签
-  const roots = new Set(paths.map((p) => (p.includes('/') ? p.split('/')[0] : '')))
+  const roots = new Set(
+    paths.map((p) => (p.includes('/') ? p.split('/')[0] : '')),
+  )
   const strip = roots.size === 1 && !roots.has('') ? 1 : 0
   return paths.map((path) => {
     const parts = path.split('/')
     const file = parts.pop()!
-    const name = file.replace(IMAGE_EXT, '').replace(/[_\-]+/g, ' ').trim().slice(0, 30)
+    const name = file
+      .replace(IMAGE_EXT, '')
+      .replace(/[_\-]+/g, ' ')
+      .trim()
+      .slice(0, 30)
     return {
       name,
       description: null,
       instructions: null,
       tags: cleanTags(parts.slice(strip)),
       archived: false,
-      image: files[path],
+      image: files.get(path)!,
       imageOnly: true,
     }
   })
 }
 
 function fromText(text: string): ImportDish[] {
-  return text
-    .replace(/^﻿/, '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('#'))
-    .slice(0, MAX_DISHES)
-    .map((line) => {
-      const cols = line.includes(',') || line.includes('，')
-        ? line.split(/[,，]/)
-        : line.split(/\s+/)
-      const [name, ...tags] = cols.map((c) => c.replace(/^"|"$/g, '').trim())
-      return {
-        name: name.slice(0, 30),
-        description: null,
-        instructions: null,
-        tags: cleanTags(tags),
-        archived: false,
-        image: null,
-      }
-    })
-    // 跳过 CSV 表头
-    .filter((d, i) => !(i === 0 && /^(name|菜名|名称)$/i.test(d.name)))
+  return (
+    text
+      .replace(/^﻿/, '')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith('#'))
+      .slice(0, MAX_DISHES)
+      .map((line) => {
+        const cols =
+          line.includes(',') || line.includes('，')
+            ? line.split(/[,，]/)
+            : line.split(/\s+/)
+        const [name, ...tags] = cols.map((c) => c.replace(/^"|"$/g, '').trim())
+        return {
+          name: name.slice(0, 30),
+          description: null,
+          instructions: null,
+          tags: cleanTags(tags),
+          archived: false,
+          image: null,
+        }
+      })
+      // 跳过 CSV 表头
+      .filter((d, i) => !(i === 0 && /^(name|菜名|名称)$/i.test(d.name)))
+  )
 }
 
-export function parseImportFile(buf: Uint8Array, filename: string): ImportDish[] {
-  if (buf.byteLength > MAX_IMPORT_BYTES) throw new ImportError('TOO_LARGE')
-  const lower = filename.toLowerCase()
-  const isZip = buf[0] === 0x50 && buf[1] === 0x4b // "PK"
-
-  let list: ImportDish[]
-  if (isZip) {
-    const files = safeUnzip(buf)
-    const keys = Object.keys(files)
-    let matched: { key: string; manifestName: string } | null = null
-    for (const manifestName of ACCEPTED_MANIFESTS) {
-      const key = keys.find(
-        (k) => k === manifestName || k.endsWith(`/${manifestName}`),
-      )
-      if (key) {
-        matched = { key, manifestName }
-        break
-      }
+async function parseArchive(files: ArchiveFiles) {
+  const keys = [...files.keys()]
+  let matched: { key: string; manifestName: string } | null = null
+  for (const manifestName of ACCEPTED_MANIFESTS) {
+    const key = keys.find(
+      (k) => k === manifestName || k.endsWith(`/${manifestName}`),
+    )
+    if (key) {
+      matched = { key, manifestName }
+      break
     }
-    if (matched) {
-      const base = matched.key.slice(
-        0,
-        matched.key.length - matched.manifestName.length,
-      )
-      let json: unknown
-      try {
-        json = JSON.parse(strFromU8(files[matched.key]))
-      } catch {
-        throw new ImportError('BAD_FILE')
-      }
-      list = fromManifest(json, files, base)
-    } else {
-      list = fromImageFolder(files)
-    }
-  } else if (lower.endsWith('.json')) {
+  }
+  if (matched) {
+    const base = matched.key.slice(
+      0,
+      matched.key.length - matched.manifestName.length,
+    )
+    let json: unknown
     try {
-      list = fromManifest(JSON.parse(strFromU8(buf)), null)
-    } catch (e) {
-      if (e instanceof ImportError) throw e
+      json = JSON.parse(strFromU8(await files.get(matched.key)!()))
+    } catch {
       throw new ImportError('BAD_FILE')
     }
-  } else if (lower.endsWith('.txt') || lower.endsWith('.csv')) {
-    list = fromText(strFromU8(buf))
-  } else {
-    throw new ImportError('UNSUPPORTED')
+    return fromManifest(json, files, base)
   }
-
-  list = list.filter((d) => d.name)
-  if (list.length === 0) throw new ImportError('EMPTY')
-  return list
+  return fromImageFolder(files)
 }
 
-export async function importDishes(
+export async function importMenu(file: File, userId: string) {
+  if (file.size > MAX_IMPORT_BYTES) throw new ImportError('TOO_LARGE')
+  if ((await file.slice(0, 2).text()) === 'PK') {
+    return withArchive(
+      file,
+      (name) => isManifestName(name) || IMAGE_EXT.test(name),
+      async (files) => importDishes(await parseArchive(files), userId),
+    )
+  }
+  const lower = file.name.toLowerCase()
+  if (lower.endsWith('.json')) {
+    let json: unknown
+    try {
+      json = JSON.parse(await file.text())
+    } catch {
+      throw new ImportError('BAD_FILE')
+    }
+    return importDishes(fromManifest(json, null), userId)
+  }
+  if (lower.endsWith('.txt') || lower.endsWith('.csv')) {
+    return importDishes(fromText(await file.text()), userId)
+  }
+  throw new ImportError('UNSUPPORTED')
+}
+
+async function importDishes(
   list: ImportDish[],
   userId: string,
 ): Promise<ImportResult> {
+  list = list.filter((d) => d.name)
+  if (list.length === 0) throw new ImportError('EMPTY')
   const existing = new Map(
     db
       .select({ id: dishes.id, name: dishes.name, imagePath: dishes.imagePath })
@@ -289,7 +286,12 @@ export async function importDishes(
       .all()
       .map((d) => [d.name.trim().toLowerCase(), d]),
   )
-  const result: ImportResult = { created: 0, skipped: 0, imagesAdded: 0, failedImages: 0 }
+  const result: ImportResult = {
+    created: 0,
+    skipped: 0,
+    imagesAdded: 0,
+    failedImages: 0,
+  }
   const seen = new Set<string>()
 
   for (const d of list) {
@@ -300,23 +302,26 @@ export async function importDishes(
     }
     seen.add(key)
 
+    const prev = existing.get(key)
+    if (prev?.imagePath || (prev && !d.image)) {
+      result.skipped++
+      continue
+    }
     let imagePath: string | null = null
     if (d.image) {
       try {
-        imagePath = await saveImage(Buffer.from(d.image), 'dishes')
+        imagePath = await saveImage(await d.image(), 'dishes')
       } catch {
         result.failedImages++
         if (d.imageOnly) continue
       }
     }
 
-    const prev = existing.get(key)
     if (prev) {
-      if (!prev.imagePath && imagePath) {
+      if (imagePath) {
         db.update(dishes).set({ imagePath }).where(eq(dishes.id, prev.id)).run()
         result.imagesAdded++
       } else {
-        await deleteImage(imagePath)
         result.skipped++
       }
       continue

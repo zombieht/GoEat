@@ -49,6 +49,25 @@ TOKEN=ge_xxxxxxxx
 BASE=http://nas.local:3000/api/v1
 ```
 
+### 分页读取菜品
+
+`GET /dishes` 默认返回所有匹配的菜品和完整做法，响应仍为 `{ "data": [...] }`。菜品按创建时间倒序排列，同一秒创建的菜品按 ID 倒序排列。
+
+| 可选参数 | 作用 |
+|---|---|
+| `limit` | 开启分页，每页 1 至 100 条。超出范围或非整数返回 HTTP 400 和 `limitInvalid`。 |
+| `before` | 原样传入上一页的 `nextBefore`，省略 `limit` 时每页 30 条。无效游标返回 HTTP 400 和 `beforeInvalid`。 |
+| `detail=brief` | 省略 `instructions`。查看做法时可单独请求 `GET /dishes/:id`。 |
+
+以下示例获取第一批 20 道菜，省略做法正文。
+
+```bash
+curl -G "$BASE/dishes" -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode 'limit=20' --data-urlencode 'detail=brief'
+```
+
+分页响应在 `data` 同级返回 `hasMore` 和 `nextBefore`。当 `hasMore` 为 `true` 时，在相同请求上添加 `--data-urlencode "before=$NEXT_BEFORE"`，其中 `NEXT_BEFORE` 是上一页返回的游标。翻页时保持 `q`、`tag` 和 `status` 不变。末页的 `hasMore` 为 `false`，`nextBefore` 为 `null`。
+
 ### 加一道菜（AI 帮你整理好菜谱后直接写入）
 
 ```bash

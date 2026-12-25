@@ -9,6 +9,7 @@ import { getT } from '@/lib/i18n/server'
 import { PageHeader } from '@/components/page-header'
 import { Avatar } from '@/components/ui/avatar'
 import { EmptyState } from '@/components/ui/empty-state'
+import { heatmapDays } from '@/lib/heatmap'
 import { ContributionHeatmap } from '@/components/contribution-heatmap'
 
 export const dynamic = 'force-dynamic'
@@ -23,6 +24,7 @@ export default async function WallPage() {
     getContributions,
   )
 
+  const days = heatmapDays(today, weeks)
   const hasAny = members.some((m) => m.cookTotal > 0 || m.orderTotal > 0)
 
   return (
@@ -70,15 +72,13 @@ export default async function WallPage() {
 
               <div className="relative mt-4 space-y-3">
                 <ContributionHeatmap
-                  data={m.cookByDate}
-                  today={today}
-                  weeks={weeks}
+                  days={days}
+                  counts={days.map(day => m.cookByDate[day] ?? 0)}
                   label={t('wall.cookLabel')}
                 />
                 <ContributionHeatmap
-                  data={m.orderByDate}
-                  today={today}
-                  weeks={weeks}
+                  days={days}
+                  counts={days.map(day => m.orderByDate[day] ?? 0)}
                   label={t('wall.orderLabel')}
                 />
               </div>

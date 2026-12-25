@@ -35,12 +35,16 @@ export default async function SetupPage() {
             {[2, 1, 0].map((i) => (
               <Image
                 key={i}
-                src={'/recipes/' + recipes[i].id + '.webp'}
+                src={
+                  process.env.NODE_ENV === 'production'
+                    ? '/thumbnails/' + recipes[i].id + '-poster.webp'
+                    : '/recipes/' + recipes[i].id + '.webp'
+                }
                 alt={recipes[i].name}
                 width={770}
                 height={1376}
-                priority
-                unoptimized
+                sizes="(min-width: 768px) 195px, 73px"
+                unoptimized={process.env.NODE_ENV === 'production'}
                 className={
                   'absolute h-auto w-[38%] rounded-xl border-4 border-white shadow-xl transition-transform group-hover:-translate-y-1 ' +
                   [

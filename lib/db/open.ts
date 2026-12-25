@@ -26,5 +26,7 @@ export function openDatabase(path: string): Database.Database {
     }
   }
   sqlite.pragma('foreign_keys = ON')
+  // SQLite 的内置 lower 仅处理 ASCII，保持开放接口原有的 Unicode 搜索语义。
+  sqlite.function('goeat_lower', { deterministic: true }, (value: string) => value.toLowerCase())
   return sqlite
 }

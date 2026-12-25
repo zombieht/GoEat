@@ -3,13 +3,42 @@
 import { useBatches } from '@/components/dishes/batches'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { DishFilterBar, useDishFilter } from '@/components/dishes/dish-filter'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useLocale } from '@/components/i18n-provider'
 
 type Entry = { id: string; name: string; tags: string[] }
+
+const RecipeTile = memo(function RecipeTile({
+  item,
+  index,
+  select,
+}: {
+  item: Entry
+  index: number
+  select: (index: number) => void
+}) {
+  return (
+    <button className="text-left" onClick={() => select(index)}>
+      <Image
+        src={
+          process.env.NODE_ENV === 'production'
+            ? '/thumbnails/' + item.id + '-poster.webp'
+            : '/recipes/' + item.id + '.webp'
+        }
+        unoptimized={process.env.NODE_ENV === 'production'}
+        alt={item.name}
+        width={770}
+        height={1376}
+        className="mb-2 h-auto w-full rounded-xl shadow-sm"
+        sizes="(max-width: 640px) 46vw, (max-width: 1024px) 30vw, 215px"
+      />
+      <strong>{item.name}</strong>
+    </button>
+  )
+})
 
 export function Gallery({ entries }: { entries: Entry[] }) {
   const zh = useLocale() === 'zh'
@@ -43,26 +72,7 @@ export function Gallery({ entries }: { entries: Entry[] }) {
       />
       <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         {visible.map((item, i) => (
-          <button
-            key={item.id}
-            className="text-left"
-            onClick={() => setIndex(i)}
-          >
-            <Image
-              src={
-                process.env.NODE_ENV === 'production'
-                  ? '/thumbnails/' + item.id + '-poster.webp'
-                  : '/recipes/' + item.id + '.webp'
-              }
-              unoptimized={process.env.NODE_ENV === 'production'}
-              alt={item.name}
-              width={770}
-              height={1376}
-              className="mb-2 h-auto w-full rounded-xl shadow-sm"
-              sizes="(max-width: 640px) 46vw, (max-width: 1024px) 30vw, 215px"
-            />
-            <strong>{item.name}</strong>
-          </button>
+          <RecipeTile key={item.id} item={item} index={i} select={setIndex} />
         ))}
       </div>
       {more}
