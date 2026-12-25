@@ -19,7 +19,7 @@
 
 内置 **324 道菜谱**和 **17 张厨房技巧图**，支持中英文切换。菜谱图片随应用提供，家庭数据和上传的照片保存在自己的设备上。
 
-**[v1.0.0 更新说明](CHANGELOG.md#v100)** · [智能图文菜谱](#智能图文菜谱) · [收藏与智能购物清单](#收藏与智能购物清单) · [添加到手机主屏幕](#添加到手机主屏幕)
+**[v1.0.1 更新说明](CHANGELOG.md#v101)** · [智能图文菜谱](#智能图文菜谱) · [收藏与智能购物清单](#收藏与智能购物清单) · [添加到手机主屏幕](#添加到手机主屏幕)
 
 ## 手机上点菜
 
@@ -68,7 +68,7 @@ docker compose ps
 | --- | --- |
 | 将访问端口改为 5173 | `GOEAT_PORT=5173` |
 | 使用最新正式版（默认） | `GOEAT_IMAGE=ghcr.io/zombieht/goeat:latest` |
-| 固定到指定版本 | `GOEAT_IMAGE=ghcr.io/zombieht/goeat:v1.0.0` |
+| 固定到指定版本 | `GOEAT_IMAGE=ghcr.io/zombieht/goeat:v1.0.1` |
 
 固定版本时，请把示例标签换成 [Releases](https://github.com/zombieht/GoEat/releases) 中已发布的版本。也可以使用 `sha-<完整提交哈希>` 标签。已有部署请沿用原数据目录、端口和容器名 `goeat`，避免重复创建服务。
 
@@ -197,17 +197,17 @@ npm start
 
 [发布工作流](.github/workflows/packages.yml) 仅在新建并推送 `v主版本.次版本.修订号` 格式的标签时发布。普通分支推送、合并 PR、修改或删除已有标签，以及 `v1.0`、`v1.0.0-beta.1` 等标签均不会发布。
 
-1. 将 `package.json` 和 `package-lock.json` 的项目版本同步为 `1.0.0`。在 [CHANGELOG.md](CHANGELOG.md) 顶部新增与标签完全一致的二级标题，例如 `## v1.0.0`。用中文写本版变化和升级注意事项。正文可用三级标题、列表和代码块，到下一个二级标题或文件末尾结束。
-2. 运行 `node scripts/release-notes.mjs v1.0.0` 预览将写入 Release 的正文。标签与项目版本不一致、标题缺失、重复或正文为空时，工作流会在构建镜像前停止。
+1. 将 `package.json` 和 `package-lock.json` 的项目版本同步为 `1.0.1`。在 [CHANGELOG.md](CHANGELOG.md) 顶部新增与标签完全一致的二级标题，例如 `## v1.0.1`。用中文写本版变化和升级注意事项。正文可用三级标题、列表和代码块，到下一个二级标题或文件末尾结束。
+2. 运行 `node scripts/release-notes.mjs v1.0.1` 预览将写入 Release 的正文。标签与项目版本不一致、标题缺失、重复或正文为空时，工作流会在构建镜像前停止。
 3. 在干净目录中运行 `npm ci`、`npm test`、`npm run lint -- --max-warnings=0` 和 `npm run build`。再运行 `docker build --pull --target deps .`，用 Dockerfile 中的 Node.js 和 npm 检查依赖能否干净安装。若 `npm ci` 提示锁文件缺少条目，请用镜像对应版本的 npm 在干净目录中运行 `npm install --package-lock-only --ignore-scripts`，检查并提交锁文件差异，再次验证。
-4. 确认目标提交包含更新日志、提取脚本和工作流，再创建并推送未使用的版本标签。下列命令会触发正式发布，请替换示例版本号。
+4. 确认目标提交包含更新日志、提取脚本和工作流，推送到 `main` 并等待 CI 通过，再为该提交创建并推送未使用的版本标签。下列命令会触发正式发布，请替换示例版本号。
 
 ```sh
-git tag -a v1.0.0 -m "GoEat v1.0.0"
-git push origin refs/tags/v1.0.0
+git tag -a v1.0.1 -m "GoEat v1.0.1"
+git push origin refs/tags/v1.0.1
 ```
 
-[Actions](https://github.com/zombieht/GoEat/actions) 在 AMD64 和 ARM64 上分别构建并测试镜像，验证 Compose 启动、图册和数据库。v1.0.0 使用全新数据目录验证启动，另在 AMD64 上检查可选的 Docker 套接字和端口配置，不依赖已发布的旧镜像。两种架构都通过后，GHCR 发布版本标签、`latest` 和提交哈希标签。容器内版本号取自 Git 标签。
+[Actions](https://github.com/zombieht/GoEat/actions) 在 AMD64 和 ARM64 上分别构建并测试镜像，验证 Compose 启动、图册和数据库。AMD64 还会检查可选的 Docker 套接字和端口配置。从 v1.0.1 开始，工作流会使用已发布的 `latest` 镜像测试容器替换和数据保留。两种架构都通过后，GHCR 发布版本标签、`latest` 和提交哈希标签。容器内版本号取自 Git 标签。
 
 镜像发布成功后，Actions 从**该标签指向的提交**读取中文更新说明，附上该版本的镜像拉取命令，创建 GitHub Release。重跑工作流时会保留已存在的 Release。工作流使用内置的 `GITHUB_TOKEN`，无需另行配置个人令牌。
 
