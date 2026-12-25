@@ -366,6 +366,21 @@ dialog.mf-lightbox::backdrop {
     );
 }
 
+@keyframes mf-cover-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+.mf-cover-progress {
+  transform: translateX(75%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mf-cover-progress {
+    animation: mf-cover-sweep 1.6s ease-in-out infinite;
+  }
+}
+
 /* 横向滑动的芯片栏：隐藏滚动条、两端留白可滑出屏幕 */
 .mf-rail {
   display: flex;

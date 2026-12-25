@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { readPage } from '../lib/catalog-page'
 import { openDatabase } from '../lib/db/open'
 import * as schema from '../lib/db/schema'
 import { LlmHttpError } from '../lib/llm/http'
@@ -112,4 +113,31 @@ test('菜品编辑后丢弃旧结果，上传照片优先，删除菜品级联�
   syncCoverJob(db, 'a', true, 4)
   db.delete(schema.dishes).run()
   assert.equal(db.select().from(schema.dishCoverJobs).get(), undefined)
+})
+
+test('菜品预览随生图进度更新，续租不触发刷新，完成后移除状态', (t) => {
+  const db = setup(t)
+  const preview = () => readPage(db.$client, {}).items[0]
+  const revision = () =>
+    db.$client.prepare("SELECT revision FROM sync_clock WHERE scope='covers'").pluck().get()
+  assert.equal(preview().coverStatus, null)
+  syncCoverJob(db, 'a', true, 0)
+  assert.equal(preview().coverStatus, 'paused')
+  db.insert(schema.settings).values({ key: 'llm.image.enabled', value: '1' }).run()
+  assert.equal(preview().coverStatus, 'queued')
+  const first = claimCover(db, 1)!
+  assert.equal(preview().coverStatus, 'running')
+  const running = revision()
+  renewCover(db, first, 10)
+  assert.equal(revision(), running)
+  settleCover(db, first, { failure: { code: 'HTTP_503', retry: true } }, 12)
+  assert.notEqual(revision(), running)
+  assert.equal(preview().coverStatus, 'retrying')
+  const second = claimCover(db, 42)!
+  settleCover(db, second, { failure: { code: 'HTTP_401', retry: false } }, 43)
+  assert.equal(preview().coverStatus, 'failed')
+  syncCoverJob(db, 'a', true, 44)
+  settleCover(db, claimCover(db, 45)!, { path: 'new.webp' }, 46)
+  assert.equal(preview().coverStatus, null)
+  assert.equal(preview().imagePath, 'new.webp')
 })

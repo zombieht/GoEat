@@ -60,6 +60,14 @@ export function readPage(
   const page = sqlite
     .prepare(
       `SELECT d.id,d.name,d.description,d.tags,d.image_path AS imagePath,
+   CASE WHEN d.image_path IS NULL THEN (
+     SELECT CASE
+       WHEN j.status IN ('running', 'failed') THEN j.status
+       WHEN NOT EXISTS (SELECT 1 FROM settings WHERE key='llm.image.enabled' AND value='1') THEN 'paused'
+       WHEN j.attempts > 0 THEN 'retrying'
+       ELSE 'queued'
+     END FROM dish_cover_jobs j WHERE j.dish_id=d.id
+   ) END AS coverStatus,
    coalesce(d.instructions,'') <> '' AS hasInstructions ${from}
    ORDER BY ${sort} LIMIT @limit OFFSET @offset`,
     )

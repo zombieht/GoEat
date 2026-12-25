@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNull, lte } from 'drizzle-orm'
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import type * as schema from '../db/schema'
 import { dishes, dishCoverJobs as jobs, type Dish } from '../db/schema'
+import { bumpCoverRevision } from '../db/cover-revision'
 import { LlmHttpError } from '../llm/http'
 
 type Connection = BetterSQLite3Database<typeof schema>
@@ -92,6 +93,7 @@ export function claimCover(db: Connection, now: number): CoverTask | undefined {
         })
         .where(eq(jobs.dishId, dish.id))
         .run()
+      if (job.status !== 'running') tx.run(bumpCoverRevision)
       return { dish, token, attempts }
     },
     { behavior: 'immediate' },
@@ -147,6 +149,7 @@ export function settleCover(
         tx.delete(jobs).where(owned(task)).run()
         return false
       }
+      // 成功写入图片时 dishes 表自身会通知所有相关页面。
       if (
         dish.name !== original.name ||
         dish.description !== original.description ||
@@ -163,6 +166,7 @@ export function settleCover(
           })
           .where(owned(task))
           .run()
+        tx.run(bumpCoverRevision)
         return false
       }
       if ('failure' in result) {
@@ -176,6 +180,7 @@ export function settleCover(
           })
           .where(owned(task))
           .run()
+        tx.run(bumpCoverRevision)
         return false
       }
       const attached =

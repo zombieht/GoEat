@@ -1,5 +1,6 @@
 import 'server-only'
 import { db } from '@/lib/db/client'
+import { bumpCoverRevision } from '@/lib/db/cover-revision'
 import { settings } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { TIMEZONE } from '@/lib/env'
@@ -45,6 +46,7 @@ export function setSettings(
         .values({ key, value })
         .onConflictDoUpdate({ target: settings.key, set: { value } })
         .run()
+      if (key === 'llm.image.enabled') tx.run(bumpCoverRevision)
     }
   })
 }

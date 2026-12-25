@@ -46,6 +46,7 @@ const LibraryItem = memo(function LibraryItem({
     </div>
   ) : (
     <DishRow
+      coverStatus={dish.coverStatus}
       dish={dish}
       dimmed={dimmed}
       priority={priority}
