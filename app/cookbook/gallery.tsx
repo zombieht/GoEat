@@ -1,13 +1,17 @@
 'use client'
 
 import { useBatches } from '@/components/dishes/batches'
+import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import Link from 'next/link'
 import { memo, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import { DishFilterBar, useDishFilter } from '@/components/dishes/dish-filter'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useLocale } from '@/components/i18n-provider'
+
+const ImageLightbox = dynamic(() =>
+  import('@/components/ui/image-lightbox').then((m) => m.ImageLightbox),
+)
 
 type Entry = { id: string; name: string; tags: string[] }
 
@@ -86,60 +90,21 @@ export function Gallery({ entries }: { entries: Entry[] }) {
       </div>
       {more}
       {!filtered.length && <p>{zh ? '未找到菜谱' : 'No recipes found'}</p>}
-      <Dialog
-        open={!!recipe}
-        onOpenChange={(open) => {
-          if (!open) setIndex(-1)
-        }}
-      >
-        {recipe && (
-          <DialogContent
-            title={recipe.name}
-            className="max-h-[95dvh] max-w-lg overflow-auto"
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowLeft' && index > 0) setIndex(index - 1)
-              if (event.key === 'ArrowRight' && index + 1 < filtered.length)
-                setIndex(index + 1)
-            }}
-          >
-            <a
-              href={'/recipes/' + recipe.id + '.webp'}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Image
-                src={'/recipes/' + recipe.id + '.webp'}
-                alt={recipe.name}
-                width={770}
-                height={1376}
-                unoptimized
-                className="h-auto w-full rounded-xl"
-              />
-            </a>
-            <div className="sticky bottom-0 flex justify-between rounded-xl bg-base p-3 text-sm">
-              <button
-                disabled={!index}
-                className="flex disabled:opacity-30"
-                onClick={() => setIndex(index - 1)}
-              >
-                <ChevronLeft />
-                {zh ? '上一张' : 'Previous'}
-              </button>
-              <button onClick={() => setIndex(-1)}>
-                {zh ? '关闭' : 'Close'}
-              </button>
-              <button
-                disabled={index + 1 === filtered.length}
-                className="flex disabled:opacity-30"
-                onClick={() => setIndex(index + 1)}
-              >
-                {zh ? '下一张' : 'Next'}
-                <ChevronRight />
-              </button>
-            </div>
-          </DialogContent>
-        )}
-      </Dialog>
+      {recipe && (
+        <ImageLightbox
+          src={'/recipes/' + recipe.id + '.webp'}
+          alt={recipe.name}
+          title={recipe.name}
+          counter={`${index + 1} / ${filtered.length}`}
+          hasPrev={index > 0}
+          hasNext={index + 1 < filtered.length}
+          onPrev={() => setIndex((i) => Math.max(0, i - 1))}
+          onNext={() =>
+            setIndex((i) => Math.min(filtered.length - 1, i + 1))
+          }
+          onClose={() => setIndex(-1)}
+        />
+      )}
     </main>
   )
 }

@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { List, Row } from '@/components/ui/list'
 import { IconChip } from '@/components/ui/icon-chip'
-import { useT } from '@/components/i18n-provider'
+import { useToast } from '@/components/ui/toast'
+import { useLocale, useT } from '@/components/i18n-provider'
 import { createApiToken, deleteApiToken } from '@/lib/actions/api-tokens'
 
 type TokenRow = {
@@ -19,6 +20,7 @@ type TokenRow = {
 
 function CopyButton({ text }: { text: string }) {
   const t = useT()
+  const toast = useToast()
   const [done, setDone] = useState(false)
   return (
     <Button
@@ -28,6 +30,7 @@ function CopyButton({ text }: { text: string }) {
         try {
           await navigator.clipboard.writeText(text)
           setDone(true)
+          toast.success(t('api.copied'))
           setTimeout(() => setDone(false), 1500)
         } catch {
           // 非 HTTPS 下剪贴板不可用：用户可手动长按复制
@@ -42,6 +45,8 @@ function CopyButton({ text }: { text: string }) {
 
 export function ApiTokens({ tokens, origin }: { tokens: TokenRow[]; origin: string }) {
   const t = useT()
+  const zh = useLocale() === 'zh'
+  const toast = useToast()
   const [name, setName] = useState('')
   const [fresh, setFresh] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -110,6 +115,7 @@ export function ApiTokens({ tokens, origin }: { tokens: TokenRow[]; origin: stri
                     if (confirm(t('api.revokeConfirm', { name: tk.name })))
                       startDeleting(async () => {
                         await deleteApiToken(tk.id)
+                        toast.success(zh ? '令牌已撤销' : 'Token revoked')
                       })
                   }}
                   className="flex h-9 w-9 items-center justify-center rounded-full text-danger active:bg-danger/10"

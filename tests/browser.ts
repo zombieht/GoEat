@@ -245,3 +245,35 @@ test('贡献墙实时刷新时更新悬停格提示，离开后清除', async (t
   await page.mouse.move(0, 0)
   assert.equal(await canvas.getAttribute('title'), '')
 })
+
+test('公开图册使用全屏灯箱缩放并支持键盘切换与关闭', async (t) => {
+  const page = await browser.newPage({
+    baseURL: url,
+    locale: 'zh-CN',
+    serviceWorkers: 'block',
+  })
+  t.after(() => page.close())
+  page.setDefaultTimeout(10000)
+  await page.goto('/cookbook')
+  await page.locator('main .grid button').first().click()
+  const lightbox = page.locator('dialog.mf-lightbox[open]')
+  await lightbox.waitFor()
+  await lightbox.getByRole('button', { name: '放大' }).click()
+  await lightbox.getByText('150%').waitFor()
+  await page.keyboard.press('ArrowRight')
+  await lightbox.getByText('100%').waitFor()
+  await page.keyboard.press('Escape')
+  await lightbox.waitFor({ state: 'hidden' })
+})
+
+test('编辑资料保存后弹出全局 Toast 提示并支持手动关闭', async (t) => {
+  const page = await openPage(t, '/me')
+  await page.getByRole('button', { name: /Test/ }).first().click()
+  const profile = page.getByRole('dialog', { name: '编辑资料' })
+  await profile.getByRole('button', { name: '保存' }).click()
+  await profile.waitFor({ state: 'hidden' })
+  const region = page.getByRole('region', { name: '消息提示' })
+  await region.getByText('已保存').waitFor()
+  await region.getByRole('button', { name: '关闭' }).click()
+  await region.getByText('已保存').waitFor({ state: 'hidden' })
+})

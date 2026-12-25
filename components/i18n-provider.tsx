@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext } from 'react'
+import { createContext, useCallback, useContext, useMemo } from 'react'
 import { format, defaultLocale, type Locale } from '@/lib/i18n/config'
 import type { Messages } from '@/lib/i18n/dictionaries'
 
@@ -24,8 +24,9 @@ export function I18nProvider({
     (key, vars) => format(messages[key] ?? key, vars),
     [messages],
   )
+  const value = useMemo(() => ({ locale, t }), [locale, t])
   return (
-    <I18nContext.Provider value={{ locale, t }}>
+    <I18nContext.Provider value={value}>
       {children}
     </I18nContext.Provider>
   )

@@ -1,10 +1,12 @@
 'use client'
 
-import { useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChefHat, CookingPot, CheckCircle2, X, Trash2, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useT } from '@/components/i18n-provider'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { useToast } from '@/components/ui/toast'
+import { useLocale, useT } from '@/components/i18n-provider'
 import { toggleCook, setMealStatus, deleteMeal } from '@/lib/actions/meals'
 import type { Meal } from '@/lib/db/schema'
 
@@ -104,49 +106,113 @@ export function MealManage({
   canDelete: boolean
 }) {
   const t = useT()
-  const { run, router } = useRun()
-  const canCancel = canManage && (meal.status === 'ordering' || meal.status === 'cooking')
+  const zh = useLocale() === 'zh'
+  const toast = useToast()
+  const { pending, run, router } = useRun()
+  const [confirmAction, setConfirmAction] = useState<'cancel' | 'delete' | null>(
+    null,
+  )
+  const canCancel =
+    canManage && (meal.status === 'ordering' || meal.status === 'cooking')
   const canReopen = canManage && meal.status === 'cancelled'
   if (!canCancel && !canReopen && !canDelete) return null
 
   return (
-    <div className="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-secondary">
-      {canCancel && (
-        <button
-          type="button"
-          className="inline-flex items-center gap-1.5 py-2"
-          onClick={() => {
-            if (confirm(t('controls.cancelConfirm')))
-              run(() => setMealStatus(meal.id, 'cancelled'))
+    <>
+      <div className="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-secondary">
+        {canCancel && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 py-2"
+            onClick={() => setConfirmAction('cancel')}
+          >
+            <X className="h-4 w-4" />
+            {t('controls.cancelMeal')}
+          </button>
+        )}
+        {canReopen && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 py-2"
+            disabled={pending}
+            onClick={() =>
+              run(async () => {
+                await setMealStatus(meal.id, 'ordering')
+                toast.success(zh ? '已恢复点菜' : 'Meal reopened')
+              })
+            }
+          >
+            <Undo2 className="h-4 w-4" />
+            {t('controls.reopen')}
+          </button>
+        )}
+        {canDelete && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 py-2 text-danger/80"
+            onClick={() => setConfirmAction('delete')}
+          >
+            <Trash2 className="h-4 w-4" />
+            {t('controls.deleteMeal')}
+          </button>
+        )}
+      </div>
+
+      {confirmAction && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !pending) setConfirmAction(null)
           }}
         >
-          <X className="h-4 w-4" />
-          {t('controls.cancelMeal')}
-        </button>
+          <DialogContent
+            bottomSheet
+            title={
+              confirmAction === 'delete'
+                ? t('controls.deleteMeal')
+                : t('controls.cancelMeal')
+            }
+          >
+            <p className="mb-4 text-sm text-secondary">
+              {confirmAction === 'delete'
+                ? t('controls.deleteConfirm')
+                : t('controls.cancelConfirm')}
+            </p>
+            <div className="grid gap-2">
+              <Button
+                variant="danger"
+                loading={pending}
+                onClick={() => {
+                  const action = confirmAction
+                  run(async () => {
+                    if (action === 'delete') {
+                      await deleteMeal(meal.id)
+                      setConfirmAction(null)
+                      toast.success(zh ? '饭局已删除' : 'Meal deleted')
+                      router.push('/meals')
+                    } else {
+                      await setMealStatus(meal.id, 'cancelled')
+                      setConfirmAction(null)
+                      toast.success(zh ? '饭局已取消' : 'Meal cancelled')
+                    }
+                  })
+                }}
+              >
+                {confirmAction === 'delete'
+                  ? t('controls.deleteMeal')
+                  : t('controls.cancelMeal')}
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={pending}
+                onClick={() => setConfirmAction(null)}
+              >
+                {t('common.cancel')}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
-      {canReopen && (
-        <button
-          type="button"
-          className="inline-flex items-center gap-1.5 py-2"
-          onClick={() => run(() => setMealStatus(meal.id, 'ordering'))}
-        >
-          <Undo2 className="h-4 w-4" />
-          {t('controls.reopen')}
-        </button>
-      )}
-      {canDelete && (
-        <button
-          type="button"
-          className="inline-flex items-center gap-1.5 py-2 text-danger/80"
-          onClick={() => {
-            if (confirm(t('controls.deleteConfirm')))
-              run(() => deleteMeal(meal.id).then(() => router.push('/meals')))
-          }}
-        >
-          <Trash2 className="h-4 w-4" />
-          {t('controls.deleteMeal')}
-        </button>
-      )}
-    </div>
+    </>
   )
 }

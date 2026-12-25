@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocale } from '@/components/i18n-provider'
 import { CELL, STEP, heatmapIndex } from '@/lib/heatmap'
 
@@ -16,22 +16,35 @@ export function ContributionHeatmap({
   label: string
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const scrollerRef = useRef<HTMLDivElement>(null)
   const lastIndexRef = useRef(-1)
+  const [selectedIndex, setSelectedIndex] = useState(-1)
   const zh = useLocale() === 'zh'
   const width = Math.ceil(days.length / 7) * STEP - 3
   const height = 7 * STEP - 3
   const countsKey = counts.join(',')
 
-  const updateTitle = useCallback(
-    (canvas: HTMLCanvasElement, index: number) => {
-      const title =
-        index >= 0 && index < counts.length && index < days.length
-          ? days[index] + ' · ' + counts[index] + (zh ? ' 次' : '')
-          : ''
-      if (canvas.title !== title) canvas.title = title
-    },
+  const formatCell = useCallback(
+    (index: number) =>
+      index >= 0 && index < counts.length && index < days.length
+        ? days[index] + ' · ' + counts[index] + (zh ? ' 次' : '')
+        : '',
     [counts, days, zh],
   )
+
+  const updateTitle = useCallback(
+    (canvas: HTMLCanvasElement, index: number) => {
+      const title = formatCell(index)
+      if (canvas.title !== title) canvas.title = title
+    },
+    [formatCell],
+  )
+
+  // 移动端窄屏下默认滚到最右侧，优先展示最近几周的记录。
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    if (scroller) scroller.scrollLeft = scroller.scrollWidth
+  }, [width])
 
   // 实时刷新时指针可能仍停在同一格。
   useEffect(() => {
@@ -71,10 +84,17 @@ export function ContributionHeatmap({
     return () => theme.removeEventListener('change', redraw)
   }, [countsKey, width, height])
 
+  const selectedText = formatCell(selectedIndex)
+
   return (
     <div>
-      <p className="mb-1.5 text-xs font-medium text-secondary">{label}</p>
-      <div className="overflow-x-auto">
+      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+        <p className="font-medium text-secondary">{label}</p>
+        {selectedText && (
+          <span className="tabular-nums text-accent">{selectedText}</span>
+        )}
+      </div>
+      <div ref={scrollerRef} className="overflow-x-auto">
         <canvas
           ref={ref}
           width={width}
@@ -93,6 +113,11 @@ export function ContributionHeatmap({
             if (index === lastIndexRef.current) return
             lastIndexRef.current = index
             updateTitle(event.currentTarget, index)
+          }}
+          onPointerDown={(event) => {
+            const { offsetX, offsetY } = event.nativeEvent
+            const index = heatmapIndex(offsetX, offsetY, counts.length)
+            setSelectedIndex((prev) => (prev === index ? -1 : index))
           }}
           onPointerLeave={(event) => {
             lastIndexRef.current = -1

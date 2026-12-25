@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
 import { useLocale } from '@/components/i18n-provider'
+import { useToast } from '@/components/ui/toast'
 import { amountText, type RecipeCard } from '@/lib/recipe/card'
 import { RecipeArt } from './recipe-art'
 
@@ -102,6 +103,7 @@ export function RecipePoster({
   imagePath: string | null
 }) {
   const zh = useLocale() === 'zh'
+  const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const ref = useRef<SVGSVGElement>(null)
@@ -127,8 +129,10 @@ export function RecipePoster({
     try {
       const { savePoster } = await import('./save-poster')
       await savePoster(ref.current, name, height)
+      toast.success(zh ? '长图已保存' : 'Poster saved')
     } catch {
       setFailed(true)
+      toast.error(zh ? '长图保存失败，请重试' : 'Could not save poster')
     } finally {
       setBusy(false)
     }

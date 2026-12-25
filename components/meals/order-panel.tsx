@@ -1,35 +1,44 @@
 'use client'
 
-import { useState, useRef, useCallback, type ReactNode } from 'react'
+import { useState, useRef, useCallback, useMemo, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, Users } from 'lucide-react'
 import { useT } from '@/components/i18n-provider'
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog'
 import { LiveSync } from '@/components/live-sync'
-import { OrderPicker, type OrderPickerHandle } from './order-picker'
-import { OrderedDishes } from './ordered-dishes'
+import {
+  OrderPicker,
+  type OptimisticOrderMap,
+  type OrderPickerHandle,
+} from './order-picker'
+import { OrderedDishes, type OrderedDish } from './ordered-dishes'
 import { StatusAction } from './meal-controls'
 import { newerOrders } from '@/lib/order-batch'
 import type { OrderSummary } from '@/lib/order-summary'
 import type { Catalog } from '@/lib/catalog-page'
+import type { ViewMode } from '@/lib/view-mode'
 import type { Meal } from '@/lib/db/schema'
 
 export function OrderPanel({
   meal,
+  meName,
   canManage,
   canRemoveAll,
   initial,
   orderingOpen,
   activeDishes,
+  initialPickerMode,
   dishVersion,
   children,
 }: {
   meal: Meal
+  meName: string
   canManage: boolean
   canRemoveAll: boolean
   initial: OrderSummary
   orderingOpen: boolean
   activeDishes: Catalog | null
+  initialPickerMode?: ViewMode
   dishVersion: string
   children: ReactNode
 }) {
@@ -39,14 +48,61 @@ export function OrderPanel({
   const sep = t('common.listSep')
   const router = useRouter()
   const [update, setUpdate] = useState<OrderSummary | null>(null)
+  const [optimistic, setOptimistic] = useState<OptimisticOrderMap>({})
   const current = newerOrders(initial, update)
   const {
     mine,
     recentDishIds,
-    groups: dishGroups,
-    participantCount,
+    groups: serverGroups,
+    participantCount: serverParticipantCount,
   } = current
-  const myPickedCount = Object.keys(mine).length
+
+  // 将本地乐观勾选同步到计数、底部悬浮条与右侧清单，避免等待 200ms 批量请求期间出现不同步。
+  const effectiveMine = useMemo(() => {
+    const next: Record<string, number> = { ...mine }
+    for (const [id, entry] of Object.entries(optimistic)) {
+      if (entry.quantity > 0) next[id] = entry.quantity
+      else delete next[id]
+    }
+    return next
+  }, [mine, optimistic])
+
+  const myPickedCount = Object.keys(effectiveMine).length
+  const hadMine = Object.values(mine).some((n) => n > 0)
+  const hasMine = myPickedCount > 0
+  const participantCount =
+    !hadMine && hasMine
+      ? serverParticipantCount + 1
+      : hadMine && !hasMine
+        ? Math.max(0, serverParticipantCount - 1)
+        : serverParticipantCount
+
+  const dishGroups = useMemo<OrderedDish[]>(() => {
+    const existing = new Set<string>()
+    const list: OrderedDish[] = []
+    for (const g of serverGroups) {
+      existing.add(g.dishId)
+      const opt = optimistic[g.dishId]
+      if (opt && opt.quantity === 0 && !g.hasOthers) continue
+      list.push(g)
+    }
+    for (const [id, entry] of Object.entries(optimistic)) {
+      if (entry.quantity > 0 && !existing.has(id) && entry.dish) {
+        list.push({
+          dishId: id,
+          name: entry.dish.name,
+          image: entry.dish.imagePath,
+          tags: entry.dish.tags,
+          description: entry.dish.description,
+          hasInstructions: entry.dish.hasInstructions,
+          who: meName,
+          hasOthers: false,
+          pantry: [],
+        })
+      }
+    }
+    return list
+  }, [serverGroups, optimistic, meName])
   const apply = useCallback(
     (next: OrderSummary) => {
       if (next.context !== initial.context) router.refresh()
@@ -89,7 +145,7 @@ export function OrderPanel({
     ) : (
       <OrderedDishes
         groups={dishGroups}
-        mine={mine}
+        mine={effectiveMine}
         canRemoveAll={canRemoveAll}
         dishVersion={dishVersion}
         onRemove={
@@ -159,8 +215,11 @@ export function OrderPanel({
               mealId={mealId}
               mealType={mealType}
               catalog={activeDishes}
+              initialMode={initialPickerMode}
               deadline={deadline}
               initialQty={mine}
+              optimistic={optimistic}
+              setOptimistic={setOptimistic}
               pickerRef={pickerRef}
               onSave={apply}
               recentDishIds={recentDishIds}

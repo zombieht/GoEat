@@ -1,7 +1,9 @@
+import { cookies } from 'next/headers'
 import Image from 'next/image'
 import { dishPreferences } from '@/lib/preferences'
 import { DishPreferences } from '@/components/dishes/preferences'
 import { getCatalog } from '@/lib/catalog-server'
+import { PICKER_VIEW_COOKIE, parseViewMode } from '@/lib/view-mode'
 import { LiveSync } from '@/components/live-sync'
 import { pageRevision } from '@/lib/sync-server'
 import Link from 'next/link'
@@ -51,6 +53,9 @@ export default async function MealDetailPage({
     meal.status === 'ordering' && nowSec() < meal.orderDeadline
 
   const activeDishes = orderingOpen ? getCatalog() : null
+  const pickerMode = orderingOpen
+    ? parseViewMode((await cookies()).get(PICKER_VIEW_COOKIE)?.value)
+    : undefined
   const summary = orderSummary(detail, me.id, tz, t, version)
   const status = STATUS_META[meal.status]
 
@@ -103,7 +108,7 @@ export default async function MealDetailPage({
           </div>
         </div>
 
-        <div className="mt-4 space-y-3 border-t border-black/[0.05] pt-3.5 text-sm">
+        <div className="mt-4 space-y-3 border-t border-[rgba(var(--mf-shadow)/0.1)] pt-3.5 text-sm">
           <div className="flex items-center gap-2 text-secondary">
             <Timer className="h-4 w-4 shrink-0" />
             {meal.status === 'ordering'
@@ -147,11 +152,13 @@ export default async function MealDetailPage({
         <OrderPanel
           key={meal.id}
           meal={meal}
+          meName={me.name}
           canManage={canManage}
           canRemoveAll={canRemoveDishForAll(me, meal.cookId)}
           orderingOpen={orderingOpen}
           initial={summary}
           activeDishes={activeDishes}
+          initialPickerMode={pickerMode}
           dishVersion={dishVersion}
         >
           {meal.status === 'done' && (

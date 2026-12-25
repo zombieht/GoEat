@@ -12,7 +12,9 @@ import { LazyDish } from './lazy-dish'
 import type { DishPreview } from '@/lib/dish-list'
 import { DishFilterBar, NoMatch } from '@/components/dishes/dish-filter'
 import { ViewModeToggle, useViewMode } from '@/components/dishes/view-mode'
+import { DISHES_VIEW_COOKIE, type ViewMode } from '@/lib/view-mode'
 import { List } from '@/components/ui/list'
+import { cn } from '@/lib/utils'
 import type { Dish } from '@/lib/db/schema'
 
 type LibraryDish = DishPreview
@@ -87,19 +89,23 @@ export function DishLibrary({
   catalog,
   meId,
   isAdmin,
+  initialMode,
 }: {
   catalog: Catalog
   meId: string
   isAdmin: boolean
+  initialMode?: ViewMode
 }) {
   const t = useT()
-  const { query, setQuery, tag, setTag, tags, visible, more, empty } =
+  const { query, setQuery, tag, setTag, tags, visible, more, empty, loading } =
     useCatalog(catalog)
   const archived = useArchived(catalog)
   const [mode, setMode] = useViewMode(
     'goeat.dishes.view',
-    catalog.mode,
+    initialMode ?? catalog.mode,
     'gancook.dishes.view',
+    DISHES_VIEW_COOKIE,
+    Boolean(initialMode),
   )
 
   // 整页只挂一个编辑表单 / 详情弹窗（菜多时每道菜一个实例会很卡）
@@ -132,7 +138,19 @@ export function DishLibrary({
           }}
         />
       ) : (
-        <LibraryItems list={visible} grid={mode === 'grid'} select={setSelected} />
+        <div
+          aria-busy={loading || undefined}
+          className={cn(
+            'transition-opacity duration-150',
+            loading && 'opacity-55',
+          )}
+        >
+          <LibraryItems
+            list={visible}
+            grid={mode === 'grid'}
+            select={setSelected}
+          />
+        </div>
       )}
 
       {more}

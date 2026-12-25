@@ -12,6 +12,7 @@ import { useTabMemory } from '@/components/tab-memory'
 import { resolveFavorites } from '@/lib/favorite-changes'
 import { Heart } from 'lucide-react'
 import { useLocale, useT } from '@/components/i18n-provider'
+import { useToast } from '@/components/ui/toast'
 import { setFavorite } from '@/lib/actions/favorites'
 
 type Selection = { asOf: number; saved: string[]; frequent: string[] }
@@ -39,6 +40,7 @@ export function DishPreferences({
   const { favorites } = useTabMemory()
   const [error, setError] = useState(false)
   const zh = useLocale() === 'zh'
+  const toast = useToast()
 
   const initialSavedSet = useMemo(() => new Set(initial.saved), [initial.saved])
   const frequent = useMemo(
@@ -54,9 +56,12 @@ export function DishPreferences({
         favorites.record(id, next, at)
       } catch {
         setError(true)
+        toast.error(
+          zh ? '收藏保存失败，请重试' : 'Could not save favorite. Try again.',
+        )
       }
     },
-    [favorites],
+    [favorites, toast, zh],
   )
 
   // Context value 不依赖动态变更的 favorites 快照，点击收藏不会触发全列表 Context 广播。

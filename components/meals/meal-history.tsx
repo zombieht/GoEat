@@ -40,7 +40,7 @@ const HistoryRows = memo(function HistoryRows({ page }: { page: HistoryPage }) {
       {row.cancelled ? (
         <Badge tone="danger">{t('status.cancelled')}</Badge>
       ) : row.rating ? (
-        <span className="inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-[#b3791f]">
+        <span className="inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-[var(--mf-warn-icon)]">
           <Star className="h-3.5 w-3.5 fill-current" />
           {row.rating.toFixed(1)}
         </span>

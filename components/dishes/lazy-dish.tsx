@@ -93,9 +93,25 @@ export function LazyDish({
             {zh ? '未能加载菜谱，点击重试' : 'Could not load recipe. Retry'}
           </button>
         ) : (
-          <p role="status" className="text-sm text-secondary">
-            {zh ? '正在加载菜谱…' : 'Loading recipe…'}
-          </p>
+          <div
+            role="status"
+            aria-busy="true"
+            className="space-y-4 motion-safe:animate-pulse"
+          >
+            <span className="sr-only">
+              {zh ? '正在加载菜谱…' : 'Loading recipe…'}
+            </span>
+            <div className="aspect-[4/3] w-full rounded-2xl bg-trough" />
+            <div className="flex gap-2">
+              <div className="h-6 w-14 rounded-full bg-trough" />
+              <div className="h-6 w-16 rounded-full bg-trough" />
+            </div>
+            <div className="space-y-2">
+              <div className="h-4 w-3/4 rounded-full bg-trough" />
+              <div className="h-4 w-full rounded-full bg-trough" />
+              <div className="h-4 w-5/6 rounded-full bg-trough" />
+            </div>
+          </div>
         )}
       </DialogContent>
     </Dialog>

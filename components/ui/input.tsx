@@ -10,7 +10,7 @@ export const Input = React.forwardRef<
     <input
       ref={ref}
       className={cn(
-        'mf-inset h-11 w-full px-4 text-[15px] text-ink placeholder:text-secondary/70',
+        'mf-inset h-11 w-full px-4 text-base text-ink placeholder:text-secondary/70 sm:text-[15px]',
         'focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         className,
       )}
@@ -28,7 +28,7 @@ export const Textarea = React.forwardRef<
     <textarea
       ref={ref}
       className={cn(
-        'mf-inset min-h-[88px] w-full px-4 py-3 text-[15px] text-ink placeholder:text-secondary/70',
+        'mf-inset min-h-[88px] w-full px-4 py-3 text-base text-ink placeholder:text-secondary/70 sm:text-[15px]',
         'focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         className,
       )}

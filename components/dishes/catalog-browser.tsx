@@ -17,16 +17,23 @@ function usePages(catalog: Catalog, filter: Filters, enabled = true) {
   const cached = memory.catalog.get(key)
   const first = Object.keys(filter).length === 0 ? catalog.first : undefined
   const [page, setPage] = useState<{ key: string; data: DishPage } | null>(null)
-  const data = page?.key === key ? page.data : (cached ?? first)
+  const exact = page?.key === key ? page.data : (cached ?? first)
+  // 切换筛选条件或输入关键词期间保留上一份列表，避免整页清空闪烁与高度坍塌。
+  const [retained, setRetained] = useState<DishPage | undefined>(exact)
+  if (exact && retained !== exact) {
+    setRetained(exact)
+  }
   const [request, setRequest] = useState<{
     key: string
     offset: number
   } | null>(null)
   const [failure, setFailure] = useState('')
   const offset = request?.key === key ? request.offset : 0
-  const count = data?.items.length ?? 0
-  const needed = enabled && (!data || (offset === count && offset > 0))
+  const count = exact?.items.length ?? 0
+  const needed = enabled && (!exact || (offset === count && offset > 0))
   const failed = failure === key
+  const switching = enabled && !exact && !failed
+  const data = exact ?? (enabled ? retained : undefined)
   const delay = filter.query && offset === 0 ? 160 : 0
   useEffect(() => {
     if (!needed || failed) return
@@ -46,7 +53,7 @@ function usePages(catalog: Catalog, filter: Filters, enabled = true) {
         if (!res.ok) throw Error('Catalog unavailable')
         const next: DishPage = await res.json()
         if (controller.signal.aborted) return
-        if (offset && data) next.items = [...data.items, ...next.items]
+        if (offset && exact) next.items = [...exact.items, ...next.items]
         memory.catalog.delete(key)
         if (memory.catalog.size >= 8)
           memory.catalog.delete(memory.catalog.keys().next().value!)
@@ -61,9 +68,9 @@ function usePages(catalog: Catalog, filter: Filters, enabled = true) {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [key, offset, needed, failed, delay, data, memory, router])
+  }, [key, offset, needed, failed, delay, exact, memory, router])
   const sentinel = useRef<HTMLDivElement>(null)
-  const hasMore = count < (data?.total ?? 0)
+  const hasMore = exact !== undefined && count < exact.total
   useEffect(() => {
     const target = sentinel.current
     if (!enabled || !target || !hasMore || needed || failed) return
@@ -112,11 +119,16 @@ function usePages(catalog: Catalog, filter: Filters, enabled = true) {
           </>
         )}
         {!needed && !hasMore && (zh ? '已经到底啦' : 'End of list')}
-        {data && <span>{count} / {data.total}</span>}
+        {exact && <span>{count} / {exact.total}</span>}
       </div>
     )
   }
-  return { visible: data?.items ?? [], more, empty: data?.total === 0 }
+  return {
+    visible: data?.items ?? [],
+    more,
+    empty: exact?.total === 0,
+    loading: switching,
+  }
 }
 
 export function useCatalog(catalog: Catalog, picked?: Set<string>) {
@@ -127,8 +139,21 @@ export function useCatalog(catalog: Catalog, picked?: Set<string>) {
     picked ? null : memory.library.tag,
   )
   const savedIds = useSavedDishIds(tag === SAVED)
-  // 最后一项被本人取消或被掌勺人移除时，「已点」入口会消失。
-  if (tag === PICKED && picked?.size === 0) setTag(null)
+  // 在「已点」视图中取消勾选时保留原菜位，避免每次点击都重新请求接口并支持立即反悔。
+  const [pickedFreeze, setPickedFreeze] = useState<string[] | null>(null)
+  if (tag !== PICKED && pickedFreeze !== null) {
+    setPickedFreeze(null)
+  } else if (tag === PICKED && picked) {
+    if (picked.size === 0) {
+      setTag(null)
+      if (pickedFreeze !== null) setPickedFreeze(null)
+    } else if (pickedFreeze === null) {
+      setPickedFreeze([...picked])
+    } else {
+      const additions = [...picked].filter((id) => !pickedFreeze.includes(id))
+      if (additions.length > 0) setPickedFreeze([...pickedFreeze, ...additions])
+    }
+  }
   useEffect(() => {
     if (!picked) memory.saveLibrary({ query, tag })
   }, [query, tag, picked, memory])
@@ -138,7 +163,7 @@ export function useCatalog(catalog: Catalog, picked?: Set<string>) {
   else if (tag === FREQUENT) {
     filter.ids = [...(prefs?.frequent.keys() ?? [])]
     filter.ranked = true
-  } else if (tag === PICKED) filter.ids = [...(picked ?? [])]
+  } else if (tag === PICKED) filter.ids = pickedFreeze ?? [...(picked ?? [])]
   else if (tag) filter.tag = tag
   const pages = usePages(catalog, filter)
   return { ...pages, query, setQuery, tag, setTag, tags: catalog.tags }

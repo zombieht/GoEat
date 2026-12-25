@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Avatar } from '@/components/ui/avatar'
+import { useToast } from '@/components/ui/toast'
 import { useT } from '@/components/i18n-provider'
 import { compressImage } from '@/lib/client/compress-image'
 import { updateProfile } from '@/lib/actions/profile'
@@ -33,6 +34,7 @@ export function EditProfile({
 }) {
   const router = useRouter()
   const t = useT()
+  const toast = useToast()
   const fileRef = useRef<HTMLInputElement>(null)
   const cropUrlRef = useRef<string | null>(null)
   const previewUrlRef = useRef<string | null>(null)
@@ -104,6 +106,7 @@ export function EditProfile({
       if (res.ok) {
         resetDraft()
         setOpen(false)
+        toast.success(t('common.saved'))
         router.refresh()
       } else setError(res.error)
     })

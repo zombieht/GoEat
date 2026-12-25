@@ -1,6 +1,7 @@
 button:enabled,
 a[href] {
   cursor: pointer;
+  touch-action: manipulation;
 }
 :is(a, button):focus-visible {
   outline: 3px solid var(--mf-accent);
@@ -90,14 +91,14 @@ a[href] {
   max-width: 1160px;
 }
 .family-banner {
-  background: #e0f4cf;
+  background: var(--mf-banner-bg);
   position: relative;
   isolation: isolate;
   overflow: hidden;
   border-radius: 26px;
   padding: 30px 40px;
   margin-bottom: 28px;
-  color: #17442d;
+  color: var(--mf-banner-ink);
 }
 .family-banner::before {
   content: '';
@@ -106,6 +107,11 @@ a[href] {
   background: url(/thumbnails/family-desktop.webp) no-repeat right bottom/100% auto;
   mask-image: linear-gradient(90deg, transparent, black 14%);
   z-index: -1;
+}
+@media (prefers-color-scheme: dark) {
+  .family-banner::before {
+    opacity: 0.72;
+  }
 }
 .family-banner h1 {
   font-size: clamp(26px, 2.65vw, 36px);
@@ -351,7 +357,9 @@ a[href] {
   }
   .mf-overlay,
   .mf-sheet,
-  .mf-shake {
+  .mf-shake,
+  .mf-toast,
+  dialog.mf-lightbox[open] {
     animation: none;
   }
 }

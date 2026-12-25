@@ -100,7 +100,7 @@ const PantryRow = memo(function PantryRow({
             aria-label={t('pantry.decrease')}
             disabled={qty <= 0}
             onClick={() => bump(item.id, -1)}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-accent active:bg-black/5 disabled:opacity-40"
+            className="mf-pressable flex h-8 w-8 items-center justify-center rounded-full text-accent active:bg-black/5 disabled:opacity-40"
           >
             <Minus className="h-4 w-4" strokeWidth={2.5} />
           </button>
@@ -111,7 +111,7 @@ const PantryRow = memo(function PantryRow({
             type="button"
             aria-label={t('pantry.increase')}
             onClick={() => bump(item.id, 1)}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-strong text-white"
+            className="mf-pressable flex h-8 w-8 items-center justify-center rounded-full bg-accent-strong text-white active:opacity-85"
           >
             <Plus className="h-4 w-4" strokeWidth={2.5} />
           </button>
@@ -212,13 +212,13 @@ export function PantryBoard({
           </div>
 
           {urgent.length > 0 && !query && (
-            <div className="mb-5 flex items-start gap-3 rounded-[22px] bg-[#e0a13a]/12 px-4 py-3">
-              <AlarmClock className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[#b3791f]" />
+            <div className="mb-5 flex items-start gap-3 rounded-[22px] bg-[var(--mf-warn-bg)] px-4 py-3">
+              <AlarmClock className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[var(--mf-warn-icon)]" />
               <div className="min-w-0 text-sm">
-                <p className="font-semibold text-[#8a5c12]">
+                <p className="font-semibold text-[var(--mf-warn-ink)]">
                   {t('pantry.urgentTitle', { n: urgent.length })}
                 </p>
-                <p className="mt-0.5 text-[#8a5c12]/80">
+                <p className="mt-0.5 text-[var(--mf-warn-ink)]/85">
                   {urgent.map((i) => i.name).join(t('common.listSep'))}
                   {' · '}
                   {t('pantry.urgentHint')}

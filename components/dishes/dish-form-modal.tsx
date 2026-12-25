@@ -18,6 +18,7 @@ import { Input, Textarea } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { useT, useLocale } from '@/components/i18n-provider'
+import { useToast } from '@/components/ui/toast'
 import { PRESET_TAGS, PRESET_TAGS_EN } from '@/lib/dish-categories'
 import { cn } from '@/lib/utils'
 import { compressImage } from '@/lib/client/compress-image'
@@ -70,6 +71,7 @@ export function DishFormModal({
   const router = useRouter()
   const t = useT()
   const locale = useLocale()
+  const toast = useToast()
   const fileRef = useRef<HTMLInputElement>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   // 链接导入是进阶用法：默认收起成一行，不占手动添加的位置
@@ -242,6 +244,13 @@ export function DishFormModal({
       if (res.ok) {
         // 保存后图片已归菜品所有，卸载时无需再清理临时文件。
         importedImage.current = null
+        toast.success(
+          mode === 'create'
+            ? locale === 'zh'
+              ? '菜品已添加'
+              : 'Dish added'
+            : t('common.saved'),
+        )
         close()
         router.refresh()
       } else {
@@ -253,6 +262,15 @@ export function DishFormModal({
   const runStatus = (status: 'active' | 'archived') =>
     startTransition(async () => {
       await setDishStatus(dish!.id, status)
+      toast.success(
+        status === 'archived'
+          ? locale === 'zh'
+            ? '已暂不供应'
+            : 'Dish archived'
+          : locale === 'zh'
+            ? '已恢复供应'
+            : 'Dish restored',
+      )
       close()
       router.refresh()
     })
@@ -266,6 +284,7 @@ export function DishFormModal({
     }
     startTransition(async () => {
       await deleteDish(dish!.id)
+      toast.success(locale === 'zh' ? '菜品已删除' : 'Dish deleted')
       close()
       router.refresh()
     })

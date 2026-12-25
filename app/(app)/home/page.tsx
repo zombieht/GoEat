@@ -177,18 +177,18 @@ export default async function HomePage() {
       {expiring.length > 0 && (
         <Link
           href="/pantry"
-          className="mf-pressable mb-6 flex items-center gap-3 rounded-[22px] bg-[#e0a13a]/12 px-4 py-3"
+          className="mf-pressable mb-6 flex items-center gap-3 rounded-[22px] bg-[var(--mf-warn-bg)] px-4 py-3"
         >
-          <AlarmClock className="h-[18px] w-[18px] shrink-0 text-[#b3791f]" />
+          <AlarmClock className="h-[18px] w-[18px] shrink-0 text-[var(--mf-warn-icon)]" />
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-[#8a5c12]">
+            <span className="block text-sm font-semibold text-[var(--mf-warn-ink)]">
               {t('pantry.urgentTitle', { n: expiring.length })}
             </span>
-            <span className="block truncate text-xs text-[#8a5c12]/80">
+            <span className="block truncate text-xs text-[var(--mf-warn-ink)]/85">
               {expiring.map((i) => i.name).join(t('common.listSep'))}
             </span>
           </span>
-          <ChevronRight className="h-4 w-4 shrink-0 text-[#8a5c12]/50" />
+          <ChevronRight className="h-4 w-4 shrink-0 text-[var(--mf-warn-ink)]/60" />
         </Link>
       )}
 

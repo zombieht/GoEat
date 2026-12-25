@@ -31,6 +31,13 @@
   /* 状态色 */
   --mf-danger: #d9534f;
   --mf-warn: #e0a13a;
+  --mf-warn-ink: light-dark(#8a5c12, #f2c97d);
+  --mf-warn-icon: light-dark(#b3791f, #eab354);
+  --mf-warn-bg: light-dark(rgb(224 161 58 / 0.12), rgb(224 161 58 / 0.16));
+
+  /* 首页家庭横幅（深色模式下降低亮度与饱和度，避免刺眼） */
+  --mf-banner-bg: light-dark(#e0f4cf, #1d2d22);
+  --mf-banner-ink: light-dark(#17442d, #e4f3e7);
 
   /* 高光 */
   --mf-highlight: 255 255 255;
@@ -144,12 +151,28 @@ body {
     opacity: 1;
   }
 }
+@keyframes mf-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
 @keyframes mf-slide-up {
   from {
     transform: translateY(100%);
   }
   to {
     transform: translateY(0);
+  }
+}
+@keyframes mf-slide-down {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
   }
 }
 @keyframes mf-shake {
@@ -179,13 +202,64 @@ body {
 .mf-overlay[data-state='open'] {
   animation: mf-fade-in 0.2s ease;
 }
+.mf-overlay[data-state='closed'] {
+  animation: mf-fade-out 0.16s ease forwards;
+}
 .mf-sheet[data-state='open'] {
   animation: mf-slide-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mf-sheet[data-state='closed'] {
+  animation: mf-slide-down 0.18s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 @media (min-width: 640px) {
   .mf-sheet:not(.mf-bottom-sheet)[data-state='open'] {
     animation: mf-fade-in 0.2s ease;
   }
+  .mf-sheet:not(.mf-bottom-sheet)[data-state='closed'] {
+    animation: mf-fade-out 0.14s ease forwards;
+  }
+}
+
+/* ── Toast 通知与全屏图片灯箱 ── */
+@keyframes mf-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.mf-toast-region {
+  margin: 0 auto;
+  border: 0;
+  overflow: visible;
+}
+.mf-toast {
+  animation: mf-toast-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+dialog.mf-lightbox {
+  max-width: none;
+  max-height: none;
+  width: 100dvw;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgb(10 12 14 / 0.94);
+  color: #f5f7f5;
+  overscroll-behavior: contain;
+}
+dialog.mf-lightbox[open] {
+  display: flex;
+  flex-direction: column;
+  animation: mf-fade-in 0.18s ease;
+}
+dialog.mf-lightbox::backdrop {
+  background: rgb(10 12 14 / 0.9);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 /* ── 设计 v2：分组列表 / 图标色块 / 色调面 / 描边 ── */

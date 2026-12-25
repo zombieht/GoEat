@@ -1,5 +1,7 @@
+import { cookies } from 'next/headers'
 import { dishPreferences } from '@/lib/preferences'
 import { DishPreferences } from '@/components/dishes/preferences'
+import { DISHES_VIEW_COOKIE, parseViewMode } from '@/lib/view-mode'
 import { getCatalog } from '@/lib/catalog-server'
 import { RestoreTab } from '@/components/tab-memory'
 import { LiveSync } from '@/components/live-sync'
@@ -21,6 +23,8 @@ export default async function DishesPage() {
   const me = await requireUser()
   const version = pageRevision('dishes')
   const t = await getT()
+  const cookieStore = await cookies()
+  const initialMode = parseViewMode(cookieStore.get(DISHES_VIEW_COOKIE)?.value)
   const catalog = getCatalog()
   const activeCount = catalog.first.total
   const count = activeCount + catalog.archived
@@ -77,7 +81,12 @@ export default async function DishesPage() {
         />
       ) : (
         <DishPreferences initial={dishPreferences(me.id)}>
-          <DishLibrary catalog={catalog} meId={me.id} isAdmin={me.isAdmin} />
+          <DishLibrary
+            catalog={catalog}
+            meId={me.id}
+            isAdmin={me.isAdmin}
+            initialMode={initialMode}
+          />
         </DishPreferences>
       )}
     </>

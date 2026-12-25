@@ -132,7 +132,7 @@ export function RandomPick({
   }
 
   const run = (p = plan, m = mode, delayMs = 0) =>
-    m === 'smart' ? think(p, delayMs) : roll(p)
+    m === 'smart' ? think(p, delayMs) : roll(p, delayMs)
 
   const setMode = (m: Mode) => {
     setModeState(m)
@@ -145,25 +145,33 @@ export function RandomPick({
     run(plan, m)
   }
 
-  const roll = (p = plan) => {
+  const roll = (p = plan, delayMs = 0) => {
     cancelThinking()
     setSmart(null)
     const seq = ++requestSeq.current
     setThinkingSeq(seq)
     setError('')
-    randomDishes(p, [...pickedIds], recentDishIds)
-      .then((rows) => {
-        if (seq === requestSeq.current) setResult(rows)
-      })
-      .catch(() => {
-        if (seq === requestSeq.current) {
-          setResult([])
-          setError(t('home.failed'))
-        }
-      })
-      .finally(() => {
-        if (seq === requestSeq.current) setThinkingSeq(null)
-      })
+    const execute = () => {
+      thinkTimer.current = null
+      randomDishes(p, [...pickedIds], recentDishIds)
+        .then((rows) => {
+          if (seq === requestSeq.current) setResult(rows)
+        })
+        .catch(() => {
+          if (seq === requestSeq.current) {
+            setResult([])
+            setError(t('home.failed'))
+          }
+        })
+        .finally(() => {
+          if (seq === requestSeq.current) setThinkingSeq(null)
+        })
+    }
+    if (delayMs > 0) {
+      thinkTimer.current = setTimeout(execute, delayMs)
+    } else {
+      execute()
+    }
   }
 
   const setCount = (tag: string, delta: number) => {
@@ -172,7 +180,7 @@ export function RandomPick({
       [tag]: Math.max(0, Math.min(6, (plan[tag] ?? 0) + delta)),
     }
     setPlan(next)
-    run(next, mode, 500)
+    run(next, mode, mode === 'smart' ? 500 : 220)
   }
 
   const orderAll = () =>

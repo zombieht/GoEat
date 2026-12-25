@@ -23,10 +23,16 @@ import { DishRow } from '@/components/dishes/dish-card'
 import { LazyDish } from '@/components/dishes/lazy-dish'
 import { DishFilterBar, NoMatch } from '@/components/dishes/dish-filter'
 import { ViewModeToggle, useViewMode } from '@/components/dishes/view-mode'
+import { PICKER_VIEW_COOKIE, type ViewMode } from '@/lib/view-mode'
 import { RandomPick } from '@/components/meals/random-pick'
 import { List } from '@/components/ui/list'
 import { Button } from '@/components/ui/button'
 import type { DishPreview as PickDish } from '@/lib/dish-list'
+
+export type OptimisticOrderMap = Record<
+  string,
+  { quantity: 0 | 1; dish?: PickDish }
+>
 
 export type OrderPickerHandle = {
   flush: () => Promise<boolean>
@@ -36,7 +42,10 @@ export type OrderPickerHandle = {
 export function OrderPicker({
   mealId,
   catalog,
+  initialMode,
   initialQty,
+  optimistic,
+  setOptimistic,
   pickerRef,
   onSave,
   deadline,
@@ -46,8 +55,11 @@ export function OrderPicker({
   mealId: string
   mealType: 'breakfast' | 'lunch' | 'dinner'
   catalog: Catalog
+  initialMode?: ViewMode
   /** 我已点的：dishId → 份数 */
   initialQty: Record<string, number>
+  optimistic: OptimisticOrderMap
+  setOptimistic: React.Dispatch<React.SetStateAction<OptimisticOrderMap>>
   pickerRef: React.Ref<OrderPickerHandle>
   onSave: (summary: OrderSummary) => void
   deadline: number
@@ -56,11 +68,13 @@ export function OrderPicker({
 }) {
   const router = useRouter()
   const t = useT()
-  const [optimistic, setOptimistic] = useState<Record<string, number>>({})
-  const qty = useMemo(
-    () => ({ ...initialQty, ...optimistic }),
-    [initialQty, optimistic],
-  )
+  const qty = useMemo(() => {
+    const next: Record<string, number> = { ...initialQty }
+    for (const [id, entry] of Object.entries(optimistic)) {
+      next[id] = entry.quantity
+    }
+    return next
+  }, [initialQty, optimistic])
   const [error, setError] = useState('')
   const [detail, setDetail] = useState<PickDish | null>(null)
   const queue = useRef<ReturnType<typeof createOrderBatch> | null>(null)
@@ -127,26 +141,31 @@ export function OrderPicker({
       document.removeEventListener('visibilitychange', hide)
       flush()
     }
-  }, [mealId, router, failure])
+  }, [mealId, router, failure, setOptimistic])
   const pickedIds = useMemo(
     () => new Set(Object.keys(qty).filter((id) => qty[id] > 0)),
     [qty],
   )
-  const { query, setQuery, tag, setTag, tags, visible, more, empty } =
+  const { query, setQuery, tag, setTag, tags, visible, more, empty, loading } =
     useCatalog(catalog, pickedIds)
   const [mode, setMode] = useViewMode(
     'goeat.picker.view',
-    catalog.mode,
+    initialMode ?? catalog.mode,
     'gancook.picker.view',
+    PICKER_VIEW_COOKIE,
+    Boolean(initialMode),
   )
 
   const change = useCallback(
-    (dishId: string, next: 0 | 1) => {
-      setOptimistic((prev) => ({ ...prev, [dishId]: next }))
+    (dishId: string, next: 0 | 1, dish?: PickDish) => {
+      setOptimistic((prev) => ({
+        ...prev,
+        [dishId]: { quantity: next, dish: dish ?? prev[dishId]?.dish },
+      }))
       setError('')
       queue.current?.set(dishId, next, deadline * 1000 - Date.now() < 1500)
     },
-    [deadline],
+    [deadline, setOptimistic],
   )
 
   useImperativeHandle(
@@ -211,33 +230,43 @@ export function OrderPicker({
             setTag(null)
           }}
         />
-      ) : mode === 'list' ? (
-        <List>
-          {visible.map((d, index) => (
-            <OrderItem
-              key={d.id}
-              d={d}
-              n={qty[d.id] ?? 0}
-              list={true}
-              priority={index < 2}
-              change={change}
-              setDetail={setDetail}
-            />
-          ))}
-        </List>
       ) : (
-        <div className="dish-grid grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {visible.map((d, index) => (
-            <OrderItem
-              key={d.id}
-              d={d}
-              n={qty[d.id] ?? 0}
-              list={false}
-              priority={index < 2}
-              change={change}
-              setDetail={setDetail}
-            />
-          ))}
+        <div
+          aria-busy={loading || undefined}
+          className={cn(
+            'transition-opacity duration-150',
+            loading && 'opacity-55',
+          )}
+        >
+          {mode === 'list' ? (
+            <List>
+              {visible.map((d, index) => (
+                <OrderItem
+                  key={d.id}
+                  d={d}
+                  n={qty[d.id] ?? 0}
+                  list={true}
+                  priority={index < 2}
+                  change={change}
+                  setDetail={setDetail}
+                />
+              ))}
+            </List>
+          ) : (
+            <div className="dish-grid grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {visible.map((d, index) => (
+                <OrderItem
+                  key={d.id}
+                  d={d}
+                  n={qty[d.id] ?? 0}
+                  list={false}
+                  priority={index < 2}
+                  change={change}
+                  setDetail={setDetail}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -255,7 +284,7 @@ export function OrderPicker({
               className="w-full"
               variant={(qty[detail.id] ?? 0) > 0 ? 'secondary' : 'primary'}
               onClick={() => {
-                change(detail.id, (qty[detail.id] ?? 0) > 0 ? 0 : 1)
+                change(detail.id, (qty[detail.id] ?? 0) > 0 ? 0 : 1, detail)
                 setDetail(null)
               }}
             >
@@ -282,7 +311,7 @@ const OrderItem = memo(function OrderItem({
   n: number
   list: boolean
   priority: boolean
-  change: (id: string, next: 0 | 1) => void
+  change: (id: string, next: 0 | 1, dish?: PickDish) => void
   setDetail: (dish: PickDish) => void
 }) {
   const t = useT()
@@ -292,9 +321,9 @@ const OrderItem = memo(function OrderItem({
   const orderButton = (
     <button
       type="button"
-      className="order-add"
+      className="order-add mf-pressable"
       aria-label={t(picked ? 'picker.unpick' : 'picker.add') + ' ' + d.name}
-      onClick={() => change(d.id, picked ? 0 : 1)}
+      onClick={() => change(d.id, picked ? 0 : 1, d)}
     >
       {picked ? <Check size={19} strokeWidth={3} /> : <Plus size={19} />}
     </button>

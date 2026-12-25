@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { PinPad } from '@/components/auth/pin-pad'
+import { useToast } from '@/components/ui/toast'
 import { useT } from '@/components/i18n-provider'
 import { changePassword } from '@/lib/actions/auth'
 
@@ -26,6 +27,7 @@ export function ChangePassword({
   const [error, setError] = useState(false)
   const [pending, startTransition] = useTransition()
   const t = useT()
+  const toast = useToast()
 
   const reset = () => {
     setStep('old')
@@ -69,6 +71,7 @@ export function ChangePassword({
                   const res = await changePassword({ oldPin, newPin: v })
                   if (res.ok) {
                     setMsg(t('changepw.updated'))
+                    toast.success(t('changepw.updated'))
                     setError(false)
                     setTimeout(() => onOpenChange(false), 800)
                   } else {

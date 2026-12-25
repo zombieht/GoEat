@@ -1,12 +1,13 @@
 'use client'
 
+import { useCallback, useEffect } from 'react'
 import { Delete } from 'lucide-react'
 import { useT } from '@/components/i18n-provider'
 import { cn } from '@/lib/utils'
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del']
 
-/** 6 位数字密码键盘（牛奶布艺）。受控：value + onChange。满 6 位触发 onComplete。 */
+/** 6 位数字密码键盘（牛奶布艺）。受控：value + onChange。满 6 位触发 onComplete，桌面端支持物理键盘输入。 */
 export function PinPad({
   value,
   onChange,
@@ -21,16 +22,44 @@ export function PinPad({
   error?: boolean
 }) {
   const t = useT()
-  const press = (k: string) => {
-    if (k === 'del') {
-      onChange(value.slice(0, -1))
-      return
+  const press = useCallback(
+    (k: string) => {
+      if (k === 'del') {
+        onChange(value.slice(0, -1))
+        return
+      }
+      if (k === '' || value.length >= length) return
+      const next = value + k
+      onChange(next)
+      if (next.length === length) onComplete?.(next)
+    },
+    [value, length, onChange, onComplete],
+  )
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      if (event.key >= '0' && event.key <= '9') {
+        event.preventDefault()
+        press(event.key)
+      } else if (event.key === 'Backspace') {
+        event.preventDefault()
+        press('del')
+      }
     }
-    if (k === '' || value.length >= length) return
-    const next = value + k
-    onChange(next)
-    if (next.length === length) onComplete?.(next)
-  }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [press])
 
   return (
     <div className="pin-pad flex flex-col items-center gap-7">

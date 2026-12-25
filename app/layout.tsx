@@ -1,4 +1,5 @@
 import { AppInstallProvider } from '@/components/install-app'
+import { ToastProvider } from '@/components/ui/toast'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import './kitchen.css'
@@ -37,7 +38,9 @@ export default async function RootLayout({
     <html lang={locale === 'zh' ? 'zh-CN' : 'en'}>
       <body className="min-h-dvh antialiased">
         <LocaleProvider locale={locale}>
-          <AppInstallProvider>{children}</AppInstallProvider>
+          <ToastProvider>
+            <AppInstallProvider>{children}</AppInstallProvider>
+          </ToastProvider>
         </LocaleProvider>
       </body>
     </html>

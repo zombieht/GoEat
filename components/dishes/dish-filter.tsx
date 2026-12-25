@@ -96,7 +96,7 @@ export function DishFilterBar({
                 value={query}
                 onChange={(e) => onQuery(e.target.value)}
                 placeholder={t('filter.searchPh', { n: total })}
-                className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-secondary/70 [&::-webkit-search-cancel-button]:hidden"
+                className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-secondary/70 sm:text-[15px] [&::-webkit-search-cancel-button]:hidden"
               />
               {query && (
                 <button

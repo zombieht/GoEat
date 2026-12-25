@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { useToast } from '@/components/ui/toast'
 import { useT } from '@/components/i18n-provider'
 import { updateFamilySettings } from '@/lib/actions/admin'
 
@@ -26,6 +27,7 @@ export function FamilySettings({
   const [msg, setMsg] = useState('')
   const [pending, startTransition] = useTransition()
   const t = useT()
+  const toast = useToast()
 
   const save = () => {
     setMsg('')
@@ -36,7 +38,13 @@ export function FamilySettings({
         registrationOpen,
         joinCode,
       })
-      setMsg(res.ok ? t('common.saved') : res.error)
+      if (res.ok) {
+        setMsg(t('common.saved'))
+        toast.success(t('common.saved'))
+      } else {
+        setMsg(res.error)
+        toast.error(res.error)
+      }
     })
   }
 

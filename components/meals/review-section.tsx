@@ -6,6 +6,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { Stars } from '@/components/ui/stars'
 import { Textarea } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { useToast } from '@/components/ui/toast'
 import { useT } from '@/components/i18n-provider'
 import { submitReview } from '@/lib/actions/reviews'
 import type { ReviewDetail } from '@/lib/meals'
@@ -21,6 +22,7 @@ export function ReviewSection({
 }) {
   const router = useRouter()
   const t = useT()
+  const toast = useToast()
   const mine = reviews.find((r) => r.userId === meId)
   const [rating, setRating] = useState(mine?.rating ?? 0)
   const [comment, setComment] = useState(mine?.comment ?? '')
@@ -40,6 +42,7 @@ export function ReviewSection({
       const res = await submitReview(mealId, { rating, comment })
       if (res.ok) {
         setMsg(t('review.submitted'))
+        toast.success(t('review.submitted'))
         router.refresh()
       } else setMsg(res.error)
     })
@@ -50,7 +53,7 @@ export function ReviewSection({
       <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-ink">
         {t('review.title')}
         {avg && (
-          <span className="text-sm font-normal text-[#b3791f]">
+          <span className="text-sm font-normal text-[var(--mf-warn-icon)]">
             {t('review.avg', { n: avg })}
           </span>
         )}
