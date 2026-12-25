@@ -184,6 +184,7 @@ npm start
 打开 [家庭厨房](http://localhost:5173/) 或 [图解菜谱](http://localhost:5173/cookbook)。如需让同一可信内网的手机访问，请停止本机服务，改用 `npx next start -H 0.0.0.0 -p 5173`。
 
 - **开发与测试**　运行 `npm run dev` 开发，运行 `npm test` 执行自动化测试。提交前运行 `npm run lint -- --max-warnings=0` 和 `npx tsc --noEmit`，分别检查代码规则和类型。生产构建会预生成 `public/thumbnails/` 中的预览图，无需备份这个目录。
+- **浏览器回归测试**　安装 Google Chrome，运行 `npm run build` 后执行 `npm run test:browser`。测试使用临时数据目录和随机本机端口，结束后自动清理。覆盖链接导入、菜单上传、键盘焦点、头像保存和贡献墙实时刷新。菜谱解析成功响应和菜单上传响应由测试模拟，无需访问外部菜谱网站。缓存失效测试随 `npm test` 运行。
 - **开发中新增数据库字段**　热更新不会重新执行启动迁移。若开发服务器运行期间新增了 `drizzle/` 迁移，先备份数据，再重启开发服务器，或在相同的 `DATA_DIR` 下执行 `npm run db:migrate`。
 - **本地构建镜像**　在源码目录的 `docker-compose.yml` 中注释 `image:`，取消 `build: .` 的注释，然后运行 `docker compose up -d --build`。
 - **反向代理**　实时同步使用 `/api/sync`。建议关闭该路径的响应缓冲并允许长连接。推送不可用时，浏览器会约每 3 秒轮询一次。标签页进入后台时暂停，返回前台时恢复。

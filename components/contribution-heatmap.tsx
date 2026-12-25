@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useLocale } from '@/components/i18n-provider'
 import { CELL, STEP, heatmapIndex } from '@/lib/heatmap'
 
@@ -16,24 +16,44 @@ export function ContributionHeatmap({
   label: string
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const lastIndexRef = useRef(-1)
   const zh = useLocale() === 'zh'
   const width = Math.ceil(days.length / 7) * STEP - 3
   const height = 7 * STEP - 3
+  const countsKey = counts.join(',')
+
+  const updateTitle = useCallback(
+    (canvas: HTMLCanvasElement, index: number) => {
+      const title =
+        index >= 0 && index < counts.length && index < days.length
+          ? days[index] + ' · ' + counts[index] + (zh ? ' 次' : '')
+          : ''
+      if (canvas.title !== title) canvas.title = title
+    },
+    [counts, days, zh],
+  )
+
+  // 实时刷新时指针可能仍停在同一格。
+  useEffect(() => {
+    if (ref.current) updateTitle(ref.current, lastIndexRef.current)
+  }, [updateTitle])
 
   useEffect(() => {
     const canvas = ref.current
     if (!canvas) return
+    const values = countsKey ? countsKey.split(',').map(Number) : []
     function draw(target: HTMLCanvasElement) {
+      // 先读取计算样式再写 canvas 尺寸，避免多实例挂载时触发读写交错强制重排。
+      const style = getComputedStyle(target)
+      const empty = style.color
+      const active = style.borderTopColor
       const scale = Math.min(window.devicePixelRatio || 1, 3)
       target.width = Math.ceil(width * scale)
       target.height = Math.ceil(height * scale)
       const context = target.getContext('2d')
       if (!context) return
       context.scale(scale, scale)
-      const style = getComputedStyle(target)
-      const empty = style.color
-      const active = style.borderTopColor
-      counts.forEach((count, index) => {
+      values.forEach((count, index) => {
         context.fillStyle = count ? active : empty
         context.globalAlpha = LEVEL_ALPHA[Math.min(count, 4)]
         const x = Math.floor(index / 7) * STEP
@@ -49,7 +69,7 @@ export function ContributionHeatmap({
     redraw()
     theme.addEventListener('change', redraw)
     return () => theme.removeEventListener('change', redraw)
-  }, [counts, width, height])
+  }, [countsKey, width, height])
 
   return (
     <div>
@@ -70,10 +90,13 @@ export function ContributionHeatmap({
           onPointerMove={(event) => {
             const { offsetX, offsetY } = event.nativeEvent
             const index = heatmapIndex(offsetX, offsetY, counts.length)
-            event.currentTarget.title =
-              index < 0
-                ? ''
-                : days[index] + ' · ' + counts[index] + (zh ? ' 次' : '')
+            if (index === lastIndexRef.current) return
+            lastIndexRef.current = index
+            updateTitle(event.currentTarget, index)
+          }}
+          onPointerLeave={(event) => {
+            lastIndexRef.current = -1
+            updateTitle(event.currentTarget, -1)
           }}
         />
       </div>

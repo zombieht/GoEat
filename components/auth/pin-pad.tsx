@@ -1,7 +1,6 @@
 'use client'
 
 import { Delete } from 'lucide-react'
-import { motion } from 'framer-motion'
 import { useT } from '@/components/i18n-provider'
 import { cn } from '@/lib/utils'
 
@@ -36,11 +35,9 @@ export function PinPad({
   return (
     <div className="pin-pad flex flex-col items-center gap-7">
       {/* 圆点显示 */}
-      <motion.div
+      <div
         aria-hidden="true"
-        className="flex gap-3.5"
-        animate={error ? { x: [0, -8, 8, -6, 6, 0] } : { x: 0 }}
-        transition={{ duration: 0.4 }}
+        className={cn('flex gap-3.5', error && 'mf-shake')}
       >
         {Array.from({ length }).map((_, i) => (
           <span
@@ -55,7 +52,7 @@ export function PinPad({
             )}
           />
         ))}
-      </motion.div>
+      </div>
 
       {/* 键盘：每个键为圆角正方形（aspect-square 保证宽高相等） */}
       <div className="grid w-full max-w-[268px] grid-cols-3 gap-3">

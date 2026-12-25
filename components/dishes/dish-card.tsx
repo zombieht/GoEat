@@ -16,8 +16,9 @@ export const DishCard = React.forwardRef<
   React.ButtonHTMLAttributes<HTMLButtonElement> & {
     dish: CardDish
     dimmed?: boolean
+    priority?: boolean
   }
->(({ dish, dimmed, className, ...props }, ref) => {
+>(({ dish, dimmed, priority, className, ...props }, ref) => {
   const sub = subline(dish)
   return (
     <button
@@ -34,6 +35,7 @@ export const DishCard = React.forwardRef<
         name={dish.name}
         imagePath={dish.imagePath}
         tags={dish.tags}
+        priority={priority}
         sizes="(max-width: 639px) calc(46vw - 8px), (max-width: 959px) 30vw, (max-width: 1023px) 25vw, 237px"
         className="aspect-[4/3] w-full"
         emojiClassName="text-[40px]"
@@ -53,12 +55,14 @@ DishCard.displayName = 'DishCard'
 export function DishRow({
   dish,
   dimmed,
+  priority,
   onClick,
   trailing,
   subtitle,
 }: {
   dish: CardDish
   dimmed?: boolean
+  priority?: boolean
   onClick?: () => void
   trailing?: React.ReactNode
   /** 覆盖默认副标题（默认：标签，或简介） */
@@ -71,6 +75,7 @@ export function DishRow({
         name={dish.name}
         imagePath={dish.imagePath}
         tags={dish.tags}
+        priority={priority}
         sizes="48px"
         className="h-12 w-12 shrink-0 rounded-[14px]"
         emojiClassName="text-[24px]"

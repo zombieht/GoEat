@@ -34,6 +34,7 @@ export const dynamic = 'force-dynamic'
 export default async function HomePage() {
   const me = await requireUser()
   const version = pageRevision('home')
+  const dishVersion = pageRevision('dishes')
   const t = await getT()
   const s = getSettings()
   const tz = s.timezone
@@ -134,6 +135,20 @@ export default async function HomePage() {
     }))
   return (
     <>
+      <link
+        rel="preload"
+        as="image"
+        href="/thumbnails/family.webp"
+        media="(max-width: 700px)"
+        fetchPriority="high"
+      />
+      <link
+        rel="preload"
+        as="image"
+        href="/thumbnails/family-desktop.webp"
+        media="(min-width: 701px)"
+        fetchPriority="high"
+      />
       <RestoreTab />
       <LiveSync view="home" version={version} />
       <section className="family-banner">
@@ -253,7 +268,11 @@ export default async function HomePage() {
             </section>
           )}
         </div>
-        <MealIdeas ideas={dailyIdeas} meals={openMeals} />
+        <MealIdeas
+          ideas={dailyIdeas}
+          meals={openMeals}
+          dishVersion={dishVersion}
+        />
       </div>
     </>
   )

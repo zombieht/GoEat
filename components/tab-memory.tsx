@@ -2,6 +2,7 @@
 import { createContext, useContext, useLayoutEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { createFavoriteChanges } from '@/lib/favorite-changes'
+import { createDishDetailCache } from '@/lib/dish-detail-cache'
 import type { HistoryPage } from '@/lib/meal-history'
 import type { DishPage } from '@/lib/catalog-page'
 
@@ -24,6 +25,7 @@ function createMemory() {
       return scroll.get(path) ?? 0
     },
     favorites: createFavoriteChanges(),
+    dishDetails: createDishDetailCache(),
     catalog: new Map<string, DishPage>(),
     history: new Map<boolean, { scope: string; pages: HistoryPage[] }>(),
     get library() {

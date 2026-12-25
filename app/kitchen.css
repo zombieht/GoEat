@@ -103,7 +103,7 @@ a[href] {
   content: '';
   position: absolute;
   inset: 0 0 0 38%;
-  background: url(/kitchen/family.webp) no-repeat right bottom/100% auto;
+  background: url(/thumbnails/family-desktop.webp) no-repeat right bottom/100% auto;
   mask-image: linear-gradient(90deg, transparent, black 14%);
   z-index: -1;
 }
@@ -345,11 +345,13 @@ a[href] {
 }
 @media (prefers-reduced-motion: reduce) {
   .mf-pressable,
-  .mf-filter-chip {
+  .mf-filter-chip,
+  .mf-segmented-thumb {
     transition: none;
   }
   .mf-overlay,
-  .mf-sheet {
+  .mf-sheet,
+  .mf-shake {
     animation: none;
   }
 }

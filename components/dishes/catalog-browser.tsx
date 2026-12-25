@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useLocale } from '@/components/i18n-provider'
 import { useTabMemory } from '@/components/tab-memory'
-import { useDishPreferences } from './preferences'
+import { useDishPreferences, useSavedDishIds } from './preferences'
 import { FREQUENT, PICKED, SAVED } from './dish-filter'
 import type { Catalog, DishPage, Filters } from '@/lib/catalog-page'
 
@@ -126,6 +126,7 @@ export function useCatalog(catalog: Catalog, picked?: Set<string>) {
   const [tag, setTag] = useState<string | null>(
     picked ? null : memory.library.tag,
   )
+  const savedIds = useSavedDishIds(tag === SAVED)
   // 最后一项被本人取消或被掌勺人移除时，「已点」入口会消失。
   if (tag === PICKED && picked?.size === 0) setTag(null)
   useEffect(() => {
@@ -133,7 +134,7 @@ export function useCatalog(catalog: Catalog, picked?: Set<string>) {
   }, [query, tag, picked, memory])
   const filter: Filters = {}
   if (query.trim()) filter.query = query.trim()
-  if (tag === SAVED) filter.ids = [...(prefs?.saved ?? [])]
+  if (tag === SAVED) filter.ids = [...savedIds]
   else if (tag === FREQUENT) {
     filter.ids = [...(prefs?.frequent.keys() ?? [])]
     filter.ranked = true

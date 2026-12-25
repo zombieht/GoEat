@@ -30,11 +30,13 @@ export function OrderedDishes({
   groups,
   mine,
   canRemoveAll,
+  dishVersion,
   onRemove,
 }: {
   groups: OrderedDish[]
   mine: Record<string, number>
   canRemoveAll: boolean
+  dishVersion: string
   onRemove?: (dishId: string, scope: 'mine' | 'all') => Promise<boolean>
 }) {
   const [removing, setRemoving] = useState<string[]>([])
@@ -158,6 +160,7 @@ export function OrderedDishes({
           key={open.dishId}
           id={open.dishId}
           name={open.name}
+          version={dishVersion}
           onClose={() => setOpen(null)}
           footer={() => (
             <div className="mf-inset flex items-start gap-2 rounded-2xl px-3.5 py-3 text-sm">

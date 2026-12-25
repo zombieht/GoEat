@@ -21,22 +21,35 @@ const LibraryItem = memo(function LibraryItem({
   dish,
   grid,
   dimmed,
+  priority,
   select,
 }: {
   dish: LibraryDish
   grid: boolean
   dimmed: boolean
+  priority: boolean
   select: (dish: LibraryDish) => void
 }) {
   const onClick = () => select(dish)
   const favorite = !dimmed && <Favorite floating={grid} dish={dish} />
   return grid ? (
     <div className="relative min-w-0">
-      <DishCard dish={dish} dimmed={dimmed} onClick={onClick} />
+      <DishCard
+        dish={dish}
+        dimmed={dimmed}
+        priority={priority}
+        onClick={onClick}
+      />
       {favorite}
     </div>
   ) : (
-    <DishRow dish={dish} dimmed={dimmed} onClick={onClick} trailing={favorite} />
+    <DishRow
+      dish={dish}
+      dimmed={dimmed}
+      priority={priority}
+      onClick={onClick}
+      trailing={favorite}
+    />
   )
 })
 
@@ -51,11 +64,12 @@ const LibraryItems = memo(function LibraryItems({
   grid: boolean
   select: (dish: LibraryDish) => void
 }) {
-  const items = list.map((dish) => (
+  const items = list.map((dish, index) => (
     <LibraryItem
       key={dish.id}
       dish={dish}
       dimmed={dimmed}
+      priority={!dimmed && index < 4}
       grid={grid}
       select={select}
     />
@@ -97,7 +111,7 @@ export function DishLibrary({
   const canManage = (d: Dish) => d.createdBy === meId || isAdmin
   return (
     <div className="dish-browser">
-      <div className="sticky top-0 z-20 -mx-4 mb-4 bg-base/92 px-4 pb-3 pt-2 backdrop-blur-md">
+      <div className="sticky top-0 z-20 -mx-4 mb-4 bg-base px-4 pb-3 pt-2">
         <DishFilterBar
           query={query}
           onQuery={setQuery}
@@ -163,6 +177,7 @@ export function DishLibrary({
             key={selected.id}
             id={selected.id}
             name={selected.name}
+            version={catalog.version}
             onClose={() => setSelected(null)}
             footer={(dish) =>
               canManage(dish) && (

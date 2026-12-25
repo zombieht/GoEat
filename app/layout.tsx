@@ -2,8 +2,8 @@ import { AppInstallProvider } from '@/components/install-app'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import './kitchen.css'
-import { I18nProvider } from '@/components/i18n-provider'
-import { getLocale, getMessages } from '@/lib/i18n/server'
+import { LocaleProvider } from '@/components/i18n-loader'
+import { getLocale } from '@/lib/i18n/server'
 
 export const metadata: Metadata = {
   title: '饭搭子 · 家庭点菜',
@@ -33,13 +33,12 @@ export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const locale = await getLocale()
-  const messages = getMessages(locale)
   return (
     <html lang={locale === 'zh' ? 'zh-CN' : 'en'}>
       <body className="min-h-dvh antialiased">
-        <I18nProvider locale={locale} messages={messages}>
+        <LocaleProvider locale={locale}>
           <AppInstallProvider>{children}</AppInstallProvider>
-        </I18nProvider>
+        </LocaleProvider>
       </body>
     </html>
   )

@@ -177,7 +177,7 @@ export function OrderPicker({
 
   return (
     <div className="dish-browser">
-      <div className="sticky top-0 z-20 -mx-4 mb-3 bg-base/92 px-4 pb-3 pt-2 backdrop-blur-md">
+      <div className="sticky top-0 z-20 -mx-4 mb-3 bg-base px-4 pb-3 pt-2">
         <DishFilterBar
           query={query}
           onQuery={setQuery}
@@ -213,12 +213,13 @@ export function OrderPicker({
         />
       ) : mode === 'list' ? (
         <List>
-          {visible.map((d) => (
+          {visible.map((d, index) => (
             <OrderItem
               key={d.id}
               d={d}
               n={qty[d.id] ?? 0}
               list={true}
+              priority={index < 2}
               change={change}
               setDetail={setDetail}
             />
@@ -226,12 +227,13 @@ export function OrderPicker({
         </List>
       ) : (
         <div className="dish-grid grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {visible.map((d) => (
+          {visible.map((d, index) => (
             <OrderItem
               key={d.id}
               d={d}
               n={qty[d.id] ?? 0}
               list={false}
+              priority={index < 2}
               change={change}
               setDetail={setDetail}
             />
@@ -246,6 +248,7 @@ export function OrderPicker({
           key={detail.id}
           id={detail.id}
           name={detail.name}
+          version={catalog.version}
           onClose={() => setDetail(null)}
           footer={() => (
             <Button
@@ -271,12 +274,14 @@ const OrderItem = memo(function OrderItem({
   d,
   n,
   list,
+  priority,
   change,
   setDetail,
 }: {
   d: PickDish
   n: number
   list: boolean
+  priority: boolean
   change: (id: string, next: 0 | 1) => void
   setDetail: (dish: PickDish) => void
 }) {
@@ -298,6 +303,7 @@ const OrderItem = memo(function OrderItem({
   return list ? (
     <DishRow
       dish={d}
+      priority={priority}
       onClick={showDetail}
       trailing={
         <span className="flex items-center gap-1.5">
@@ -324,6 +330,7 @@ const OrderItem = memo(function OrderItem({
           name={d.name}
           imagePath={d.imagePath}
           tags={d.tags}
+          priority={priority}
           sizes="(max-width: 640px) 45vw, 240px"
           className="aspect-[1.4] w-full"
           emojiClassName="text-[34px]"

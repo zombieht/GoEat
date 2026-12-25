@@ -37,6 +37,7 @@ export default async function MealDetailPage({
   const { id } = await params
   const me = await requireUser()
   const version = pageRevision('detail')
+  const dishVersion = pageRevision('dishes')
   const detail = getMealDetail(id)
   if (!detail) notFound()
   const { meal, cook, reviews } = detail
@@ -151,6 +152,7 @@ export default async function MealDetailPage({
           orderingOpen={orderingOpen}
           initial={summary}
           activeDishes={activeDishes}
+          dishVersion={dishVersion}
         >
           {meal.status === 'done' && (
             <ReviewSection mealId={meal.id} reviews={reviews} meId={me.id} />

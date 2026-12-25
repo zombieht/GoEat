@@ -152,6 +152,30 @@ body {
     transform: translateY(0);
   }
 }
+@keyframes mf-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(8px);
+  }
+  60% {
+    transform: translateX(-6px);
+  }
+  80% {
+    transform: translateX(6px);
+  }
+}
+.mf-shake {
+  animation: mf-shake 0.4s ease;
+}
+.mf-segmented-thumb {
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
 .mf-overlay[data-state='open'] {
   animation: mf-fade-in 0.2s ease;
 }

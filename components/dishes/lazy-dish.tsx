@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLocale } from '@/components/i18n-provider'
+import { useTabMemory } from '@/components/tab-memory'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { DishDetails } from './dish-details'
 import type { Dish } from '@/lib/db/schema'
@@ -9,37 +10,49 @@ import type { Dish } from '@/lib/db/schema'
 export function LazyDish({
   id,
   name,
+  version = '',
   onClose,
   footer,
   bottomSheet,
 }: {
   id: string
   name: string
+  /** 菜品库版本号，用于校验会话级详情缓存有效性 */
+  version?: string
   onClose: () => void
   bottomSheet?: boolean
   footer?: (dish: Dish) => ReactNode
 }) {
-  const [dish, setDish] = useState<Dish | null>(null)
+  const { dishDetails } = useTabMemory()
+  const cacheKey = `${version}:${id}`
+  const cached = dishDetails.get(id, version)
+  const [loaded, setLoaded] = useState<{ key: string; dish: Dish } | null>(null)
+  const dish = cached ?? (loaded?.key === cacheKey ? loaded.dish : null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const zh = useLocale() === 'zh'
   useEffect(() => {
-    const controller = new AbortController()
+    if (cached) return
+    let active = true
     async function load() {
       try {
-        const response = await fetch('/api/dishes/' + encodeURIComponent(id), {
-          signal: controller.signal,
+        const detail = await dishDetails.load(id, version, async () => {
+          const response = await fetch(
+            '/api/dishes/' + encodeURIComponent(id),
+          )
+          if (!response.ok) throw Error('Recipe unavailable')
+          return (await response.json()) as Dish
         })
-        if (!response.ok) throw Error('Recipe unavailable')
-        const detail = await response.json()
-        if (!controller.signal.aborted) setDish(detail)
+        if (active) setLoaded({ key: cacheKey, dish: detail })
       } catch {
-        if (!controller.signal.aborted) setFailed(true)
+        if (active) setFailed(true)
       }
     }
     void load()
-    return () => controller.abort()
-  }, [id, attempt])
+    return () => {
+      active = false
+    }
+  }, [id, version, cacheKey, cached, attempt, dishDetails])
   const toggle = (open: boolean) => {
     if (!open) onClose()
   }

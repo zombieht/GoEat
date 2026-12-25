@@ -14,10 +14,12 @@ type Entry = { id: string; name: string; tags: string[] }
 const RecipeTile = memo(function RecipeTile({
   item,
   index,
+  priority,
   select,
 }: {
   item: Entry
   index: number
+  priority: boolean
   select: (index: number) => void
 }) {
   return (
@@ -29,6 +31,7 @@ const RecipeTile = memo(function RecipeTile({
             : '/recipes/' + item.id + '.webp'
         }
         unoptimized={process.env.NODE_ENV === 'production'}
+        priority={priority}
         alt={item.name}
         width={770}
         height={1376}
@@ -72,7 +75,13 @@ export function Gallery({ entries }: { entries: Entry[] }) {
       />
       <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         {visible.map((item, i) => (
-          <RecipeTile key={item.id} item={item} index={i} select={setIndex} />
+          <RecipeTile
+            key={item.id}
+            item={item}
+            index={i}
+            priority={i < 5}
+            select={setIndex}
+          />
         ))}
       </div>
       {more}

@@ -17,9 +17,11 @@ type Idea = Pick<Dish, 'id' | 'name' | 'imagePath' | 'tags'>
 export function MealIdeas({
   ideas,
   meals,
+  dishVersion,
 }: {
   ideas: Idea[]
   meals: { id: string; label: string }[]
+  dishVersion: string
 }) {
   const t = useT()
   const router = useRouter()
@@ -100,6 +102,7 @@ export function MealIdeas({
         <LazyDish
           id={detail.id}
           name={detail.name}
+          version={dishVersion}
           onClose={() => setDetail(undefined)}
           footer={() => (
             <Button className="w-full" onClick={() => choose(detail)}>

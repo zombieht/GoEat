@@ -1,6 +1,7 @@
 'use client'
 
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { LiveSync } from '@/components/live-sync'
 import {
   AlarmClock,
@@ -25,7 +26,10 @@ import {
   type PantryLocation,
 } from '@/lib/pantry'
 import type { PantryItem } from '@/lib/db/schema'
-import { PantryForm } from './pantry-form'
+
+const PantryForm = dynamic(() =>
+  import('./pantry-form').then((m) => m.PantryForm),
+)
 
 const LOC_ICON = {
   fridge: Refrigerator,
@@ -130,6 +134,7 @@ export function PantryBoard({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [adding, setAdding] = useState<PantryLocation | null>(null)
   const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
   const { overrides, bump, failed, saving, flush, revision } = useQuantities(
     items,
     version,
@@ -146,13 +151,13 @@ export function PantryBoard({
     editingId && !saving ? items.find((item) => item.id === editingId) : null
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
+    const q = deferredQuery.trim().toLowerCase()
     return q
       ? items.filter((i) =>
           `${i.name} ${i.note ?? ''}`.toLowerCase().includes(q),
         )
       : items
-  }, [items, query])
+  }, [items, deferredQuery])
 
   // 已用完（数量 0）的不算「快过期」
   const expiring = useMemo(

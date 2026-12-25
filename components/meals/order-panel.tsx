@@ -21,6 +21,7 @@ export function OrderPanel({
   initial,
   orderingOpen,
   activeDishes,
+  dishVersion,
   children,
 }: {
   meal: Meal
@@ -29,6 +30,7 @@ export function OrderPanel({
   initial: OrderSummary
   orderingOpen: boolean
   activeDishes: Catalog | null
+  dishVersion: string
   children: ReactNode
 }) {
   const { id: mealId, mealType, orderDeadline: deadline } = meal
@@ -89,6 +91,7 @@ export function OrderPanel({
         groups={dishGroups}
         mine={mine}
         canRemoveAll={canRemoveAll}
+        dishVersion={dishVersion}
         onRemove={
           orderingOpen && activeDishes
             ? (id, scope) =>

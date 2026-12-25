@@ -15,11 +15,12 @@ async function thumbnail(source, name, width) {
     return
   await sharp(source)
     .resize({ width, withoutEnlargement: true })
-    .webp({ quality: width === 768 ? 78 : 73 })
+    .webp({ quality: width === 1280 ? 76 : width === 768 ? 78 : 73 })
     .toFile(target)
 }
 
 await thumbnail('public/kitchen/family.webp', 'family', 768)
+await thumbnail('public/kitchen/family.webp', 'family-desktop', 1280)
 if (!process.argv.includes('--banner-only')) {
   const recipes = JSON.parse(await readFile('lib/catalog.json', 'utf8'))
   // 限制解码并发，避免构建过程中同时载入数百张长图。

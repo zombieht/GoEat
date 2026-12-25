@@ -1,13 +1,17 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import dynamic from 'next/dynamic'
 import { Languages, KeyRound, Settings, LogOut, Refrigerator, Plug } from 'lucide-react'
 import { List, Row } from '@/components/ui/list'
 import { IconChip } from '@/components/ui/icon-chip'
 import { LanguageSwitch } from '@/components/language-switch'
-import { ChangePassword } from '@/components/me/change-password'
 import { useT } from '@/components/i18n-provider'
 import { logout } from '@/lib/actions/auth'
+
+const ChangePassword = dynamic(() =>
+  import('@/components/me/change-password').then((m) => m.ChangePassword),
+)
 
 export function SettingsList({ isAdmin }: { isAdmin: boolean }) {
   const t = useT()
@@ -77,7 +81,7 @@ export function SettingsList({ isAdmin }: { isAdmin: boolean }) {
         />
       </List>
 
-      <ChangePassword open={pwOpen} onOpenChange={setPwOpen} />
+      {pwOpen && <ChangePassword open onOpenChange={setPwOpen} />}
     </>
   )
 }
