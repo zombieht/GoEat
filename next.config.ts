@@ -13,6 +13,14 @@ const nextConfig: NextConfig = {
         source: '/thumbnails/:path*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }],
       },
+      {
+        source: '/kitchen/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }],
+      },
+      {
+        source: '/:file(logo\\.webp|favicon-32\\.png|apple-icon\\.png|icon-192\\.png|icon-512\\.png)',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }],
+      },
     ]
   },
   experimental: {

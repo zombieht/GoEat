@@ -1,5 +1,5 @@
 import 'server-only'
-import { getSetting } from '@/lib/settings'
+import { getSettingsMap } from '@/lib/settings'
 import type { NotifyLocale } from './format'
 
 export const NOTIFY_SETTING_KEYS = {
@@ -16,12 +16,15 @@ export type NotifyConfig = {
   locale: NotifyLocale
 }
 
-export function getNotifyConfig(): NotifyConfig {
-  const minutes = Number(getSetting(NOTIFY_SETTING_KEYS.deadlineMinutes))
+export function getNotifyConfig(
+  map?: ReadonlyMap<string, string>,
+): NotifyConfig {
+  const values = map ?? getSettingsMap()
+  const minutes = Number(values.get(NOTIFY_SETTING_KEYS.deadlineMinutes))
   return {
-    baseUrl: getSetting(NOTIFY_SETTING_KEYS.baseUrl) || '',
+    baseUrl: values.get(NOTIFY_SETTING_KEYS.baseUrl) || '',
     deadlineMinutes:
       Number.isFinite(minutes) && minutes >= 5 && minutes <= 720 ? minutes : 30,
-    locale: getSetting(NOTIFY_SETTING_KEYS.locale) === 'en' ? 'en' : 'zh',
+    locale: values.get(NOTIFY_SETTING_KEYS.locale) === 'en' ? 'en' : 'zh',
   }
 }

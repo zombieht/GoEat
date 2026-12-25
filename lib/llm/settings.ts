@@ -1,5 +1,5 @@
 import 'server-only'
-import { getSetting } from '@/lib/settings'
+import { getSettingsMap } from '@/lib/settings'
 import {
   LLM_DEFAULTS,
   toPublicLlmConfig,
@@ -17,23 +17,28 @@ export const LLM_SETTING_KEYS = {
   allowPrivateNetwork: 'llm.allowPrivateNetwork',
 } as const
 
-export function getStoredLlmConfig(): StoredLlmConfig {
+export function getStoredLlmConfig(
+  map?: ReadonlyMap<string, string>,
+): StoredLlmConfig {
+  const values = map ?? getSettingsMap()
   const provider: LlmProvider =
-    getSetting(LLM_SETTING_KEYS.provider) === 'openai'
+    values.get(LLM_SETTING_KEYS.provider) === 'openai'
       ? 'openai'
       : 'deepseek'
   return {
     provider,
     baseUrl:
-      getSetting(LLM_SETTING_KEYS.baseUrl) || LLM_DEFAULTS[provider].baseUrl,
-    model: getSetting(LLM_SETTING_KEYS.model) || LLM_DEFAULTS[provider].model,
-    apiKey: getSetting(LLM_SETTING_KEYS.apiKey) || '',
-    enabled: getSetting(LLM_SETTING_KEYS.enabled) === '1',
+      values.get(LLM_SETTING_KEYS.baseUrl) || LLM_DEFAULTS[provider].baseUrl,
+    model: values.get(LLM_SETTING_KEYS.model) || LLM_DEFAULTS[provider].model,
+    apiKey: values.get(LLM_SETTING_KEYS.apiKey) || '',
+    enabled: values.get(LLM_SETTING_KEYS.enabled) === '1',
     allowPrivateNetwork:
-      getSetting(LLM_SETTING_KEYS.allowPrivateNetwork) === '1',
+      values.get(LLM_SETTING_KEYS.allowPrivateNetwork) === '1',
   }
 }
 
-export function getPublicLlmConfig(): PublicLlmConfig {
-  return toPublicLlmConfig(getStoredLlmConfig())
+export function getPublicLlmConfig(
+  map?: ReadonlyMap<string, string>,
+): PublicLlmConfig {
+  return toPublicLlmConfig(getStoredLlmConfig(map))
 }

@@ -39,6 +39,7 @@ export function SettingsList({ isAdmin }: { isAdmin: boolean }) {
           }
           title={t('pantry.title')}
           href="/pantry"
+          prefetch
         />
         <Row
           leading={
@@ -57,6 +58,7 @@ export function SettingsList({ isAdmin }: { isAdmin: boolean }) {
           }
           title={t('api.title')}
           href="/me/api"
+          prefetch
         />
         {isAdmin && (
           <Row
@@ -67,6 +69,7 @@ export function SettingsList({ isAdmin }: { isAdmin: boolean }) {
             }
             title={t('me.familyAdmin')}
             href="/admin"
+            prefetch
           />
         )}
         <Row

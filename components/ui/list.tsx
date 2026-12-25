@@ -1,6 +1,8 @@
+'use client'
+
 import * as React from 'react'
-import Link from 'next/link'
-import { ChevronRight } from 'lucide-react'
+import Link, { useLinkStatus } from 'next/link'
+import { ChevronRight, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /** 内嵌分组列表容器（iOS 风格：圆角卡片 + 行间发丝线） */
@@ -14,6 +16,21 @@ export function List({
   return <div className={cn('mf-list', className)}>{children}</div>
 }
 
+function LinkChevron() {
+  const { pending } = useLinkStatus()
+  return pending ? (
+    <Loader2
+      aria-hidden="true"
+      className="h-4 w-4 shrink-0 text-accent motion-safe:animate-spin"
+    />
+  ) : (
+    <ChevronRight
+      aria-hidden="true"
+      className="h-4 w-4 shrink-0 text-secondary/50"
+    />
+  )
+}
+
 type RowProps = {
   leading?: React.ReactNode
   title: React.ReactNode
@@ -21,6 +38,7 @@ type RowProps = {
   trailing?: React.ReactNode
   /** 链接行：右侧自动加 chevron */
   href?: string
+  prefetch?: boolean | null
   onClick?: () => void
   chevron?: boolean
   className?: string
@@ -33,6 +51,7 @@ export function Row({
   subtitle,
   trailing,
   href,
+  prefetch,
   onClick,
   chevron,
   className,
@@ -40,7 +59,7 @@ export function Row({
   const interactive = !!href || !!onClick
   const showChevron = chevron ?? (!!href || (!!onClick && !trailing))
 
-  const inner = (
+  const body = (
     <>
       {leading}
       <span className="min-w-0 flex-1">
@@ -54,9 +73,6 @@ export function Row({
         )}
       </span>
       {trailing}
-      {showChevron && (
-        <ChevronRight className="h-4 w-4 shrink-0 text-secondary/50" />
-      )}
     </>
   )
 
@@ -69,17 +85,34 @@ export function Row({
 
   if (href) {
     return (
-      <Link href={href} className={cls}>
-        {inner}
+      <Link href={href} prefetch={prefetch} className={cls}>
+        {body}
+        {showChevron && <LinkChevron />}
       </Link>
     )
   }
   if (onClick) {
     return (
       <button type="button" onClick={onClick} className={cls}>
-        {inner}
+        {body}
+        {showChevron && (
+          <ChevronRight
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 text-secondary/50"
+          />
+        )}
       </button>
     )
   }
-  return <div className={cls}>{inner}</div>
+  return (
+    <div className={cls}>
+      {body}
+      {showChevron && (
+        <ChevronRight
+          aria-hidden="true"
+          className="h-4 w-4 shrink-0 text-secondary/50"
+        />
+      )}
+    </div>
+  )
 }

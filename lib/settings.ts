@@ -49,15 +49,19 @@ export function setSettings(
   })
 }
 
-export function getSettings(): FamilySettings {
+export function getSettingsMap(): Map<string, string> {
   const rows = db.select().from(settings).all()
-  const map = new Map(rows.map((r) => [r.key, r.value ?? '']))
+  return new Map(rows.map((r) => [r.key, r.value ?? '']))
+}
+
+export function getSettings(map?: ReadonlyMap<string, string>): FamilySettings {
+  const values = map ?? getSettingsMap()
   return {
-    shoppingEnabled: map.get('shoppingEnabled') === '1',
-    familyName: map.get('familyName') || DEFAULTS.familyName,
-    joinCode: map.get('joinCode') ?? DEFAULTS.joinCode,
+    shoppingEnabled: values.get('shoppingEnabled') === '1',
+    familyName: values.get('familyName') || DEFAULTS.familyName,
+    joinCode: values.get('joinCode') ?? DEFAULTS.joinCode,
     registrationOpen:
-      (map.get('registrationOpen') ?? '1') === '1',
-    timezone: map.get('timezone') || DEFAULTS.timezone,
+      (values.get('registrationOpen') ?? '1') === '1',
+    timezone: values.get('timezone') || DEFAULTS.timezone,
   }
 }

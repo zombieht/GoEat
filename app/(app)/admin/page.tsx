@@ -3,7 +3,7 @@ import { APP_VERSION } from '@/lib/version'
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { requireAdmin, listMembers } from '@/lib/auth/user'
-import { getSettings } from '@/lib/settings'
+import { getSettings, getSettingsMap } from '@/lib/settings'
 import { db } from '@/lib/db/client'
 import { mealSchedules } from '@/lib/db/schema'
 import { PageHeader } from '@/components/page-header'
@@ -23,14 +23,15 @@ export const dynamic = 'force-dynamic'
 export default async function AdminPage() {
   const me = await requireAdmin()
   const t = await getT()
-  const s = getSettings()
-  const llmConfig = getPublicLlmConfig()
+  const settingsMap = getSettingsMap()
+  const s = getSettings(settingsMap)
+  const llmConfig = getPublicLlmConfig(settingsMap)
   const channels = db
     .select()
     .from(notifyChannels)
     .all()
     .sort((a, b) => a.createdAt - b.createdAt)
-  const notifyConfig = getNotifyConfig()
+  const notifyConfig = getNotifyConfig(settingsMap)
   const schedules = db
     .select()
     .from(mealSchedules)
@@ -46,7 +47,11 @@ export default async function AdminPage() {
   return (
     <>
       <div className="mb-4">
-        <Link href="/me" className="-ml-1 inline-flex items-center text-secondary">
+        <Link
+          href="/me"
+          prefetch
+          className="-ml-1 inline-flex items-center text-secondary"
+        >
           <ChevronLeft className="h-5 w-5" />
           {t('me.title')}
         </Link>
