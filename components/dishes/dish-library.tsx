@@ -24,12 +24,14 @@ const LibraryItem = memo(function LibraryItem({
   grid,
   dimmed,
   priority,
+  eager,
   select,
 }: {
   dish: LibraryDish
   grid: boolean
   dimmed: boolean
   priority: boolean
+  eager: boolean
   select: (dish: LibraryDish) => void
 }) {
   // 只为本次看见过等待状态的菜品播放完成动画。
@@ -56,6 +58,7 @@ const LibraryItem = memo(function LibraryItem({
         dish={dish}
         dimmed={dimmed}
         priority={priority}
+        eager={eager}
         onClick={onClick}
       />
       {favorite}
@@ -66,6 +69,7 @@ const LibraryItem = memo(function LibraryItem({
       dish={dish}
       dimmed={dimmed}
       priority={priority}
+      eager={eager}
       onClick={onClick}
       trailing={favorite}
     />
@@ -89,6 +93,7 @@ const LibraryItems = memo(function LibraryItems({
       dish={dish}
       dimmed={dimmed}
       priority={!dimmed && index < 4}
+      eager={!dimmed && index < 12}
       grid={grid}
       select={select}
     />

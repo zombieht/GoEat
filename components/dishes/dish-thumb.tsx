@@ -14,6 +14,7 @@ export function DishThumb({
   className,
   emojiClassName,
   priority = false,
+  eager = false,
 }: {
   name: string
   imagePath: string | null
@@ -24,17 +25,20 @@ export function DishThumb({
   emojiClassName?: string
   /** 首屏核心可视区（LCP 候选）设为 true，避免懒加载并提升获取优先级 */
   priority?: boolean
+  /** 首屏其余可见卡片设为 true：立即加载但不抢占高优先级带宽 */
+  eager?: boolean
 }) {
   if (imagePath) {
     const key = imagePath.match(/^dishes\/howtocook-([a-f0-9]{16})\.webp$/)?.[1]
     const src = '/api/uploads/' + imagePath
+    const loading = priority || eager ? 'eager' : 'lazy'
     return (
       <div className={cn('relative overflow-hidden bg-trough', className)}>
         {key && process.env.NODE_ENV === 'production' ? (
           // 构建时已生成两档封面，原始封面仍用于高分屏。
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            loading={priority ? 'eager' : 'lazy'}
+            loading={loading}
             fetchPriority={priority ? 'high' : undefined}
             decoding="async"
             alt={name}
@@ -48,7 +52,8 @@ export function DishThumb({
             src={src}
             alt={name}
             fill
-            priority={priority}
+            loading={loading}
+            fetchPriority={priority ? 'high' : undefined}
             sizes={sizes}
             className="object-cover"
           />

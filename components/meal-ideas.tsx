@@ -80,6 +80,7 @@ export function MealIdeas({
             >
               <DishThumb
                 {...d}
+                eager
                 sizes="(min-width: 900px) 250px, 46vw"
                 className="aspect-[1.65] w-full"
                 emojiClassName="text-5xl"

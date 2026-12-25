@@ -247,6 +247,7 @@ export function OrderPicker({
                   n={qty[d.id] ?? 0}
                   list={true}
                   priority={index < 2}
+                  eager={index < 6}
                   change={change}
                   setDetail={setDetail}
                 />
@@ -261,6 +262,7 @@ export function OrderPicker({
                   n={qty[d.id] ?? 0}
                   list={false}
                   priority={index < 2}
+                  eager={index < 6}
                   change={change}
                   setDetail={setDetail}
                 />
@@ -305,6 +307,7 @@ const OrderItem = memo(function OrderItem({
   n,
   list,
   priority,
+  eager,
   change,
   setDetail,
 }: {
@@ -312,6 +315,7 @@ const OrderItem = memo(function OrderItem({
   n: number
   list: boolean
   priority: boolean
+  eager: boolean
   change: (id: string, next: 0 | 1, dish?: PickDish) => void
   setDetail: (dish: PickDish) => void
 }) {
@@ -334,6 +338,7 @@ const OrderItem = memo(function OrderItem({
     <DishRow
       dish={d}
       priority={priority}
+      eager={eager}
       onClick={showDetail}
       trailing={
         <span className="flex items-center gap-1.5">
@@ -361,6 +366,7 @@ const OrderItem = memo(function OrderItem({
           imagePath={d.imagePath}
           tags={d.tags}
           priority={priority}
+          eager={eager}
           sizes="(max-width: 640px) 45vw, 240px"
           className="aspect-[1.4] w-full"
           emojiClassName="text-[34px]"
