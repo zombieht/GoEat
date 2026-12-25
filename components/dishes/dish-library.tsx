@@ -212,9 +212,11 @@ export function DishLibrary({
             key={selected.id}
             id={selected.id}
             name={selected.name}
+            preview={selected}
             version={catalog.version}
             onClose={() => setSelected(null)}
             footer={(dish) =>
+              dish &&
               canManage(dish) && (
                 <button
                   className="mf-outline w-full py-3"

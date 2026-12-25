@@ -24,7 +24,7 @@ export const DialogContent = React.forwardRef<
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          'mf-sheet fixed inset-x-0 bottom-0 z-50 mx-auto max-w-md rounded-t-[28px] bg-base p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] shadow-[0_-6px_30px_rgba(56,71,60,0.18)]',
+          'mf-sheet fixed inset-x-0 bottom-0 z-50 mx-auto max-w-md rounded-t-[28px] border border-[rgba(var(--mf-shadow)/0.1)] bg-base p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] shadow-[0_-4px_16px_rgba(var(--mf-shadow)/0.14)]',
           !bottomSheet &&
             'sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-[28px]',
           bottomSheet && 'mf-bottom-sheet',

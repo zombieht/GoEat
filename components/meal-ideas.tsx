@@ -102,6 +102,7 @@ export function MealIdeas({
         <LazyDish
           id={detail.id}
           name={detail.name}
+          preview={detail}
           version={dishVersion}
           onClose={() => setDetail(undefined)}
           footer={() => (

@@ -359,6 +359,8 @@ a[href] {
   .mf-sheet,
   .mf-shake,
   .mf-toast,
+  .mf-lite-root,
+  .mf-lite-sheet,
   dialog.mf-lightbox[open] {
     animation: none;
   }

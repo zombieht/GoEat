@@ -1,8 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
-import Image from 'next/image'
 import { ZoomIn } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useLocale, useT } from '@/components/i18n-provider'
@@ -16,44 +15,115 @@ const ImageLightbox = dynamic(() =>
   import('@/components/ui/image-lightbox').then((m) => m.ImageLightbox),
 )
 
-type DetailDish = Pick<
+export type DetailDish = Pick<
   Dish,
   'name' | 'description' | 'instructions' | 'imagePath' | 'tags' | 'recipeCard'
 >
 
-export function DishDetails({ dish }: { dish: DetailDish }) {
+/**
+ * 渐进式图解长图：
+ * 弹窗入场动画期间先显示轻量 384w 缩略图，避免 Safari/WebKit 在动画中途同步解码
+ * 893×1600 高清大图导致掉帧；待入场动画落定后在后台离屏解码高清原图并无缝切换。
+ */
+function ProgressivePoster({
+  posterKey,
+  alt,
+  onOpen,
+}: {
+  posterKey: string
+  alt: string
+  onOpen: (src: string) => void
+}) {
+  const zh = useLocale() === 'zh'
+  const fullSrc = '/recipes/' + posterKey + '.webp'
+  const previewSrc =
+    process.env.NODE_ENV === 'production'
+      ? '/thumbnails/' + posterKey + '-poster.webp'
+      : fullSrc
+  const [readySrc, setReadySrc] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (previewSrc === fullSrc) return
+    let cancelled = false
+    let loader: HTMLImageElement | null = null
+    const timer = setTimeout(() => {
+      const img = new window.Image()
+      loader = img
+      img.decoding = 'async'
+      img.src = fullSrc
+      const finish = () => {
+        if (!cancelled) setReadySrc(fullSrc)
+      }
+      if (typeof img.decode === 'function') {
+        img.decode().then(finish).catch(() => {
+          img.onload = finish
+        })
+      } else {
+        img.onload = finish
+      }
+    }, 240)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      if (loader) {
+        loader.onload = null
+        loader.onerror = null
+        loader.src = ''
+        loader = null
+      }
+    }
+  }, [fullSrc, previewSrc])
+
+  const activeSrc = readySrc === fullSrc ? fullSrc : previewSrc
+
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(fullSrc)}
+      aria-label={(zh ? '全屏放大查看 ' : 'Zoom ') + alt}
+      className="group relative block aspect-[770/1376] w-full overflow-hidden rounded-2xl bg-trough text-left"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={activeSrc}
+        alt={alt}
+        width={770}
+        height={1376}
+        decoding="async"
+        className="h-full w-full rounded-2xl object-cover"
+      />
+      <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-xs font-medium text-white transition-colors group-hover:bg-black/80">
+        <ZoomIn className="h-3.5 w-3.5" />
+        {zh ? '全屏缩放' : 'Zoom'}
+      </span>
+    </button>
+  )
+}
+
+export function DishDetails({
+  dish,
+  loadingDetails = false,
+}: {
+  dish: DetailDish
+  /** 仅当使用列表预览直出、完整做法仍在后台加载时为 true */
+  loadingDetails?: boolean
+}) {
   const t = useT()
   const zh = useLocale() === 'zh'
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
   const key = dish.imagePath?.match(
     /^dishes\/howtocook-([a-f0-9]{16})\.webp$/,
   )?.[1]
-  const poster = key ? '/recipes/' + key + '.webp' : null
   const uploadSrc = dish.imagePath ? '/api/uploads/' + dish.imagePath : null
   return (
     <div className="space-y-4">
-      {poster ? (
-        <button
-          type="button"
-          onClick={() => setLightboxSrc(poster)}
-          aria-label={
-            (zh ? '全屏放大查看 ' : 'Zoom ') + dish.name
-          }
-          className="group relative block w-full overflow-hidden rounded-2xl text-left"
-        >
-          <Image
-            src={poster}
-            alt={dish.name}
-            width={800}
-            height={1400}
-            unoptimized
-            className="h-auto w-full rounded-2xl"
-          />
-          <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm transition-opacity group-hover:bg-black/70">
-            <ZoomIn className="h-3.5 w-3.5" />
-            {zh ? '全屏缩放' : 'Zoom'}
-          </span>
-        </button>
+      {key ? (
+        <ProgressivePoster
+          key={key}
+          posterKey={key}
+          alt={dish.name}
+          onOpen={setLightboxSrc}
+        />
       ) : dish.recipeCard ? (
         <RecipePoster
           name={dish.name}
@@ -71,11 +141,12 @@ export function DishDetails({ dish }: { dish: DetailDish }) {
             name={dish.name}
             imagePath={dish.imagePath}
             tags={dish.tags}
+            priority
             sizes="(max-width: 480px) 100vw, 448px"
             className="aspect-[4/3] rounded-2xl"
             emojiClassName="text-[52px]"
           />
-          <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm">
+          <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-xs font-medium text-white">
             <ZoomIn className="h-3.5 w-3.5" />
             {zh ? '查看大图' : 'View'}
           </span>
@@ -129,6 +200,20 @@ export function DishDetails({ dish }: { dish: DetailDish }) {
               {dish.instructions}
             </p>
           </div>
+        ) : loadingDetails ? (
+          !key && (
+            <div
+              role="status"
+              aria-busy="true"
+              className="space-y-2 py-1 motion-safe:animate-pulse"
+            >
+              <span className="sr-only">
+                {zh ? '正在加载做法…' : 'Loading instructions…'}
+              </span>
+              <div className="h-4 w-2/3 rounded-full bg-trough" />
+              <div className="h-4 w-full rounded-full bg-trough" />
+            </div>
+          )
         ) : (
           !dish.description && (
             <p className="text-sm text-secondary">

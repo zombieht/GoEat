@@ -277,6 +277,7 @@ export function OrderPicker({
           key={detail.id}
           id={detail.id}
           name={detail.name}
+          preview={detail}
           version={catalog.version}
           onClose={() => setDetail(null)}
           footer={() => (

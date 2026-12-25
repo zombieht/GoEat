@@ -1,6 +1,6 @@
 'use client'
 
-import { useDeferredValue, useMemo, useState } from 'react'
+import { memo, useDeferredValue, useMemo, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { useT } from '@/components/i18n-provider'
 import { useDishPreferences } from './preferences'
@@ -50,7 +50,7 @@ export function useDishFilter<D extends Filterable>(dishes: D[]) {
   return { query, setQuery, tag, setTag, tags, filtered }
 }
 
-export function DishFilterBar({
+export const DishFilterBar = memo(function DishFilterBar({
   query,
   onQuery,
   tag,
@@ -163,7 +163,7 @@ export function DishFilterBar({
       )}
     </div>
   )
-}
+})
 
 /** 筛选后为空时的提示 */
 export function NoMatch({

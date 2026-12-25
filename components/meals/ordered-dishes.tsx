@@ -160,6 +160,13 @@ export function OrderedDishes({
           key={open.dishId}
           id={open.dishId}
           name={open.name}
+          preview={{
+            name: open.name,
+            imagePath: open.image,
+            tags: open.tags,
+            description: open.description,
+            hasInstructions: open.hasInstructions,
+          }}
           version={dishVersion}
           onClose={() => setOpen(null)}
           footer={() => (
