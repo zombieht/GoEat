@@ -1,6 +1,14 @@
-export type LlmProvider = 'deepseek' | 'openai'
+export const PROVIDERS = ['deepseek', 'gemini', 'openai', 'compatible'] as const
+export type LlmProvider = (typeof PROVIDERS)[number]
+export type ModelKind = 'text' | 'image'
 
-export type StoredLlmConfig = {
+type AiOptions = {
+  generateEnabled?: boolean
+  visionEnabled?: boolean
+  recommendEnabled?: boolean
+}
+
+export type StoredLlmConfig = AiOptions & {
   provider: LlmProvider
   baseUrl: string
   model: string
@@ -13,14 +21,7 @@ export type PublicLlmConfig = Omit<StoredLlmConfig, 'apiKey'> & {
   apiKeyConfigured: boolean
 }
 
-export type LlmConfigInput = {
-  provider: LlmProvider
-  baseUrl: string
-  model: string
-  apiKey: string
-  enabled: boolean
-  allowPrivateNetwork: boolean
-}
+export type LlmConfigInput = StoredLlmConfig
 
 export type LlmRequestConfigInput = Pick<
   LlmConfigInput,
@@ -36,6 +37,11 @@ export const LLM_DEFAULTS: Record<
   LlmProvider,
   Pick<StoredLlmConfig, 'baseUrl' | 'model'>
 > = {
+  gemini: {
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    model: 'gemini-flash-lite-latest',
+  },
+  compatible: { baseUrl: '', model: '' },
   deepseek: {
     baseUrl: 'https://api.deepseek.com',
     model: 'deepseek-chat',
@@ -44,6 +50,13 @@ export const LLM_DEFAULTS: Record<
     baseUrl: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
   },
+}
+
+export const IMAGE_DEFAULTS: Record<LlmProvider, string> = {
+  gemini: 'gemini-nano-banana-3',
+  openai: 'gpt-image-2.6-flare',
+  compatible: '',
+  deepseek: '',
 }
 
 export function normalizeLlmBaseUrl(
@@ -98,8 +111,7 @@ export function resolveLlmRequestConfig(
   existing: StoredLlmConfig,
   input: LlmRequestConfigInput,
 ): LlmRequestConfig {
-  const provider: LlmProvider =
-    input.provider === 'openai' ? 'openai' : 'deepseek'
+  const provider = input.provider
   const baseUrl = normalizeLlmBaseUrl(
     input.baseUrl,
     provider,
@@ -119,23 +131,32 @@ export function resolveLlmRequestConfig(
 export function buildLlmSettingUpdates(
   existing: StoredLlmConfig,
   input: LlmConfigInput,
+  kind: ModelKind = 'text',
 ): StoredLlmConfig {
   const requestConfig = resolveLlmRequestConfig(existing, input)
   return {
     ...requestConfig,
-    model: input.model.trim() || LLM_DEFAULTS[requestConfig.provider].model,
+    model:
+      input.model.trim() ||
+      (kind === 'image'
+        ? IMAGE_DEFAULTS[requestConfig.provider]
+        : LLM_DEFAULTS[requestConfig.provider].model),
     enabled: input.enabled,
+    generateEnabled: input.generateEnabled ?? true,
+    visionEnabled: input.visionEnabled ?? false,
+    recommendEnabled: input.recommendEnabled ?? true,
   }
 }
 
-export function toPublicLlmConfig(
-  config: StoredLlmConfig,
-): PublicLlmConfig {
+export function toPublicLlmConfig(config: StoredLlmConfig): PublicLlmConfig {
   return {
     provider: config.provider,
     baseUrl: config.baseUrl,
     model: config.model,
     enabled: config.enabled,
+    generateEnabled: config.generateEnabled ?? true,
+    visionEnabled: config.visionEnabled ?? false,
+    recommendEnabled: config.recommendEnabled ?? true,
     allowPrivateNetwork: config.allowPrivateNetwork,
     apiKeyConfigured: Boolean(config.apiKey),
   }

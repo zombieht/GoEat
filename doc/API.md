@@ -127,7 +127,7 @@ curl -X POST $BASE/meals/<mealId>/recommend -H "Authorization: Bearer $TOKEN" -H
 }
 ```
 
-配置并启用了 LLM（家庭管理 → LLM）时由模型挑选，否则（或模型失败时）按节气、应季食材、库存与最近吃过的菜打分推荐。拿到 `picks` 后可再调用 `/orders` 下单。
+开启文本模型及「智能配餐使用 AI」（家庭管理 → AI 设置）时由模型挑选，否则（或模型失败时）按节气、应季食材、库存与最近吃过的菜打分推荐。拿到 `picks` 后可再调用 `/orders` 下单。
 
 ### 库存
 

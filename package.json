@@ -17,6 +17,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx lib/db/migrate.ts",
     "db:studio": "drizzle-kit studio",
+    "test:cover-restart": "tsx --test tests/cover-restart.ts",
     "test:browser": "tsx --test tests/browser.ts"
   },
   "dependencies": {

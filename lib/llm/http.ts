@@ -10,6 +10,7 @@ export type LlmJsonRequestOptions = {
   timeoutMs: number
   method?: 'GET' | 'POST'
   body?: string
+  googleInteractions?: boolean
 }
 
 export class LlmHttpError extends Error {
@@ -76,7 +77,10 @@ export async function requestLlmJson(
   const headers: Record<string, string | number> = {
     Accept: 'application/json',
   }
-  if (options.apiKey) headers.Authorization = `Bearer ${options.apiKey}`
+  if (options.googleInteractions) {
+    headers['x-goog-api-key'] = options.apiKey
+    headers['Api-Revision'] = '2026-05-20'
+  } else if (options.apiKey) headers.Authorization = `Bearer ${options.apiKey}`
   if (method === 'POST') {
     headers['Content-Type'] = 'application/json'
     headers['Content-Length'] = Buffer.byteLength(body)

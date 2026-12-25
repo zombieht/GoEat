@@ -66,6 +66,24 @@ export const dishes = sqliteTable(
   (t) => [index('idx_dishes_page').on(t.status, t.createdAt, t.id)],
 )
 
+// 每道菜最多一项任务。运行中的 availableAt 为租约到期时间（Unix 秒）。
+export const dishCoverJobs = sqliteTable(
+  'dish_cover_jobs',
+  {
+    dishId: text('dish_id')
+      .primaryKey()
+      .references(() => dishes.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['pending', 'running', 'failed'] })
+      .notNull()
+      .default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    availableAt: integer('available_at').notNull().default(now),
+    leaseToken: text('lease_token'),
+    lastError: text('last_error'),
+  },
+  (t) => [index('idx_cover_due').on(t.status, t.availableAt)],
+)
+
 // ── 饭局（一餐） ──
 export const meals = sqliteTable(
   'meals',

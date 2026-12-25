@@ -1,0 +1,2 @@
+export const MAX_SCREENSHOTS = 6
+export const MAX_SCREENSHOT_BYTES = 1024 * 1024

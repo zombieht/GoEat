@@ -5,9 +5,7 @@ const MAX_DISCOVERED_MODELS = 200
 export function modelsUrl(baseUrl: string): string {
   const url = new URL(baseUrl)
   let path = url.pathname.replace(/\/+$/, '')
-  if (path.endsWith('/chat/completions')) {
-    path = path.slice(0, -'/chat/completions'.length)
-  }
+  path = path.replace(/\/(chat\/completions|images\/generations)$/, '')
   if (!path.endsWith('/models')) {
     path = `${path}/models`
   }
@@ -58,4 +56,46 @@ export function chooseDiscoveredModel(
     return 'deepseek-chat'
   }
   return models[0]
+}
+
+// Google 的模型目录同时包含生图、语音、向量等专用模型。
+// 仅对官方接口筛选，保留代理服务自定义的模型 ID。
+export function isSpecializedGeminiModel(id: string): boolean {
+  return /(?:^|-)(?:nano-banana|image|tts|audio|embedding|live|transcribe|robotics|computer-use|decision)(?:-|$)/i.test(
+    id,
+  )
+}
+
+export function chatModelIds(endpoint: URL, ids: string[]): string[] {
+  if (endpoint.hostname === 'api.openai.com') {
+    const models = ids.filter((id) => !/^(gpt-image-|dall-e-)/.test(id))
+    if (!models.length) throw new Error('LLM_MODELS_INVALID')
+    return models
+  }
+  if (endpoint.hostname !== 'generativelanguage.googleapis.com') return ids
+  const models = [
+    ...new Set(ids.map((id) => id.replace(/^models\//, ''))),
+  ].filter((id) => id.startsWith('gemini-') && !isSpecializedGeminiModel(id))
+  if (!models.length) throw new Error('LLM_MODELS_INVALID')
+  const preferred = 'gemini-flash-lite-latest'
+  return models.includes(preferred)
+    ? [preferred, ...models.filter((id) => id !== preferred)]
+    : models
+}
+
+export function isGeminiImageModel(id: string) {
+  return /(?:^|-)(?:nano-banana|image)(?:-|$)/i.test(id)
+}
+
+export function imageModelIds(endpoint: URL, ids: string[]) {
+  const google = endpoint.hostname === 'generativelanguage.googleapis.com'
+  const openai = endpoint.hostname === 'api.openai.com'
+  if (!google && !openai) return ids
+  const models = google
+    ? [...new Set(ids.map((id) => id.replace(/^models\//, '')))].filter(
+        (id) => id.startsWith('gemini-') && isGeminiImageModel(id),
+      )
+    : ids.filter((id) => /^(gpt-image-|dall-e-)/.test(id))
+  if (!models.length) throw new Error('LLM_MODELS_INVALID')
+  return models
 }

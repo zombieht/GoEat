@@ -12,53 +12,31 @@ export type RemoteResource = {
   finalUrl: string
 }
 
-type ResourceKind = 'html' | 'image'
-
-const LIMITS: Record<
-  ResourceKind,
-  { bytes: number; contentTypes: readonly string[] }
-> = {
-  html: {
-    bytes: 3 * 1024 * 1024,
-    contentTypes: [
-      'text/html',
-      'application/xhtml+xml',
-      'application/json',
-      'application/ld+json',
-    ],
-  },
-  image: {
-    bytes: 5 * 1024 * 1024,
-    contentTypes: [
-      'image/jpeg',
-      'image/png',
-      'image/webp',
-      'image/gif',
-      'image/avif',
-    ],
-  },
+const LIMITS = {
+  bytes: 5 * 1024 * 1024,
+  contentTypes: [
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'image/avif',
+  ],
 }
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
 const MAX_REDIRECTS = 5
-const MAX_ADDRESS_ATTEMPTS = 4
 const REQUEST_TIMEOUT_MS = 10_000
 
 function headerValue(value: string | string[] | undefined): string {
-  return Array.isArray(value) ? value[0] ?? '' : value ?? ''
+  return Array.isArray(value) ? (value[0] ?? '') : (value ?? '')
 }
 
 async function requestOnce(
   url: URL,
-  kind: ResourceKind,
-  addressIndex = 0,
-): Promise<
-  | { redirect: URL }
-  | { body: Buffer; contentType: string }
-> {
-  const lookupFn = await createPinnedLookup(url, { addressIndex })
+): Promise<{ redirect: URL } | { body: Buffer; contentType: string }> {
+  const lookupFn = await createPinnedLookup(url)
   const transport = url.protocol === 'https:' ? https : http
-  const { bytes, contentTypes } = LIMITS[kind]
+  const { bytes, contentTypes } = LIMITS
 
   return new Promise((resolve, reject) => {
     let settled = false
@@ -80,12 +58,9 @@ async function requestOnce(
         agent: false,
         lookup: lookupFn,
         headers: {
-          Accept:
-            kind === 'image'
-              ? 'image/avif,image/webp,image/png,image/jpeg,image/gif'
-              : 'text/html,application/xhtml+xml,application/ld+json,application/json;q=0.9',
+          Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif',
           'Accept-Encoding': 'identity',
-          'User-Agent': 'GoEat Recipe Importer/1.0',
+          'User-Agent': 'GoEat Image Fetcher/1.0',
         },
       },
       (response) => {
@@ -163,27 +138,13 @@ async function requestOnce(
 
 export async function safeFetchResource(
   input: string | URL,
-  kind: ResourceKind,
 ): Promise<RemoteResource> {
   let url = assertSafeRemoteUrl(input)
-  let addressIndex = 0
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-    const response = await requestOnce(url, kind, addressIndex)
+    const response = await requestOnce(url)
     if ('redirect' in response) {
       if (redirects === MAX_REDIRECTS) throw new Error('TOO_MANY_REDIRECTS')
-      const next = assertSafeRemoteUrl(response.redirect)
-      const isXiachufangCaptcha =
-        kind === 'html' &&
-        next.hostname === 'www.xiachufang.com' &&
-        next.pathname.startsWith('/auth/humancheck_captcha/') &&
-        addressIndex + 1 < MAX_ADDRESS_ATTEMPTS
-      if (isXiachufangCaptcha) {
-        addressIndex += 1
-        redirects -= 1
-        continue
-      }
-      url = next
-      addressIndex = 0
+      url = assertSafeRemoteUrl(response.redirect)
       continue
     }
     return {

@@ -28,17 +28,28 @@ export async function register() {
   }
 
   try {
-    const { startScheduler } = await import('@/lib/scheduler')
-    await startScheduler()
+    const { startCoverWorker } = await import('@/lib/services/dish-cover')
+    startCoverWorker()
   } catch (e) {
-    console.error('[scheduler] 启动失败（不影响点菜等功能，可在家庭管理里手动执行）', e)
+    console.error('[dish-cover] 生图队列启动失败', e)
   }
 
   try {
-    const { startTemporaryImportImageCleanup } = await import(
-      '@/lib/recipe/import-image'
+    const { startScheduler } = await import('@/lib/scheduler')
+    await startScheduler()
+  } catch (e) {
+    console.error(
+      '[scheduler] 启动失败（不影响点菜等功能，可在家庭管理里手动执行）',
+      e,
     )
-    startTemporaryImportImageCleanup()
+  }
+
+  try {
+    // 升级时清理旧版本遗留的临时封面。
+    const { cleanupExpiredImportFiles } =
+      await import('@/lib/recipe/import-image-files')
+    const { UPLOAD_DIR } = await import('@/lib/env')
+    await cleanupExpiredImportFiles(UPLOAD_DIR, 30 * 60 * 1000)
   } catch (e) {
     console.error('[recipe] 临时导入图片清理任务启动失败', e)
   }

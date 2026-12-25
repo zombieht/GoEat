@@ -53,7 +53,7 @@ export function normalizeDishFields(
 async function imageFromUrl(url: unknown): Promise<ServiceResult<string | null>> {
   if (url === undefined || url === null || url === '') return { ok: true, value: null }
   try {
-    const res = await safeFetchResource(String(url), 'image')
+    const res = await safeFetchResource(String(url))
     return { ok: true, value: await saveImage(res.body, 'dishes') }
   } catch {
     return { ok: false, code: 'imageFetch' }

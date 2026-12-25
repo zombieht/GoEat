@@ -1,9 +1,7 @@
+import { assertLlmEndpointUrl, LlmHttpError, requestLlmJson } from './http'
 import {
-  assertLlmEndpointUrl,
-  LlmHttpError,
-  requestLlmJson,
-} from './http'
-import {
+  chatModelIds,
+  imageModelIds,
   modelsUrl,
   parseModelIds,
 } from './model-list'
@@ -17,11 +15,7 @@ export const DEEPSEEK_KNOWN_MODELS = [
 ] as const
 
 export { assertLlmEndpointUrl }
-export {
-  chooseDiscoveredModel,
-  modelsUrl,
-  parseModelIds,
-} from './model-list'
+export { chooseDiscoveredModel, modelsUrl, parseModelIds } from './model-list'
 
 type DiscoveryTarget = {
   provider: LlmProvider
@@ -57,12 +51,15 @@ export function fallbackModelsForDiscoveryError(
   return DEEPSEEK_KNOWN_MODELS
 }
 
-export async function discoverLlmModels(input: {
-  provider: LlmProvider
-  baseUrl: string
-  apiKey: string
-  allowPrivateNetwork: boolean
-}): Promise<string[]> {
+export async function discoverLlmModels(
+  input: {
+    provider: LlmProvider
+    baseUrl: string
+    apiKey: string
+    allowPrivateNetwork: boolean
+  },
+  kind: 'text' | 'image' = 'text',
+): Promise<string[]> {
   const endpoint = new URL(modelsUrl(input.baseUrl))
   try {
     const response = await requestLlmJson(endpoint, {
@@ -71,10 +68,13 @@ export async function discoverLlmModels(input: {
       maxResponseBytes: MAX_MODELS_RESPONSE_BYTES,
       timeoutMs: LLM_MODEL_DISCOVERY_TIMEOUT_MS,
     })
-    return parseModelIds(response)
+    const ids = parseModelIds(response)
+    return kind === 'image'
+      ? imageModelIds(endpoint, ids)
+      : chatModelIds(endpoint, ids)
   } catch (error) {
     const fallback = fallbackModelsForDiscoveryError(input, error)
-    if (fallback) return [...fallback]
+    if (kind === 'text' && fallback) return [...fallback]
     throw error
   }
 }

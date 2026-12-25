@@ -1,3 +1,4 @@
+import { chatModelIds } from '../lib/llm/model-list'
 import assert from 'node:assert/strict'
 import { createServer, type RequestListener, type Server } from 'node:http'
 import test from 'node:test'
@@ -312,4 +313,20 @@ test('LLM JSON requests enforce response size and timeout limits', async () => {
   } finally {
     await close(stalled.server)
   }
+})
+
+test('Gemini 官方目录优先选择对话模型，保留代理服务的模型名称', () => {
+  const ids = [
+    'models/gemini-2.5-flash',
+    'models/gemini-nano-banana-3',
+    'models/gemini-3.1-flash-image-preview',
+    'models/gemini-embedding-001',
+    'models/gemini-2.5-pro-preview-tts',
+    'models/gemini-flash-lite-latest',
+    'gemini-flash-lite-latest',
+  ]
+  const endpoint = new URL('https://generativelanguage.googleapis.com/v1beta/openai/models')
+  assert.deepEqual(chatModelIds(endpoint, ids), ['gemini-flash-lite-latest','gemini-2.5-flash'])
+  assert.deepEqual(chatModelIds(new URL('https://gateway.example/v1/models'),ids),ids)
+  assert.throws(()=>chatModelIds(endpoint, [ids[1]]), /LLM_MODELS_INVALID/)
 })

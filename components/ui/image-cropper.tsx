@@ -54,7 +54,9 @@ export function ImageCropper({
           aria-describedby={undefined}
           className="fixed inset-0 z-[60] flex flex-col bg-black/85"
         >
-          <Dialog.Title className="sr-only">{t('profile.crop')}</Dialog.Title>
+          <Dialog.Title className="sr-only">
+            {t(aspect === 1 ? 'profile.crop' : 'dishform.crop')}
+          </Dialog.Title>
           <div className="relative flex-1">
             <Cropper
               image={src}
@@ -78,7 +80,7 @@ export function ImageCropper({
               onChange={(e) => setZoom(Number(e.target.value))}
               className="w-full"
               style={{ accentColor: 'var(--mf-accent-strong)' }}
-              aria-label={t('profile.zoom')}
+              aria-label={t(aspect === 1 ? 'profile.zoom' : 'dishform.zoom')}
             />
             {failed && (
               <p role="alert" className="text-danger">

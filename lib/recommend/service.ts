@@ -111,7 +111,7 @@ export async function smartRecommend(input: {
   let llmPicks: SmartPick[] = []
   let summary = ''
   let llmFailed = false
-  if (config.enabled) {
+  if (config.enabled && config.recommendEnabled) {
     try {
       const prompt = buildRecommendPrompt({
         locale: input.locale,

@@ -6,15 +6,22 @@ import { revalidatePath } from 'next/cache'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { dishes, orders } from '@/lib/db/schema'
+import { startCoverWorker } from '@/lib/services/dish-cover'
+import { syncCoverJob } from '@/lib/services/cover-queue'
+import { getStoredImageConfig } from '@/lib/llm/settings'
+import { nowSec } from '@/lib/time'
 import { getCurrentUser } from '@/lib/auth/user'
 import { saveImage, deleteImage, fileToBuffer } from '@/lib/images'
 import { getT, type TFn } from '@/lib/i18n/server'
-import {
-  consumeTemporaryImportImage,
-  discardTemporaryImportImage,
-} from '@/lib/recipe/import-image'
+export type ActionResult =
+  | { ok: true; coverPending?: boolean }
+  | { ok: false; error: string; duplicate?: boolean }
 
-export type ActionResult = { ok: true } | { ok: false; error: string }
+function needsCover(imagePath: string | null) {
+  if (imagePath) return false
+  const config = getStoredImageConfig()
+  return config.enabled && !!config.model
+}
 
 function parseTags(raw: FormDataEntryValue | null): string[] {
   if (!raw) return []
@@ -57,55 +64,62 @@ export async function createDish(form: FormData): Promise<ActionResult> {
   const name = readName(form, t)
   if (typeof name !== 'string') return { ok: false, error: name.error }
 
+  if (
+    !form.has('allowDuplicate') &&
+    db.select({ id: dishes.id }).from(dishes).where(eq(dishes.name, name)).get()
+  ) {
+    return { ok: false, error: t('dishform.duplicate'), duplicate: true }
+  }
+
   const description =
-    String(form.get('description') ?? '').trim().slice(0, 200) || null
+    String(form.get('description') ?? '')
+      .trim()
+      .slice(0, 200) || null
   const recipeCard = readRecipe(form)
   if (recipeCard === false) return { ok: false, error: t('err.saveFailed') }
   const instructions = recipeCard
     ? recipeText(recipeCard)
-    : String(form.get('instructions') ?? '').trim().slice(0, 50_000) || null
+    : String(form.get('instructions') ?? '')
+        .trim()
+        .slice(0, 50_000) || null
   const tags = parseTags(form.get('tags'))
 
   let imagePath: string | null = null
   const file = form.get('image')
-  const importedImageToken = String(form.get('importedImageToken') ?? '').trim()
   if (file instanceof File && file.size > 0) {
     try {
       imagePath = await saveImage(await fileToBuffer(file), 'dishes')
-      await discardTemporaryImportImage(importedImageToken, me.id)
     } catch (e) {
       return { ok: false, error: imageError(t, e) }
     }
-  } else if (importedImageToken) {
-    try {
-      imagePath = await consumeTemporaryImportImage(
-        importedImageToken,
-        me.id,
-      )
-    } catch {
-      return { ok: false, error: t('err.importImageExpired') }
-    }
   }
 
+  const id = crypto.randomUUID()
+  let coverPending
   try {
-    db.insert(dishes)
-      .values({
-        name,
-        description,
-        instructions,
-        recipeCard,
-        tags,
-        imagePath,
-        createdBy: me.id,
-      })
-      .run()
+    coverPending = db.transaction((tx) => {
+      tx.insert(dishes)
+        .values({
+          id,
+          name,
+          description,
+          instructions,
+          recipeCard,
+          tags,
+          imagePath,
+          createdBy: me.id,
+        })
+        .run()
+      return syncCoverJob(tx, id, needsCover(imagePath), nowSec())
+    })
   } catch {
     await deleteImage(imagePath)
     return { ok: false, error: t('err.saveFailed') }
   }
 
+  if (coverPending) startCoverWorker()
   revalidatePath('/dishes')
-  return { ok: true }
+  return { ok: true, coverPending }
 }
 
 export async function updateDish(
@@ -124,42 +138,58 @@ export async function updateDish(
   if (typeof name !== 'string') return { ok: false, error: name.error }
 
   const description =
-    String(form.get('description') ?? '').trim().slice(0, 200) || null
+    String(form.get('description') ?? '')
+      .trim()
+      .slice(0, 200) || null
   const recipeCard = readRecipe(form)
   if (recipeCard === false) return { ok: false, error: t('err.saveFailed') }
   const instructions = recipeCard
     ? recipeText(recipeCard)
-    : String(form.get('instructions') ?? '').trim().slice(0, 50_000) || null
+    : String(form.get('instructions') ?? '')
+        .trim()
+        .slice(0, 50_000) || null
   const tags = parseTags(form.get('tags'))
 
-  let imagePath = dish.imagePath
+  let previousImagePath = dish.imagePath
   let replacementImagePath: string | null = null
   const file = form.get('image')
   if (file instanceof File && file.size > 0) {
     try {
-      replacementImagePath = await saveImage(
-        await fileToBuffer(file),
-        'dishes',
-      )
-      imagePath = replacementImagePath
+      replacementImagePath = await saveImage(await fileToBuffer(file), 'dishes')
     } catch (e) {
       return { ok: false, error: imageError(t, e) }
     }
   }
 
+  let coverPending
   try {
-    db.update(dishes)
-      .set({ name, description, instructions, recipeCard, tags, imagePath })
-      .where(eq(dishes.id, id))
-      .run()
+    coverPending = db.transaction(
+      (tx) => {
+        const current = tx
+          .select({ imagePath: dishes.imagePath })
+          .from(dishes)
+          .where(eq(dishes.id, id))
+          .get()
+        if (!current) throw new Error('DISH_NOT_FOUND')
+        previousImagePath = current.imagePath
+        const imagePath = replacementImagePath ?? current.imagePath
+        tx.update(dishes)
+          .set({ name, description, instructions, recipeCard, tags, imagePath })
+          .where(eq(dishes.id, id))
+          .run()
+        return syncCoverJob(tx, id, needsCover(imagePath), nowSec())
+      },
+      { behavior: 'immediate' },
+    )
   } catch {
     await deleteImage(replacementImagePath)
     return { ok: false, error: t('err.saveFailed') }
   }
-  if (replacementImagePath) await deleteImage(dish.imagePath)
+  if (replacementImagePath) await deleteImage(previousImagePath)
 
+  if (coverPending) startCoverWorker()
   revalidatePath('/dishes')
-  return { ok: true }
+  return { ok: true, coverPending }
 }
 
 export async function setDishStatus(

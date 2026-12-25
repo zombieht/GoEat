@@ -10,17 +10,21 @@ import { setSettings } from '@/lib/settings'
 import { getT } from '@/lib/i18n/server'
 import {
   buildLlmSettingUpdates,
-  resolveLlmRequestConfig,
+  PROVIDERS,
+  type ModelKind,
+  type StoredLlmConfig,
   toPublicLlmConfig,
   type LlmConfigInput,
   type PublicLlmConfig,
 } from '@/lib/llm/config'
 import { discoverLlmModels as fetchLlmModels } from '@/lib/llm/models'
-import { llmDiscoveryErrorKey } from '@/lib/llm/discovery-error'
 import {
-  getStoredLlmConfig,
-  LLM_SETTING_KEYS,
-} from '@/lib/llm/settings'
+  isGeminiImageModel,
+  isSpecializedGeminiModel,
+} from '@/lib/llm/model-list'
+import { chatJson } from '@/lib/llm/client'
+import { llmDiscoveryErrorKey } from '@/lib/llm/discovery-error'
+import { modelSettings, readModelConfig } from '@/lib/llm/settings'
 import type { User } from '@/lib/db/schema'
 
 export type ActionResult = { ok: true } | { ok: false; error: string }
@@ -59,76 +63,138 @@ export async function updateFamilySettings(input: {
   return { ok: true }
 }
 
-const llmSettingsSchema = z.object({
-  provider: z.enum(['deepseek', 'openai']),
-  baseUrl: z.string().max(500),
-  model: z.string().max(100),
-  apiKey: z.string().max(500),
-  enabled: z.boolean(),
-  allowPrivateNetwork: z.boolean(),
-})
+const llmSettingsSchema = z
+  .object({
+    kind: z.enum(['text', 'image']),
+    provider: z.enum(PROVIDERS),
+    baseUrl: z.string().trim().max(500),
+    model: z.string().trim().max(200),
+    visionEnabled: z.boolean().optional(),
+    generateEnabled: z.boolean().optional(),
+    recommendEnabled: z.boolean().optional(),
+    apiKey: z.string().max(500),
+    enabled: z.boolean(),
+    allowPrivateNetwork: z.boolean(),
+  })
+  .refine((input) => input.kind !== 'image' || input.provider !== 'deepseek')
 
-export async function updateLlmSettings(
-  input: LlmConfigInput,
-): Promise<
-  | { ok: true; config: PublicLlmConfig }
-  | { ok: false; error: string }
-> {
-  const t = await getT()
-  const r = await requireAdminUser()
-  if (!r.ok) return r
+type ModelInput = LlmConfigInput & { kind: ModelKind }
+
+function parseModel(input: ModelInput) {
   const parsed = llmSettingsSchema.safeParse(input)
-  if (!parsed.success) return { ok: false, error: t('err.llmConfigInvalid') }
-
-  let updated
+  if (!parsed.success) return null
+  const { kind, ...data } = parsed.data
   try {
-    updated = buildLlmSettingUpdates(getStoredLlmConfig(), parsed.data)
+    return buildLlmSettingUpdates(readModelConfig(kind), data, kind)
   } catch {
-    return { ok: false, error: t('err.llmConfigInvalid') }
+    return null
   }
-
-  setSettings([
-    [LLM_SETTING_KEYS.provider, updated.provider],
-    [LLM_SETTING_KEYS.baseUrl, updated.baseUrl],
-    [LLM_SETTING_KEYS.model, updated.model],
-    [LLM_SETTING_KEYS.apiKey, updated.apiKey],
-    [LLM_SETTING_KEYS.enabled, updated.enabled ? '1' : '0'],
-    [
-      LLM_SETTING_KEYS.allowPrivateNetwork,
-      updated.allowPrivateNetwork ? '1' : '0',
-    ],
-  ])
-  revalidatePath('/admin')
-  return { ok: true, config: toPublicLlmConfig(updated) }
 }
 
-const llmDiscoverySchema = llmSettingsSchema.pick({
-  provider: true,
-  baseUrl: true,
-  apiKey: true,
-  allowPrivateNetwork: true,
-})
+function modelError(kind: ModelKind, config: StoredLlmConfig) {
+  const hostname = new URL(config.baseUrl).hostname
+  if (!config.model) return 'err.llmConfigInvalid'
+  if (hostname === 'generativelanguage.googleapis.com') {
+    if (kind === 'text' && isSpecializedGeminiModel(config.model))
+      return 'admin.geminiChatRequired'
+    if (kind === 'image' && !isGeminiImageModel(config.model))
+      return 'admin.imageRequired'
+  }
+  if (
+    !config.apiKey &&
+    [
+      'generativelanguage.googleapis.com',
+      'api.openai.com',
+      'api.deepseek.com',
+    ].includes(hostname)
+  )
+    return 'admin.keyRequired'
+  return null
+}
 
-export async function discoverLlmModels(input: {
-  provider: LlmConfigInput['provider']
-  baseUrl: string
-  apiKey: string
-  allowPrivateNetwork: boolean
-}): Promise<
-  { ok: true; models: string[] } | { ok: false; error: string }
+export async function testLlmConnection(
+  input: ModelInput,
+): Promise<ActionResult> {
+  const admin = await requireAdminUser()
+  if (!admin.ok) return admin
+  const t = await getT()
+  const config = parseModel(input)
+  if (!config) return { ok: false, error: t('err.llmConfigInvalid') }
+  const error = modelError(input.kind, config)
+  if (error) return { ok: false, error: t(error) }
+  try {
+    if (input.kind === 'image') {
+      const ids = await fetchLlmModels(config, 'image')
+      return ids.includes(config.model) ||
+        ids.includes(config.model.replace(/^models\//, ''))
+        ? { ok: true }
+        : { ok: false, error: t('admin.imageUnavailable') }
+    }
+    const options = {
+      system: 'Reply with OK.',
+      user: 'Connection test',
+      maxTokens: 128,
+      timeoutMs: 15000,
+    }
+    const target = { ...config, enabled: true }
+    const answer = await chatJson(target, options)
+    if (!answer.trim()) throw new Error('EMPTY_REPLY')
+    if (config.visionEnabled) {
+      const sharp = (await import('sharp')).default
+      const png = await sharp({
+        create: { width: 128, height: 128, channels: 3, background: '#35934b' },
+      })
+        .png()
+        .toBuffer()
+      const result = await chatJson(target, {
+        ...options,
+        images: ['data:image/png;base64,' + png.toString('base64')],
+        system:
+          'Answer with the dominant color of the image in one English word.',
+      })
+      if (!/\bgreen\b/i.test(result))
+        return { ok: false, error: t('admin.visionTestFailed') }
+    }
+    return { ok: true }
+  } catch (error) {
+    return {
+      ok: false,
+      error: t(
+        input.kind === 'image'
+          ? llmDiscoveryErrorKey(error)
+          : 'admin.testFailed',
+      ),
+    }
+  }
+}
+
+export async function updateLlmSettings(
+  input: ModelInput,
+): Promise<
+  { ok: true; config: PublicLlmConfig } | { ok: false; error: string }
 > {
   const t = await getT()
-  const r = await requireAdminUser()
-  if (!r.ok) return r
-  const parsed = llmDiscoverySchema.safeParse(input)
-  if (!parsed.success) return { ok: false, error: t('err.llmConfigInvalid') }
+  const admin = await requireAdminUser()
+  if (!admin.ok) return admin
+  const config = parseModel(input)
+  if (!config) return { ok: false, error: t('err.llmConfigInvalid') }
+  const error = modelError(input.kind, config)
+  if (config.enabled && error) return { ok: false, error: t(error) }
+  setSettings(modelSettings(input.kind, config))
+  revalidatePath('/admin')
+  return { ok: true, config: toPublicLlmConfig(config) }
+}
 
+export async function discoverLlmModels(
+  input: ModelInput,
+): Promise<{ ok: true; models: string[] } | { ok: false; error: string }> {
+  const t = await getT()
+  const admin = await requireAdminUser()
+  if (!admin.ok) return admin
+  const config = parseModel(input)
+  if (!config) return { ok: false, error: t('err.llmConfigInvalid') }
   try {
-    const requestConfig = resolveLlmRequestConfig(
-      getStoredLlmConfig(),
-      parsed.data,
-    )
-    const models = await fetchLlmModels(requestConfig)
+    const models = await fetchLlmModels(config, input.kind)
     return { ok: true, models }
   } catch (error) {
     return { ok: false, error: t(llmDiscoveryErrorKey(error)) }
@@ -217,7 +283,8 @@ export async function setMemberAdmin(
 }
 
 export async function runScheduleNow(): Promise<
-  { ok: true; created: number; started: number; finished: number } | { ok: false; error: string }
+  | { ok: true; created: number; started: number; finished: number }
+  | { ok: false; error: string }
 > {
   const r = await requireAdminUser()
   if (!r.ok) return r

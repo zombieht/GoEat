@@ -1,14 +1,7 @@
 import 'server-only'
 import { chatCompletionsUrl, type StoredLlmConfig } from './config'
-import {
-  buildRecipeSystemPrompt,
-  buildRecipeUserPrompt,
-  parseLlmRecipeOutput,
-} from '@/lib/recipe/llm'
-import type { RecipeDraft } from '@/lib/recipe/parse'
 import { LlmHttpError, requestLlmJson } from './http'
 import { completionContent } from './json'
-import { RECIPE_LLM_TIMEOUT_MS } from './timeouts'
 
 const MAX_LLM_RESPONSE = 256 * 1024
 
@@ -19,11 +12,12 @@ const noJsonMode = (g.__goeatNoJsonMode ??= new Set<string>())
 export type ChatJsonOptions = {
   system: string
   user: string
+  images?: string[]
   maxTokens: number
   timeoutMs: number
   temperature?: number
   /**
-   * 请求 JSON 模式（response_format: json_object）。默认关闭：菜谱导入沿用原来的请求方式，
+   * 请求 JSON 模式（response_format: json_object）。
    * 只有新功能显式开启。服务不支持时自动去掉重试。
    */
   jsonMode?: boolean
@@ -55,7 +49,18 @@ export async function chatJson(
         ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
         messages: [
           { role: 'system', content: options.system },
-          { role: 'user', content: options.user },
+          {
+            role: 'user',
+            content: options.images?.length
+              ? [
+                  { type: 'text', text: options.user },
+                  ...options.images.map((url) => ({
+                    type: 'image_url',
+                    image_url: { url },
+                  })),
+                ]
+              : options.user,
+          },
         ],
       }),
     })
@@ -71,7 +76,8 @@ export async function chatJson(
     first = await call(true)
   } catch (error) {
     const maybeUnsupported =
-      error instanceof LlmHttpError && (error.status === 400 || error.status === 422)
+      error instanceof LlmHttpError &&
+      (error.status === 400 || error.status === 422)
     if (!maybeUnsupported) throw error
     // 400/422 也可能是模型名、上下文长度等其他原因：去掉后真成功了，才认定是不支持 JSON 模式
     const content = await call(false)
@@ -80,19 +86,4 @@ export async function chatJson(
   }
   // 部分推理模型开了 JSON 模式会回空正文：不带参数再试一次
   return first.trim() ? first : call(false)
-}
-
-export async function extractRecipeWithLlm(
-  config: StoredLlmConfig,
-  pageUrl: string,
-  visibleText: string,
-  structuredDraft: RecipeDraft,
-): Promise<RecipeDraft> {
-  const content = await chatJson(config, {
-    system: buildRecipeSystemPrompt(),
-    user: buildRecipeUserPrompt({ pageUrl, structuredDraft, visibleText }),
-    maxTokens: 2500,
-    timeoutMs: RECIPE_LLM_TIMEOUT_MS,
-  })
-  return parseLlmRecipeOutput(content)
 }

@@ -72,6 +72,9 @@ test('public LLM config never exposes or serializes the API key', () => {
     enabled: true,
     allowPrivateNetwork: false,
     apiKeyConfigured: true,
+    generateEnabled: true,
+    visionEnabled: false,
+    recommendEnabled: true,
   })
   assert.equal('apiKey' in publicConfig, false)
   assert.equal(JSON.stringify(publicConfig).includes('secret-old-key'), false)

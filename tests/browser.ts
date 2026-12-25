@@ -6,6 +6,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test, type TestContext } from 'node:test'
+import { createServer } from 'node:http'
+import sharp from 'sharp'
 import Database from 'better-sqlite3'
 import {
   chromium,
@@ -80,7 +82,9 @@ async function openPage(t: TestContext, path: string) {
   await page
     .context()
     .addCookies([{ name: 'goeat_session', value: session, url }])
-  const sync = path === '/me' ? null : page.waitForRequest(/\/api\/sync\?/)
+  const sync = ['/me', '/admin'].includes(path)
+    ? null
+    : page.waitForRequest(/\/api\/sync\?/)
   await page.goto(path)
   await sync
   return page
@@ -99,36 +103,238 @@ async function dismiss(page: Page, trigger: Locator) {
   )
 }
 
-test('菜谱链接显示解析错误，重试成功后预填菜名', async (t) => {
+test('AI 关闭时仍可手动录入，移除链接入口', async (t) => {
   const page = await openPage(t, '/dishes')
   await button(page, '添加').click()
-  await button(page, '从菜谱链接导入').click()
   const dialog = page.getByRole('dialog')
-  await dialog.locator('textarea').first().fill('无效文本')
-  const parse = button(page, '解析并预填')
-  await parse.click()
-  await dialog.getByText(/请粘贴有效/).waitFor()
-  // 复用真实 Server Action 的响应格式，替换解析结果，避免访问外部菜谱网站。
-  await page.route('**/dishes', async (route) => {
-    if (route.request().method() !== 'POST') return route.continue()
-    const response = await route.fetch()
-    const recipe = {
-      name: '红烧肉',
-      description: '示例',
-      instructions: '炖煮',
-      tags: [],
-      imageToken: null,
-      imagePreviewPath: null,
-    }
-    const body = (await response.text()).replace(
-      /^(\w+:)\{"ok":false,.*\}$/m,
-      '$1' + JSON.stringify({ ok: true, recipe }),
-    )
-    await route.fulfill({ response, body })
+  await dialog
+    .getByText(/暂未开启/)
+    .first()
+    .waitFor()
+  assert.equal(await dialog.getByText(/链接导入/).count(), 0)
+  await dialog.getByText('手动添加').click()
+  await page.locator('#dish-name').fill('浏览器手动菜')
+  await dialog.getByRole('button', { name: '添加', exact: true }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.ok(
+    db.prepare('SELECT id FROM dishes WHERE name=?').get('浏览器手动菜'),
+  )
+})
+
+test('菜名生成与截图共用文本模型，封面独立调用，失败可重试，确认后才保存', async (t) => {
+  const covers: { model: string; prompt: string }[] = []
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
   })
-  await parse.click()
-  await dialog.getByText('已解析，请检查内容后再添加。').waitFor()
-  assert.equal(await page.locator('#dish-name').inputValue(), '红烧肉')
+  t.after(() => release())
+  const calls: {
+    model: string
+    messages: { content: string | { image_url: { url: string } }[] }[]
+  }[] = []
+  const model = createServer(async (req, res) => {
+    let body = ''
+    req.setEncoding('utf8')
+    for await (const chunk of req) body += chunk
+    const call = JSON.parse(body)
+    if (req.url === '/cover/images/generations') {
+      assert.equal(req.headers.authorization, 'Bearer sample-cover-key')
+      covers.push(call)
+      await gate
+      const data = await sharp({
+        create: { width: 240, height: 180, channels: 3, background: '#674421' },
+      })
+        .png()
+        .toBuffer()
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ data: [{ b64_json: data.toString('base64') }] }))
+      return
+    }
+    assert.equal(req.headers.authorization, 'Bearer sample-text-key')
+    calls.push(call)
+    const recipe = {
+      name: '测试豆腐',
+      description: '清淡',
+      ingredients: [{ name: '豆腐', amount: 300, unit: '克' }],
+      steps: [{ title: '切块', content: '豆腐切块。' }],
+      additions: Array.isArray(call.messages[1].content)
+        ? ['补全豆腐用量']
+        : [],
+    }
+    res.setHeader('Content-Type', 'application/json')
+    res.end(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: calls.length === 1 ? '{}' : JSON.stringify(recipe),
+            },
+          },
+        ],
+      }),
+    )
+  })
+  model.listen(0, '127.0.0.1')
+  await once(model, 'listening')
+  const address = model.address()
+  assert.ok(address && typeof address !== 'string')
+  t.after(() => {
+    model.close()
+    db.exec("DELETE FROM settings WHERE key LIKE 'llm.%'")
+  })
+  for (const [key, value] of Object.entries({
+    baseUrl: 'http://127.0.0.1:' + address.port,
+    model: 'text',
+    apiKey: 'sample-text-key',
+    'image.provider': 'compatible',
+    'image.model': 'gemini-nano-banana-3',
+    'image.baseUrl': 'http://127.0.0.1:' + address.port + '/cover',
+    'image.apiKey': 'sample-cover-key',
+    'image.allowPrivateNetwork': '1',
+    'image.enabled': '1',
+    allowPrivateNetwork: '1',
+    enabled: '1',
+    visionEnabled: '1',
+  })) {
+    db.prepare('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)').run(
+      'llm.' + key,
+      value,
+    )
+  }
+  const page = await openPage(t, '/dishes')
+  await page.setViewportSize({ width: 375, height: 750 })
+  await button(page, '添加').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('菜名生成').click()
+  const name = dialog.getByPlaceholder(/输入菜名/)
+  await name.fill('测试豆腐')
+  await button(page, '生成菜谱').click()
+  await dialog.getByText(/未得到可用菜谱/).waitFor()
+  assert.equal(await name.inputValue(), '测试豆腐')
+  await button(page, '生成菜谱').click()
+  await dialog.getByText(/AI 草稿/).waitFor()
+  assert.equal(covers.length, 0)
+  assert.equal(calls[1].model, 'text')
+  assert.equal(typeof calls[1].messages[1].content, 'string')
+  assert.equal(
+    db.prepare("SELECT id FROM dishes WHERE name='测试豆腐'").get(),
+    undefined,
+  )
+  await page.locator('#dish-name').fill('编辑后的豆腐')
+  await dialog.getByRole('button', { name: '添加', exact: true }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.ok(
+    db
+      .prepare(
+        "SELECT id FROM dishes WHERE name='编辑后的豆腐' AND recipe_card IS NOT NULL",
+      )
+      .get(),
+  )
+  release()
+  await page.getByRole('img', { name: '编辑后的豆腐' }).first().waitFor()
+  assert.equal(covers.length, 1)
+  assert.equal(covers[0].model, 'gemini-nano-banana-3')
+  assert.match(covers[0].prompt, /编辑后的豆腐/)
+  await button(page, '添加').click()
+  await dialog.getByText('截图识别').click()
+  const png = await sharp({
+    create: { width: 100, height: 160, channels: 3, background: 'white' },
+  })
+    .png()
+    .toBuffer()
+  await dialog.locator('input[type=file]').setInputFiles(
+    ['a', 'b'].map((name) => ({
+      name: name + '.png',
+      mimeType: 'image/png',
+      buffer: png,
+    })),
+  )
+  await dialog.getByText(/2\/6/).waitFor()
+  await dialog.getByText('裁剪为封面').first().click()
+  await page
+    .getByRole('dialog', { name: '裁剪为封面' })
+    .getByRole('button', { name: '保存' })
+    .click()
+  await dialog.getByText('已选为封面').waitFor()
+  await button(page, '识别菜谱').click()
+  await dialog.getByText('补全豆腐用量').waitFor()
+  assert.equal(calls[2].model, 'text')
+  const parts = calls[2].messages[1].content
+  assert.ok(Array.isArray(parts))
+  assert.equal(parts.length, 3)
+  assert.match(parts[1].image_url.url, /^data:image\/jpeg;base64,/)
+  assert.equal(await page.locator('#dish-name').inputValue(), '测试豆腐')
+  assert.equal(
+    await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
+  )
+  await page.locator('#dish-name').fill('编辑后的豆腐')
+  await dialog.getByRole('button', { name: '添加', exact: true }).click()
+  await dialog.getByText(/已有同名菜品/).waitFor()
+  await button(page, '保留两道菜').click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(
+    db
+      .prepare(
+        "SELECT id FROM dishes WHERE name='编辑后的豆腐' AND image_path IS NOT NULL",
+      )
+      .all().length,
+    2,
+  )
+  assert.equal(covers.length, 1)
+})
+
+test('AI 设置独立保存文本和生图供应商，切换地址时清空输入的密钥', async (t) => {
+  t.after(() => {
+    db.exec("DELETE FROM settings WHERE key LIKE 'llm.%'")
+  })
+  const page = await openPage(t, '/admin')
+  await page.setViewportSize({ width: 375, height: 800 })
+  const text = page.getByRole('form', { name: '文本模型' })
+  const image = page.getByRole('form', { name: '生图模型' })
+  await page.locator('summary').filter({ hasText: '文本模型' }).click()
+  await text.getByRole('switch', { name: '启用文本模型' }).click()
+  await text.getByLabel('API Key').fill('fake-text-secret')
+  await text.getByRole('button', { name: '保存设置' }).click()
+  await text.getByText('已保存', { exact: true }).waitFor()
+  await page.locator('summary').filter({ hasText: '生图模型' }).click()
+  assert.equal(await image.getByLabel('服务商').inputValue(), 'gemini')
+  await image.getByRole('switch', { name: '自动生成封面' }).click()
+  await image.getByLabel('API Key').fill('fake-image-secret')
+  await image.getByRole('button', { name: '保存设置' }).click()
+  await image.getByText('已保存', { exact: true }).waitFor()
+  const value = (key: string) =>
+    (
+      db
+        .prepare('SELECT value FROM settings WHERE key=?')
+        .get('llm.' + key) as { value: string }
+    ).value
+  assert.equal(value('provider'), 'deepseek')
+  assert.equal(value('image.provider'), 'gemini')
+  assert.equal(value('apiKey'), 'fake-text-secret')
+  assert.equal(value('image.apiKey'), 'fake-image-secret')
+  assert.equal(value('image.model'), 'gemini-nano-banana-3')
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    true,
+  )
+  await page.reload()
+  assert.doesNotMatch(await page.content(), /fake-(text|image)-secret/)
+  await page.locator('summary').filter({ hasText: '文本模型' }).click()
+  await text.getByLabel('API Key').fill('unsubmitted')
+  await text.getByLabel('服务商').selectOption('compatible')
+  assert.equal(await text.getByLabel('API Key').inputValue(), '')
+  await text.getByLabel('Base URL').fill('https://custom.example/v1')
+  await text.getByLabel('模型名称').fill('custom-text')
+  await text.getByRole('switch', { name: '启用文本模型' }).click()
+  await text.getByRole('button', { name: '保存设置' }).click()
+  await text.getByText('已保存', { exact: true }).waitFor()
+  assert.equal(value('apiKey'), '')
+  assert.equal(value('enabled'), '0')
+  assert.equal(value('image.enabled'), '1')
+  assert.equal(value('image.apiKey'), 'fake-image-secret')
 })
 
 test('菜单上传中重开仍禁止重复提交，并显示完成结果', async (t) => {

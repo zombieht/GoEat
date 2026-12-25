@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import test, { type TestContext } from 'node:test'
+import { drizzle } from 'drizzle-orm/better-sqlite3'
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { openDatabase } from '../lib/db/open'
+import * as schema from '../lib/db/schema'
+import { LlmHttpError } from '../lib/llm/http'
+import {
+  claimCover,
+  coverFailure,
+  hasDueCover,
+  renewCover,
+  settleCover,
+  syncCoverJob,
+} from '../lib/services/cover-queue'
+
+function setup(t: TestContext) {
+  const sqlite = openDatabase(':memory:')
+  t.after(() => sqlite.close())
+  const db = drizzle(sqlite, { schema })
+  migrate(db, { migrationsFolder: 'drizzle' })
+  db.insert(schema.dishes).values({ id: 'a', name: '炖萝卜' }).run()
+  return db
+}
+
+test('菜品与队列同事务回滚，不自动扫描历史无图菜品', (t) => {
+  const db = setup(t)
+  assert.equal(hasDueCover(db, 100), false)
+  assert.throws(
+    () =>
+      db.transaction((tx) => {
+        tx.insert(schema.dishes).values({ id: 'b', name: '排骨' }).run()
+        syncCoverJob(tx, 'b', true, 0)
+        throw new Error('rollback')
+      }),
+    /rollback/,
+  )
+  assert.equal(db.select().from(schema.dishes).all().length, 1)
+  assert.equal(hasDueCover(db, 100), false)
+})
+
+test('续租期间不重复领取，超时接管后旧进程不能写入', (t) => {
+  const db = setup(t)
+  syncCoverJob(db, 'a', true, 0)
+  const first = claimCover(db, 1)!
+  syncCoverJob(db, 'a', true, 3)
+  assert.ok(renewCover(db, first, 20))
+  assert.equal(claimCover(db, 49), undefined)
+  const next = claimCover(db, 50)!
+  assert.equal(next.attempts, 1)
+  assert.notEqual(first.token, next.token)
+  assert.equal(renewCover(db, first, 51), false)
+  assert.equal(settleCover(db, first, { path: 'old' }, 52), false)
+  assert.equal(settleCover(db, next, { path: 'new' }, 53), true)
+  assert.equal(db.select().from(schema.dishes).get()?.imagePath, 'new')
+  assert.equal(db.select().from(schema.dishCoverJobs).get(), undefined)
+})
+
+test('失败后按 30、120、600 秒退避，达到上限后再次保存可重新排队', (t) => {
+  const db = setup(t)
+  syncCoverJob(db, 'a', true, 0)
+  const failure = coverFailure(new LlmHttpError('LLM_RATE_LIMITED', 429))
+  let now = 0
+  for (const delay of [30, 120, 600]) {
+    const task = claimCover(db, now)!
+    settleCover(db, task, { failure }, now)
+    syncCoverJob(db, 'a', true, now + 1)
+    now += delay
+    assert.equal(hasDueCover(db, now - 1), false)
+    assert.equal(hasDueCover(db, now), true)
+  }
+  const last = claimCover(db, now)!
+  assert.equal(last.attempts, 4)
+  settleCover(db, last, { failure }, now)
+  assert.equal(claimCover(db, 99999), undefined)
+  const failed = db.select().from(schema.dishCoverJobs).get()!
+  assert.equal(failed.lastError, 'HTTP_429')
+  assert.equal(failed.status, 'failed')
+  syncCoverJob(db, 'a', true, now)
+  assert.equal(claimCover(db, now)?.attempts, 1)
+})
+
+test('权限和参数错误不重复请求，连接中断和服务端故障可以重试', () => {
+  for (const status of [400, 401, 403, 404, 422]) {
+    assert.equal(
+      coverFailure(new LlmHttpError('LLM_REQUEST_FAILED', status)).retry,
+      false,
+    )
+  }
+  for (const status of [408, 429, 500, 503, undefined]) {
+    assert.equal(
+      coverFailure(new LlmHttpError('LLM_REQUEST_FAILED', status)).retry,
+      true,
+    )
+  }
+  assert.equal(coverFailure(new Error('sensitive data')).code, 'COVER_FAILED')
+})
+
+test('菜品编辑后丢弃旧结果，上传照片优先，删除菜品级联清理', (t) => {
+  const db = setup(t)
+  syncCoverJob(db, 'a', true, 0)
+  const original = claimCover(db, 1)!
+  db.update(schema.dishes).set({ name: '牛肉炖萝卜' }).run()
+  assert.equal(settleCover(db, original, { path: 'old' }, 2), false)
+  const latest = claimCover(db, 2)!
+  assert.equal(latest.dish.name, '牛肉炖萝卜')
+  db.update(schema.dishes).set({ imagePath: 'manual.webp' }).run()
+  assert.equal(settleCover(db, latest, { path: 'generated' }, 3), false)
+  assert.equal(db.select().from(schema.dishes).get()?.imagePath, 'manual.webp')
+  assert.equal(db.select().from(schema.dishCoverJobs).get(), undefined)
+  db.update(schema.dishes).set({ imagePath: null }).run()
+  syncCoverJob(db, 'a', true, 4)
+  db.delete(schema.dishes).run()
+  assert.equal(db.select().from(schema.dishCoverJobs).get(), undefined)
+})
