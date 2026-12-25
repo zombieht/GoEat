@@ -335,6 +335,7 @@ export const en: Messages = {
   'err.imageOnly': 'Images only',
   'err.imageTooLarge': 'Image is too large',
   'err.dishNotFound': 'Dish not found',
+  'err.llmKeyUnavailable': 'Cannot access AI credentials. Check LLM_ENCRYPTION_KEY or llm.secret and restart the service.',
   'err.llmConfigInvalid': 'Invalid LLM configuration',
   'err.llmModelsAuthInvalid':
     'The API key is invalid or unauthorized. Check it and try again',

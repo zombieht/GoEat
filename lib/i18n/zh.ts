@@ -354,6 +354,7 @@ export const zh: Messages = {
   'err.imageOnly': '只能上传图片',
   'err.imageTooLarge': '图片太大了',
   'err.dishNotFound': '菜品不存在',
+  'err.llmKeyUnavailable': '无法读写 AI 密钥，请检查 LLM_ENCRYPTION_KEY 或 llm.secret 并重启服务。',
   'err.llmConfigInvalid': 'LLM 配置格式不正确',
   'err.llmModelsAuthInvalid': 'API 密钥无效或无权访问，请检查后重试',
   'err.llmModelsRateLimited': '请求过于频繁或额度受限，请稍后再试',

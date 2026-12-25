@@ -18,6 +18,8 @@ services:
     environment:
       # 可选。首次启动自动生成密钥并保存到 /data。
       TZ: Asia/Shanghai
+      # 可选，首次加密前设置。留空时自动生成 /data/llm.secret。
+      LLM_ENCRYPTION_KEY: "${LLM_ENCRYPTION_KEY:-}"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/setup').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s

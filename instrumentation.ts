@@ -13,7 +13,7 @@ export async function register() {
   const { DATA_DIR } = await import('@/lib/env')
   try {
     const { runMigrations } = await import('@/lib/db/run-migrations')
-    runMigrations()
+    runMigrations({ allowUnavailableAi: true })
   } catch (e) {
     const code = (e as { code?: string })?.code
     console.error('[migrate] 失败', e)

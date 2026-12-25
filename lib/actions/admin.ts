@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { mealSchedules, users } from '@/lib/db/schema'
 import { getCurrentUser } from '@/lib/auth/user'
-import { setSettings } from '@/lib/settings'
+import { getSettingsMap, setSettings } from '@/lib/settings'
 import { getT } from '@/lib/i18n/server'
 import {
   buildLlmSettingUpdates,
@@ -23,10 +23,7 @@ import {
   isSpecializedGeminiModel,
 } from '@/lib/llm/model-list'
 import { chatJson } from '@/lib/llm/client'
-import {
-  formatLlmError,
-  llmDiscoveryErrorKey,
-} from '@/lib/llm/discovery-error'
+import { formatLlmError, llmDiscoveryErrorKey } from '@/lib/llm/discovery-error'
 import { modelSettings, readModelConfig } from '@/lib/llm/settings'
 import type { User } from '@/lib/db/schema'
 
@@ -88,7 +85,11 @@ function parseModel(input: ModelInput) {
   if (!parsed.success) return null
   const { kind, ...data } = parsed.data
   try {
-    return buildLlmSettingUpdates(readModelConfig(kind), data, kind)
+    const values = getSettingsMap()
+    const existing = readModelConfig(kind, values)
+    const other = readModelConfig(kind === 'text' ? 'image' : 'text', values)
+    if (existing.keyUnavailable || other.keyUnavailable) return 'keyUnavailable'
+    return buildLlmSettingUpdates(existing, data, kind)
   } catch {
     return null
   }
@@ -122,6 +123,8 @@ export async function testLlmConnection(
   if (!admin.ok) return admin
   const t = await getT()
   const config = parseModel(input)
+  if (config === 'keyUnavailable')
+    return { ok: false, error: t('err.llmKeyUnavailable') }
   if (!config) return { ok: false, error: t('err.llmConfigInvalid') }
   const error = modelError(input.kind, config)
   if (error) return { ok: false, error: t(error) }
@@ -181,10 +184,18 @@ export async function updateLlmSettings(
   const admin = await requireAdminUser()
   if (!admin.ok) return admin
   const config = parseModel(input)
+  if (config === 'keyUnavailable')
+    return { ok: false, error: t('err.llmKeyUnavailable') }
   if (!config) return { ok: false, error: t('err.llmConfigInvalid') }
   const error = modelError(input.kind, config)
   if (config.enabled && error) return { ok: false, error: t(error) }
-  setSettings(modelSettings(input.kind, config))
+  let entries: [string, string][]
+  try {
+    entries = modelSettings(input.kind, config)
+  } catch {
+    return { ok: false, error: t('err.llmKeyUnavailable') }
+  }
+  setSettings(entries)
   revalidatePath('/admin')
   return { ok: true, config: toPublicLlmConfig(config) }
 }
@@ -196,6 +207,8 @@ export async function discoverLlmModels(
   const admin = await requireAdminUser()
   if (!admin.ok) return admin
   const config = parseModel(input)
+  if (config === 'keyUnavailable')
+    return { ok: false, error: t('err.llmKeyUnavailable') }
   if (!config) return { ok: false, error: t('err.llmConfigInvalid') }
   try {
     const models = await fetchLlmModels(config, input.kind)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -15,6 +15,7 @@ import {
   type Locator,
   type Page,
 } from 'playwright-core'
+import { encryptApiKey, decryptApiKey } from '../lib/llm/credentials'
 import { STEP } from '../lib/heatmap'
 
 let browser: Browser
@@ -29,6 +30,7 @@ before(
   async () => {
     const dir = await mkdtemp(join(tmpdir(), 'goeat-browser-'))
     process.env.DATA_DIR = dir
+    process.env.LLM_ENCRYPTION_KEY = randomBytes(32).toString('hex')
     process.env.AUTH_SECRET = randomUUID()
     const { signSession } = await import('../lib/auth/session')
     const server = spawn(
@@ -185,11 +187,19 @@ test('菜名生成与截图共用文本模型，封面独立调用，失败可�
   for (const [key, value] of Object.entries({
     baseUrl: 'http://127.0.0.1:' + address.port,
     model: 'text',
-    apiKey: 'sample-text-key',
+    encryptedApiKey: encryptApiKey(
+      'text',
+      'http://127.0.0.1:' + address.port,
+      'sample-text-key',
+    ),
     'image.provider': 'compatible',
     'image.model': 'gemini-nano-banana-3',
     'image.baseUrl': 'http://127.0.0.1:' + address.port + '/cover',
-    'image.apiKey': 'sample-cover-key',
+    'image.encryptedApiKey': encryptApiKey(
+      'image',
+      'http://127.0.0.1:' + address.port + '/cover',
+      'sample-cover-key',
+    ),
     'image.allowPrivateNetwork': '1',
     'image.enabled': '1',
     allowPrivateNetwork: '1',
@@ -247,7 +257,10 @@ test('菜名生成与截图共用文本模型，封面独立调用，失败可�
   await progress.waitFor()
   await button(page, '切换为网格').click()
   await progress.waitFor()
-  const startedAt = db.prepare('SELECT started_at FROM dish_cover_jobs').pluck().get() as number
+  const startedAt = db
+    .prepare('SELECT started_at FROM dish_cover_jobs')
+    .pluck()
+    .get() as number
   await page.clock.setFixedTime(new Date((startedAt + 10) * 1000))
   await page.reload()
   await progress.waitFor()
@@ -339,8 +352,26 @@ test('AI 设置独立保存文本和生图供应商，切换地址时清空输�
     ).value
   assert.equal(value('provider'), 'deepseek')
   assert.equal(value('image.provider'), 'gemini')
-  assert.equal(value('apiKey'), 'fake-text-secret')
-  assert.equal(value('image.apiKey'), 'fake-image-secret')
+  assert.equal(
+    db
+      .prepare(
+        "SELECT 1 FROM settings WHERE key IN ('llm.apiKey','llm.image.apiKey')",
+      )
+      .get(),
+    undefined,
+  )
+  assert.equal(
+    decryptApiKey('text', value('baseUrl'), value('encryptedApiKey')),
+    'fake-text-secret',
+  )
+  assert.equal(
+    decryptApiKey(
+      'image',
+      value('image.baseUrl'),
+      value('image.encryptedApiKey'),
+    ),
+    'fake-image-secret',
+  )
   assert.equal(value('image.model'), 'gemini-nano-banana-3')
   assert.equal(
     await page.evaluate(
@@ -359,10 +390,17 @@ test('AI 设置独立保存文本和生图供应商，切换地址时清空输�
   await text.getByRole('switch', { name: '启用文本模型' }).click()
   await text.getByRole('button', { name: '保存设置' }).click()
   await text.getByText('已保存', { exact: true }).waitFor()
-  assert.equal(value('apiKey'), '')
+  assert.equal(value('encryptedApiKey'), '')
   assert.equal(value('enabled'), '0')
   assert.equal(value('image.enabled'), '1')
-  assert.equal(value('image.apiKey'), 'fake-image-secret')
+  assert.equal(
+    decryptApiKey(
+      'image',
+      value('image.baseUrl'),
+      value('image.encryptedApiKey'),
+    ),
+    'fake-image-secret',
+  )
 })
 
 test('菜单上传中重开仍禁止重复提交，并显示完成结果', async (t) => {

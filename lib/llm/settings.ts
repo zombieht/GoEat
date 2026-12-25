@@ -1,4 +1,5 @@
 import 'server-only'
+import { decryptApiKey, encryptApiKey } from './credentials'
 import { getSettingsMap } from '@/lib/settings'
 import {
   IMAGE_DEFAULTS,
@@ -30,19 +31,33 @@ function providerFor(
 export function readModelConfig(
   kind: ModelKind,
   values: ReadonlyMap<string, string> = getSettingsMap(),
-): StoredLlmConfig {
+) {
   const prefix = kind === 'image' ? 'llm.image.' : 'llm.'
   const get = (key: string) => values.get(prefix + key)
   const provider = providerFor(get('provider'), get('baseUrl'), kind)
   const defaults = LLM_DEFAULTS[provider]
+  let apiKey = ''
+  let keyUnavailable = false
+  try {
+    if (get('apiKey')) throw new Error('LLM_MIGRATION_REQUIRED')
+    apiKey = decryptApiKey(
+      kind,
+      get('baseUrl') || '',
+      get('encryptedApiKey') || '',
+    )
+  } catch {
+    // 不发送无法验证的凭据，也不能把读取失败当成管理员主动清空。
+    keyUnavailable = true
+  }
   return {
     provider,
     baseUrl: get('baseUrl') || defaults.baseUrl,
     model:
       get('model') ||
       (kind === 'image' ? IMAGE_DEFAULTS[provider] : defaults.model),
-    enabled: get('enabled') === '1',
-    apiKey: get('apiKey') || '',
+    enabled: !keyUnavailable && get('enabled') === '1',
+    apiKey,
+    keyUnavailable,
     allowPrivateNetwork: get('allowPrivateNetwork') === '1',
     ...(kind === 'text' && {
       generateEnabled: get('generateEnabled') !== '0',
@@ -76,7 +91,7 @@ export function modelSettings(
     ['provider', config.provider],
     ['model', config.model],
     ['baseUrl', config.baseUrl],
-    ['apiKey', config.apiKey],
+    ['encryptedApiKey', encryptApiKey(kind, config.baseUrl, config.apiKey)],
     ['enabled', config.enabled ? '1' : '0'],
     ['allowPrivateNetwork', config.allowPrivateNetwork ? '1' : '0'],
   ]
