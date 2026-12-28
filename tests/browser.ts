@@ -595,3 +595,103 @@ test('购物清单跨饭局同步家庭常备品，仅本餐加入待购，勾�
   await button(other, '取消家庭常备品').click()
   await progress('1 / 4')
 })
+
+test('手机首页直达点菜，别名搜索可跨分类，截止后可重新开放并保留菜单', async (t) => {
+  db.exec(`
+    INSERT INTO meals(id,date,dining_time,meal_type,order_deadline,status)
+    VALUES('ux',date('now','+8 hours'),unixepoch()+3600,'dinner',unixepoch()+600,'ordering');
+  `)
+  const page = await openPage(t, '/home')
+  await page.setViewportSize({ width: 390, height: 844 })
+  const entry = page.locator('.family-banner a[href^="/meals/ux"]')
+  await entry.waitFor()
+  await entry.click()
+  const search = page.getByRole('searchbox', { name: '搜索菜名、食材或标签' })
+  await search.waitFor()
+  const cards = page.locator('.dish-grid .order-add')
+  const fourth = await page.locator('.dish-grid > div').nth(3).boundingBox()
+  const nav = await page.locator('.kitchen-header nav').boundingBox()
+  assert.ok(fourth && nav && fourth.y + fourth.height <= nav.y)
+  assert.ok((await cards.first().boundingBox())!.height >= 44)
+  await button(page, '收藏').click()
+  await search.fill('番茄炒蛋')
+  await button(page, '在全部菜品中搜索').click()
+  assert.equal(await search.inputValue(), '番茄炒蛋')
+  await button(page, '点这道 西红柿炒鸡蛋').click()
+  await page.locator('.order-jump').click()
+  await page.getByRole('dialog').getByText('截止并开做').click()
+  const reopen = page.getByRole('button', { name: /重新开放点菜/ })
+  await reopen.waitFor()
+  await reopen.click()
+  await search.waitFor()
+  await page.locator('.order-jump').getByText('西红柿炒鸡蛋').waitFor()
+  await page.goto('/home')
+  await entry.getByText('查看菜单').waitFor()
+  await entry.click()
+  await page.waitForURL('**/meals/ux#who')
+  await page.locator('#who').getByText('西红柿炒鸡蛋').waitFor()
+})
+
+test('过期饭局补开后实际可点菜，窄屏与桌面无横向溢出', async (t) => {
+  db.exec(`
+    INSERT INTO meals(id,date,dining_time,meal_type,order_deadline,status)
+    VALUES('late',date('now','+8 hours'),unixepoch()+1800,'lunch',unixepoch()-60,'cooking');
+  `)
+  const page = await openPage(t, '/meals/late')
+  await page.getByRole('button', { name: /重新开放点菜/ }).click()
+  await page.getByRole('searchbox').waitFor()
+  const remaining = db
+    .prepare("SELECT order_deadline-unixepoch() FROM meals WHERE id='late'")
+    .pluck()
+    .get() as number
+  assert.ok(remaining > 870 && remaining <= 900)
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 812 })
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    )
+  }
+  await button(page, '点这道 西红柿炒鸡蛋').click()
+  await page.locator('#who').getByText('西红柿炒鸡蛋').waitFor()
+})
+
+test('普通成员没有补开入口，英文图册输入和清空后保留无障碍名称', async (t) => {
+  db.exec(`
+    INSERT INTO users(id,name,password_hash) VALUES('guest','Guest','x');
+    INSERT INTO meals(id,date,dining_time,meal_type,order_deadline,status)
+    VALUES('private',date('now','+8 hours'),unixepoch()+3600,'lunch',unixepoch()-60,'cooking');
+  `)
+  const { signSession } = await import('../lib/auth/session')
+  const token = await signSession({
+    userId: 'guest',
+    name: 'Guest',
+    isAdmin: false,
+  })
+  const page = await browser.newPage({
+    baseURL: url,
+    viewport: { width: 320, height: 760 },
+  })
+  t.after(() => page.close())
+  page.setDefaultTimeout(10000)
+  await page.context().addCookies([
+    { name: 'goeat_session', value: token, url },
+    { name: 'lang', value: 'en', url },
+  ])
+  await page.goto('/meals/private')
+  await page.getByText('Ordering ended').waitFor()
+  assert.equal(
+    await page.getByRole('button', { name: /Reopen orders/ }).count(),
+    0,
+  )
+  await page.goto('/cookbook')
+  const search = page.getByRole('searchbox', {
+    name: 'Search by dish, ingredient or tag',
+  })
+  await search.fill('番茄炒蛋')
+  await page.getByText('西红柿炒鸡蛋', { exact: true }).waitFor()
+  assert.equal(await search.inputValue(), '番茄炒蛋')
+  await button(page, 'Clear search').click()
+  assert.equal(await search.inputValue(), '')
+})

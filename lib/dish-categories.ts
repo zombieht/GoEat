@@ -1,3 +1,4 @@
+import { dishSearchText, dishSearchWords } from './dish-search'
 /**
  * 菜品分类 = 标签（dishes.tags）。这里放纯函数，服务端与客户端共用。
  * 不新建分类表：家里用的分类各不相同（荤素汤 / 苏帮菜 / 宝宝辅食…），标签最灵活。
@@ -118,10 +119,9 @@ export function matchDish(
   dish: { name: string; description?: string | null; tags: string[] | null },
   query: string,
 ): boolean {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return true
-  const hay = [dish.name, dish.description ?? '', ...(dish.tags ?? [])]
-    .join(' ')
-    .toLowerCase()
-  return words.every((w) => hay.includes(w))
+  const words = dishSearchWords(query)
+  const hay = dishSearchText(
+    [dish.name, dish.description, ...(dish.tags ?? [])].join(' '),
+  )
+  return words.every((word) => hay.includes(word))
 }

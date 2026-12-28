@@ -21,16 +21,18 @@ const DEFAULTS: Record<MealType, { dining: string; deadline: string }> = {
 export function CreateMealModal({
   today,
   tomorrow,
+  planTomorrow = false,
   onOpenChange,
 }: {
   today: string
   tomorrow: string
+  planTomorrow?: boolean
   onOpenChange: (open: boolean) => void
 }) {
   const router = useRouter()
   const t = useT()
   const [mealType, setMealType] = useState<MealType>('lunch')
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useState(planTomorrow ? tomorrow : today)
   const [dining, setDining] = useState(DEFAULTS.lunch.dining)
   const [deadline, setDeadline] = useState(DEFAULTS.lunch.deadline)
   const [error, setError] = useState('')

@@ -4,6 +4,7 @@ import { memo, useDeferredValue, useMemo, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { useT } from '@/components/i18n-provider'
 import { useDishPreferences } from './preferences'
+import { dishSearchText, dishSearchWords } from '@/lib/dish-search'
 import { tagStats } from '@/lib/dish-categories'
 import { cn } from '@/lib/utils'
 
@@ -29,17 +30,13 @@ export function useDishFilter<D extends Filterable>(dishes: D[]) {
       new Map(
         dishes.map((d) => [
           d.id,
-          [d.name, d.description, ...(d.tags ?? [])].join(' ').toLowerCase(),
+          dishSearchText([d.name, d.description, ...(d.tags ?? [])].join(' ')),
         ]),
       ),
     [dishes],
   )
   const filtered = useMemo(() => {
-    const words = deferredQuery
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean)
+    const words = dishSearchWords(deferredQuery)
     return dishes.filter(
       (d) =>
         (!tag || d.tags?.includes(tag)) &&
@@ -76,7 +73,7 @@ export const DishFilterBar = memo(function DishFilterBar({
   const t = useT()
   const prefs = useDishPreferences()
   // 菜少时没必要搜索/筛选，别给界面添噪音
-  const showSearch = total > 8
+  const showSearch = total > 0 || Boolean(query)
   const showChips = total > 0
 
   if (!showSearch && !showChips && !trailing) return null
@@ -86,7 +83,7 @@ export const DishFilterBar = memo(function DishFilterBar({
       {(showSearch || trailing) && (
         <div className="flex items-center gap-2">
           {showSearch && (
-            <label className="mf-inset flex h-10 min-w-0 flex-1 items-center gap-2 px-3.5 focus-within:ring-2 focus-within:ring-accent/50">
+            <div className="mf-inset flex h-10 min-w-0 flex-1 items-center gap-2 px-3.5 focus-within:ring-2 focus-within:ring-accent/50">
               <Search className="h-4 w-4 shrink-0 text-secondary/70" />
               <input
                 type="search"
@@ -95,7 +92,8 @@ export const DishFilterBar = memo(function DishFilterBar({
                 enterKeyHint="search"
                 value={query}
                 onChange={(e) => onQuery(e.target.value)}
-                placeholder={t('filter.searchPh', { n: total })}
+                aria-label={t('filter.searchLabel')}
+                placeholder={t('filter.searchPh')}
                 className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-secondary/70 sm:text-[15px] [&::-webkit-search-cancel-button]:hidden"
               />
               {query && (
@@ -103,12 +101,12 @@ export const DishFilterBar = memo(function DishFilterBar({
                   type="button"
                   onClick={() => onQuery('')}
                   aria-label={t('filter.clear')}
-                  className="-mr-1 flex h-6 w-6 items-center justify-center rounded-full bg-secondary/20 text-secondary"
+                  className="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary/20 text-secondary"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
-            </label>
+            </div>
           )}
           {trailing}
         </div>
@@ -169,24 +167,37 @@ export const DishFilterBar = memo(function DishFilterBar({
 export function NoMatch({
   tag,
   onReset,
+  onBroaden,
 }: {
   tag: string | null
   onReset: () => void
+  onBroaden?: () => void
 }) {
   const t = useT()
   return (
     <div className="mf-inset flex flex-col items-center gap-2 rounded-2xl p-6 text-center text-sm text-secondary">
-      {t(
-        tag === SAVED
-          ? 'filter.emptyFavorites'
-          : tag === FREQUENT
-            ? 'filter.emptyFrequent'
-            : 'filter.noMatch',
+      <p role="status">
+        {t(
+          tag === SAVED
+            ? 'filter.emptyFavorites'
+            : tag === FREQUENT
+              ? 'filter.emptyFrequent'
+              : 'filter.noMatch',
+        )}
+      </p>
+      {onBroaden && (
+        <button
+          type="button"
+          className="min-h-10 font-semibold text-accent"
+          onClick={onBroaden}
+        >
+          {t('filter.broaden')}
+        </button>
       )}
       <button
         type="button"
         onClick={onReset}
-        className="font-medium text-accent"
+        className="min-h-10 font-medium text-accent"
       >
         {t('filter.reset')}
       </button>

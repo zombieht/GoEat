@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { DishPreview } from './dish-list'
+import { dishSearchWords } from './dish-search'
 import { sortTagCounts } from './dish-categories'
 
 export type Filters = {
@@ -36,13 +37,16 @@ export function readPage(
     params.tag = filter.tag
     clauses.push('EXISTS (SELECT 1 FROM json_each(d.tags) WHERE value=@tag)')
   }
-  const words =
-    filter.query?.trim().toLowerCase().split(/\s+/).filter(Boolean) ?? []
+  const words = dishSearchWords(filter.query ?? '')
   if (words.length) {
     params.words = JSON.stringify(words)
     clauses.push(`NOT EXISTS (SELECT 1 FROM json_each(@words) AS word
-    WHERE instr(lower(d.name || ' ' || coalesce(d.description,'') || ' ' ||
-      coalesce((SELECT group_concat(value,' ') FROM json_each(d.tags)),'')),word.value)=0)`)
+      WHERE instr(goeat_search_text(d.name || ' ' || coalesce(d.description,'') || ' ' ||
+        coalesce((SELECT group_concat(value,' ') FROM json_each(d.tags)),'')), word.value)=0
+      AND instr(goeat_search_text(CASE WHEN d.recipe_card IS NOT NULL THEN
+        coalesce((SELECT group_concat(json_extract(value,'$.name'),' ')
+          FROM json_each(d.recipe_card,'$.ingredients')), '')
+        ELSE goeat_ingredients(coalesce(d.instructions,'')) END), word.value)=0)`)
   }
   let join = ''
   let sort = 'd.created_at DESC,d.id DESC'

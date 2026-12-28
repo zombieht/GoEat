@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { requireUser } from '@/lib/auth/user'
 import { getSettings } from '@/lib/settings'
+import { reopenDeadline } from '@/lib/meal-experience'
 import { getMealDetail } from '@/lib/meals'
 import { canRemoveDishForAll } from '@/lib/order-groups'
 import { fmtTime, fmtDateLabel, deadlineText, nowSec } from '@/lib/time'
@@ -49,8 +50,17 @@ export default async function MealDetailPage({
   const isCook = meal.cookId === me.id
   const canManage = me.isAdmin || meal.createdBy === me.id || isCook
   const canDelete = me.isAdmin || meal.createdBy === me.id
-  const orderingOpen =
-    meal.status === 'ordering' && nowSec() < meal.orderDeadline
+  const now = nowSec()
+  const orderingOpen = meal.status === 'ordering' && now < meal.orderDeadline
+  const reopenAt = reopenDeadline(meal, now)
+  const refreshAt =
+    reopenAt && meal.orderDeadline > now ? reopenAt : meal.diningTime
+  const reopenTime =
+    reopenAt === null
+      ? undefined
+      : meal.orderDeadline <= now && reopenAt < meal.diningTime
+        ? t('controls.extraTime')
+        : t('controls.until', { time: fmtTime(reopenAt, tz) })
 
   const activeDishes = orderingOpen ? getCatalog() : null
   const pickerMode = orderingOpen
@@ -61,8 +71,14 @@ export default async function MealDetailPage({
 
   return (
     <>
-      {!orderingOpen && <LiveSync view="detail" version={version} />}
-      <div className="mb-4 flex items-center justify-between">
+      {!orderingOpen && (
+        <LiveSync
+          view="detail"
+          version={version}
+          deadline={reopenAt ? refreshAt : undefined}
+        />
+      )}
+      <div className="meal-toolbar mb-4 flex items-center justify-between">
         <Link
           href="/meals"
           className="-ml-1 inline-flex items-center text-secondary"
@@ -80,7 +96,13 @@ export default async function MealDetailPage({
             {t('shopping.title')}
           </Link>
         )}
-        <Badge tone={status.tone}>{t(status.labelKey)}</Badge>
+        <Badge tone={status.tone}>
+          {t(
+            meal.status === 'ordering' && !orderingOpen
+              ? 'deadline.ended'
+              : status.labelKey,
+          )}
+        </Badge>
       </div>
 
       {/* 信息卡：吃什么时候 + 谁掌勺（认领按钮就在旁边） */}
@@ -109,7 +131,7 @@ export default async function MealDetailPage({
         </div>
 
         <div className="mt-4 space-y-3 border-t border-[rgba(var(--mf-shadow)/0.1)] pt-3.5 text-sm">
-          <div className="flex items-center gap-2 text-secondary">
+          <div className="meal-deadline flex items-center gap-2 text-secondary">
             <Timer className="h-4 w-4 shrink-0" />
             {meal.status === 'ordering'
               ? deadlineText(meal.orderDeadline, tz, t)
@@ -152,6 +174,7 @@ export default async function MealDetailPage({
         <OrderPanel
           key={meal.id}
           meal={meal}
+          deadlineTime={fmtTime(meal.orderDeadline, tz)}
           meName={me.name}
           canManage={canManage}
           canRemoveAll={canRemoveDishForAll(me, meal.cookId)}
@@ -165,7 +188,12 @@ export default async function MealDetailPage({
             <ReviewSection mealId={meal.id} reviews={reviews} meId={me.id} />
           )}
 
-          <MealManage meal={meal} canManage={canManage} canDelete={canDelete} />
+          <MealManage
+            meal={meal}
+            canManage={canManage}
+            canDelete={canDelete}
+            reopenTime={reopenTime}
+          />
         </OrderPanel>
       </DishPreferences>
     </>

@@ -6,14 +6,18 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { memo, useState } from 'react'
 import { ChevronLeft } from 'lucide-react'
-import { DishFilterBar, useDishFilter } from '@/components/dishes/dish-filter'
+import {
+  DishFilterBar,
+  NoMatch,
+  useDishFilter,
+} from '@/components/dishes/dish-filter'
 import { useLocale } from '@/components/i18n-provider'
 
 const ImageLightbox = dynamic(() =>
   import('@/components/ui/image-lightbox').then((m) => m.ImageLightbox),
 )
 
-type Entry = { id: string; name: string; tags: string[] }
+type Entry = { id: string; name: string; description: string; tags: string[] }
 
 const RecipeTile = memo(function RecipeTile({
   item,
@@ -89,7 +93,16 @@ export function Gallery({ entries }: { entries: Entry[] }) {
         ))}
       </div>
       {more}
-      {!filtered.length && <p>{zh ? '未找到菜谱' : 'No recipes found'}</p>}
+      {!filtered.length && (
+        <NoMatch
+          tag={query.trim() ? null : tag}
+          onBroaden={query.trim() && tag ? () => setTag(null) : undefined}
+          onReset={() => {
+            setQuery('')
+            setTag(null)
+          }}
+        />
+      )}
       {recipe && (
         <ImageLightbox
           src={'/recipes/' + recipe.id + '.webp'}
@@ -99,9 +112,7 @@ export function Gallery({ entries }: { entries: Entry[] }) {
           hasPrev={index > 0}
           hasNext={index + 1 < filtered.length}
           onPrev={() => setIndex((i) => Math.max(0, i - 1))}
-          onNext={() =>
-            setIndex((i) => Math.min(filtered.length - 1, i + 1))
-          }
+          onNext={() => setIndex((i) => Math.min(filtered.length - 1, i + 1))}
           onClose={() => setIndex(-1)}
         />
       )}

@@ -3,8 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
-import { meals } from '@/lib/db/schema'
+import { meals, type Meal } from '@/lib/db/schema'
 import { getCurrentUser } from '@/lib/auth/user'
+import { nowSec } from '@/lib/time'
+import { reopenDeadline } from '@/lib/meal-experience'
 import { getMeal } from '@/lib/meals'
 import { getT } from '@/lib/i18n/server'
 import { notifyMealInBackground } from '@/lib/notify/dispatch'
@@ -60,7 +62,8 @@ export async function toggleCook(id: string): Promise<ActionResult> {
 
 export async function setMealStatus(
   id: string,
-  status: 'ordering' | 'cooking' | 'done' | 'cancelled',
+  status: Meal['status'],
+  expectedStatus?: Meal['status'],
 ): Promise<ActionResult> {
   const t = await getT()
   const me = await getCurrentUser()
@@ -69,7 +72,26 @@ export async function setMealStatus(
   if (!meal) return { ok: false, error: t('err.mealNotFound') }
   const allowed = me.isAdmin || meal.createdBy === me.id || meal.cookId === me.id
   if (!allowed) return { ok: false, error: t('err.cookOrAdmin') }
-  db.update(meals).set({ status }).where(eq(meals.id, id)).run()
+  if (status === 'ordering') {
+    if (expectedStatus !== meal.status) {
+      return { ok: false, error: t('err.cannotReopen') }
+    }
+    const now = nowSec()
+    const deadline = reopenDeadline(meal, now)
+    if (deadline !== null) {
+      db.update(meals)
+        .set({ status, orderDeadline: deadline, deadlineReminded: false })
+        .where(eq(meals.id, id))
+        .run()
+    } else if (meal.status === 'cancelled' && meal.diningTime <= now) {
+      // 已开饭的历史饭局仍可恢复，但不再接受新点菜。
+      db.update(meals).set({ status: 'cooking' }).where(eq(meals.id, id)).run()
+    } else {
+      return { ok: false, error: t('err.cannotReopen') }
+    }
+  } else {
+    db.update(meals).set({ status }).where(eq(meals.id, id)).run()
+  }
   if (status === 'cooking' && meal.status === 'ordering')
     notifyMealInBackground('cooking', id)
   revalidatePath(`/meals/${id}`)

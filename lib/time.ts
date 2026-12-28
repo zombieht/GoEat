@@ -75,10 +75,11 @@ export function deadlineText(
 ): string {
   const now = nowSec()
   if (now >= deadlineSec) return t('deadline.ended')
-  const mins = Math.round((deadlineSec - now) / 60)
-  if (mins < 60) return t('deadline.minutes', { n: mins })
+  const mins = Math.ceil((deadlineSec - now) / 60)
+  const time = fmtTime(deadlineSec, tz)
+  if (mins < 60) return t('deadline.minutes', { n: mins, time })
   const hours = Math.round(mins / 60)
-  if (hours < 24) return t('deadline.hours', { n: hours })
+  if (hours < 24) return t('deadline.hours', { n: hours, time })
   const d = dayjs.unix(deadlineSec).tz(tz)
   return t('deadline.at', {
     date: t('date.md', { m: d.month() + 1, d: d.date() }),

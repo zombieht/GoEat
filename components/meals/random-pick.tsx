@@ -223,7 +223,7 @@ export function RandomPick({
           className="mf-inset flex h-10 shrink-0 items-center gap-1.5 px-3 text-sm font-medium text-accent"
         >
           <Dices className="h-[18px] w-[18px]" />
-          <span>{t('random.short')}</span>
+          <span className="max-[360px]:sr-only">{t('random.short')}</span>
         </button>
       </DialogTrigger>
       <DialogContent

@@ -1,4 +1,6 @@
 import Database from 'better-sqlite3'
+import { dishSearchText } from '../dish-search'
+import { ingredients } from '../shopping'
 
 function sleepSync(ms: number) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
@@ -18,7 +20,10 @@ export function openDatabase(path: string): Database.Database {
       sqlite.pragma('journal_mode = WAL')
       break
     } catch (error) {
-      if ((error as { code?: string }).code !== 'SQLITE_BUSY' || attempt >= 50) {
+      if (
+        (error as { code?: string }).code !== 'SQLITE_BUSY' ||
+        attempt >= 50
+      ) {
         sqlite.close()
         throw error
       }
@@ -27,6 +32,29 @@ export function openDatabase(path: string): Database.Database {
   }
   sqlite.pragma('foreign_keys = ON')
   // SQLite 的内置 lower 仅处理 ASCII，保持开放接口原有的 Unicode 搜索语义。
-  sqlite.function('goeat_lower', { deterministic: true }, (value: string) => value.toLowerCase())
+  sqlite.function('goeat_lower', { deterministic: true }, (value: string) =>
+    value.toLowerCase(),
+  )
+  // 只缓存当前连接最近解析的食材，避免分页计数和取数反复解析同一份菜谱。
+  const ingredientCache = new Map<string, string>()
+  sqlite.function('goeat_search_text', { deterministic: true }, dishSearchText)
+  sqlite.function(
+    'goeat_ingredients',
+    { deterministic: true },
+    (text: string) => {
+      const cached = ingredientCache.get(text)
+      if (cached !== undefined) return cached
+      const names = ingredients(text)
+        .map((item) => item.name)
+        .join(' ')
+      if (text.length <= 8192) {
+        if (ingredientCache.size >= 512) {
+          ingredientCache.delete(ingredientCache.keys().next().value!)
+        }
+        ingredientCache.set(text, names)
+      }
+      return names
+    },
+  )
   return sqlite
 }

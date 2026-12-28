@@ -22,6 +22,7 @@ import type { Meal } from '@/lib/db/schema'
 export function OrderPanel({
   meal,
   meName,
+  deadlineTime,
   canManage,
   canRemoveAll,
   initial,
@@ -33,6 +34,7 @@ export function OrderPanel({
 }: {
   meal: Meal
   meName: string
+  deadlineTime: string
   canManage: boolean
   canRemoveAll: boolean
   initial: OrderSummary
@@ -134,13 +136,19 @@ export function OrderPanel({
   const statusAction = canManage &&
     (meal.status === 'ordering' || meal.status === 'cooking') && (
       <div className="mt-4">
-        <StatusAction meal={meal} canManage={canManage} beforeClose={flushOrders} />
+        <StatusAction
+          meal={meal}
+          canManage={canManage}
+          beforeClose={flushOrders}
+        />
       </div>
     )
   const summaryList =
     dishGroups.length === 0 ? (
       <div className="mf-inset rounded-2xl p-5 text-center text-sm text-secondary">
-        {orderingOpen ? t('detail.noOrdersOpen') : t('detail.noOrdersClosed')}
+        {orderingOpen && activeDishes?.first.total
+          ? t('detail.noOrdersOpen')
+          : t('detail.noOrdersClosed')}
       </div>
     ) : (
       <OrderedDishes
@@ -189,6 +197,9 @@ export function OrderPanel({
                           .join(sep)}
                       </span>
                     </span>
+                    <span className="shrink-0 text-sm font-semibold text-accent">
+                      {t('detail.viewMenu')}
+                    </span>
                     <ChevronRight className="h-4 w-4 shrink-0 text-secondary/60" />
                   </button>
                 </DialogTrigger>
@@ -203,7 +214,7 @@ export function OrderPanel({
                 </DialogContent>
               </Dialog>
             )}
-            <h2 className="mb-2 text-base font-semibold text-ink">
+            <h2 className="max-[960px]:sr-only mb-2 text-base font-semibold text-ink">
               {t('detail.pick')}
               {myPickedCount > 0 && (
                 <span className="ml-1.5 text-sm font-normal text-accent">
@@ -214,6 +225,7 @@ export function OrderPanel({
             <OrderPicker
               mealId={mealId}
               mealType={mealType}
+              deadlineTime={deadlineTime}
               catalog={activeDishes}
               initialMode={initialPickerMode}
               deadline={deadline}

@@ -27,6 +27,7 @@ import { Card } from '@/components/ui/card'
 import { MealCard } from '@/components/meals/meal-card'
 import { CreateMealDialog } from '@/components/meals/create-meal-dialog'
 import { listPantry } from '@/lib/services/pantry'
+import { homeMealAction, URGENT_WINDOW_SECONDS } from '@/lib/meal-experience'
 import { expiryState } from '@/lib/pantry'
 
 export const dynamic = 'force-dynamic'
@@ -123,8 +124,38 @@ export default async function HomePage() {
   const greeting = t(
     hour < 12 ? 'home.morning' : hour < 18 ? 'home.afternoon' : 'home.evening',
   )
+  const now = nowSec()
+  const todayMeals = upcomingMeals.filter((meal) => meal.date === today)
+  const actions = todayMeals.map((meal) => ({
+    meal,
+    action: homeMealAction(meal, me.id, summaries.get(meal.id)?.mine ?? 0, now),
+  }))
+  const featured =
+    actions.find(
+      ({ meal, action }) => action === 'cook' && meal.status === 'cooking',
+    ) ??
+    actions.find(({ action }) => action === 'urgent') ??
+    actions.find(({ action }) => action === 'order') ??
+    actions.find(({ action }) => action !== null)
+  const nextMeal = featured?.meal
+  const showMenu = featured?.action === 'cook' || featured?.action === 'menu'
+  const nextSummary = nextMeal && summaries.get(nextMeal.id)
+  const planTomorrow =
+    todayMeals.length > 0 && todayMeals.every((m) => m.status === 'done')
+  const displayMeals = nextMeal
+    ? [nextMeal, ...upcomingMeals.filter((m) => m.id !== nextMeal.id)]
+    : upcomingMeals
+  const nextChange = upcomingMeals
+    .filter((meal) => meal.status === 'ordering')
+    .flatMap((meal) => [
+      meal.orderDeadline - URGENT_WINDOW_SECONDS,
+      meal.orderDeadline,
+    ])
+    .concat(dayjs.tz(tomorrow, tz).unix())
+    .filter((time) => time > now)
+    .sort((a, b) => a - b)[0]
   const openMeals = upcomingMeals
-    .filter((m) => m.status === 'ordering' && m.orderDeadline > nowSec())
+    .filter((m) => m.status === 'ordering' && m.orderDeadline > now)
     .map((m) => ({
       id: m.id,
       label: [
@@ -150,7 +181,7 @@ export default async function HomePage() {
         fetchPriority="high"
       />
       <RestoreTab />
-      <LiveSync view="home" version={version} />
+      <LiveSync view="home" version={version} deadline={nextChange} />
       <section className="family-banner">
         <p className="flex items-center gap-2 text-sm font-medium">
           <CalendarDays size={16} />
@@ -164,14 +195,47 @@ export default async function HomePage() {
           {zh ? '！' : '!'}
         </h1>
         <p>
-          {t('home.sub', { family: s.familyName }).split('·').pop()?.trim()}
+          {nextMeal
+            ? [
+                nextMeal.title || t('meal.' + nextMeal.mealType),
+                fmtTime(nextMeal.diningTime, tz),
+                featured.action === 'urgent'
+                  ? t('home.closes', {
+                      time: fmtTime(nextMeal.orderDeadline, tz),
+                    })
+                  : nextSummary?.dishCount
+                    ? t('detail.summary', {
+                        p: nextSummary.participants,
+                        d: nextSummary.dishCount,
+                      })
+                    : t('mealcard.noOrders'),
+              ].join(' · ')
+            : t('home.sub', { family: s.familyName }).split('·').pop()?.trim()}
         </p>
-        <CreateMealDialog today={today} tomorrow={tomorrow}>
-          <Button className="mt-5">
-            <Plus size={18} />
-            {t('home.openMeal')}
-          </Button>
-        </CreateMealDialog>
+        <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-5">
+          {nextMeal && (
+            <Button asChild className="rounded-full px-4">
+              <Link href={'/meals/' + nextMeal.id + (showMenu ? '#who' : '')}>
+                {showMenu
+                  ? t('home.menu')
+                  : t('home.orderMeal', {
+                      meal: t('meal.' + nextMeal.mealType),
+                    })}
+                <ArrowRight size={17} />
+              </Link>
+            </Button>
+          )}
+          <CreateMealDialog
+            today={today}
+            tomorrow={tomorrow}
+            planTomorrow={planTomorrow}
+          >
+            <Button variant={nextMeal ? 'ghost' : 'primary'} className="px-3">
+              <Plus size={18} />
+              {t(planTomorrow ? 'home.planTomorrow' : 'home.openMeal')}
+            </Button>
+          </CreateMealDialog>
+        </div>
       </section>
 
       {expiring.length > 0 && (
@@ -219,7 +283,7 @@ export default async function HomePage() {
             </Card>
           ) : (
             <div className="space-y-3">
-              {upcomingMeals.map((m) => (
+              {displayMeals.map((m) => (
                 <MealCard
                   key={m.id}
                   meal={m}

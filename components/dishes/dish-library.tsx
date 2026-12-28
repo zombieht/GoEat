@@ -153,7 +153,8 @@ export function DishLibrary({
 
       {empty && catalog.first.total > 0 ? (
         <NoMatch
-          tag={query ? null : tag}
+          tag={query.trim() ? null : tag}
+          onBroaden={query.trim() && tag ? () => setTag(null) : undefined}
           onReset={() => {
             setQuery('')
             setTag(null)

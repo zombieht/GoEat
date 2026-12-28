@@ -33,3 +33,13 @@ test('matchDish searches name, description and tags with AND semantics', () => {
   assert.ok(matchDish(d, '麻辣'))
   assert.ok(!matchDish(d, '牛肉 汤'))
 })
+
+test('图册搜索兼容别名、全角字符和短词', () => {
+  const dish = { name: '番茄炒蛋', tags: ['HOME'] }
+  for (const query of ['西红柿炒鸡蛋', '番茄', '鸡蛋番茄', 'ＨＯＭＥ 西红柿']) {
+    assert.ok(matchDish(dish, query), query)
+  }
+  assert.ok(matchDish({ name: '手撕包菜', tags: null }, '卷心菜'))
+  assert.ok(matchDish({ name: '酸辣土豆丝', tags: null }, '洋芋丝'))
+  assert.ok(!matchDish(dish, '番茄 土豆'))
+})

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { join } from 'node:path'
-import Database from 'better-sqlite3'
+import { openDatabase } from '../lib/db/open'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { readCatalog, readPage } from '../lib/catalog-page'
 import { createViewCache } from '../lib/view-cache'
 
 function fixture() {
-  const sqlite = new Database(':memory:')
+  const sqlite = openDatabase(':memory:')
   migrate(drizzle(sqlite), { migrationsFolder: join(process.cwd(), 'drizzle') })
   const insert = sqlite.prepare(
     'INSERT INTO dishes(id,name,tags,description,status,created_at) VALUES(?,?,?,?,?,123)',
@@ -80,4 +80,31 @@ test('页面缓存按成员隔离，在版本、容量或有效期变化时重�
   assert.equal(cache('bob', '0', read), 5)
   const expired = createViewCache(1, 0)
   assert.notEqual(expired('a', '0', read), expired('a', '0', read))
+})
+
+test('菜名别称、菜谱食材与多词筛选共用同一分页范围', (t) => {
+  const db = fixture()
+  t.after(() => db.close())
+  db.exec(`
+    UPDATE dishes SET name='西红柿炒鸡蛋',instructions='食材：洋芋 50 克' WHERE id='02';
+    UPDATE dishes SET name='番茄炒蛋',recipe_card='{"ingredients":[{"name":"马铃薯"}]}' WHERE id='03';
+    UPDATE dishes SET name='番茄炒蛋' WHERE id='74';
+  `)
+  for (const query of [
+    '番茄炒蛋',
+    '西红柿炒鸡蛋',
+    '鸡蛋番茄',
+    '土豆',
+    '番茄 洋芋',
+  ]) {
+    const result = readPage(db, { query }, 1, 1)
+    assert.equal(result.total, 2, query)
+    assert.deepEqual(
+      result.items.map((item) => item.id),
+      ['02'],
+    )
+  }
+  assert.equal(readPage(db, { query: '番茄炒蛋', tag: '汤' }).total, 1)
+  assert.equal(readPage(db, { query: '番茄炒蛋', archived: true }).total, 1)
+  assert.equal(readPage(db, { query: '番茄炒蛋', ids: ['01'] }).total, 0)
 })

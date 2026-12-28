@@ -74,7 +74,13 @@ export async function MealCard({
             <span className="truncate font-semibold tracking-title text-ink">
               {meal.title || t('meal.' + meal.mealType)}
             </span>
-            <Badge tone={status.tone}>{t(status.labelKey)}</Badge>
+            <Badge tone={status.tone}>
+              {t(
+                meal.status === 'ordering' && !open
+                  ? 'deadline.ended'
+                  : status.labelKey,
+              )}
+            </Badge>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-secondary">
             <span className="inline-flex items-center gap-1">

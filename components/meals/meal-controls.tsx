@@ -2,7 +2,14 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChefHat, CookingPot, CheckCircle2, X, Trash2, Undo2 } from 'lucide-react'
+import {
+  ChefHat,
+  CookingPot,
+  CheckCircle2,
+  X,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useToast } from '@/components/ui/toast'
@@ -100,26 +107,62 @@ export function MealManage({
   meal,
   canManage,
   canDelete,
+  reopenTime,
 }: {
   meal: Meal
   canManage: boolean
   canDelete: boolean
+  reopenTime?: string
 }) {
   const t = useT()
   const zh = useLocale() === 'zh'
   const toast = useToast()
   const { pending, run, router } = useRun()
-  const [confirmAction, setConfirmAction] = useState<'cancel' | 'delete' | null>(
-    null,
-  )
+  const [confirmAction, setConfirmAction] = useState<
+    'cancel' | 'delete' | null
+  >(null)
   const canCancel =
     canManage && (meal.status === 'ordering' || meal.status === 'cooking')
-  const canReopen = canManage && meal.status === 'cancelled'
+  const canReopen =
+    canManage && (meal.status === 'cancelled' || Boolean(reopenTime))
   if (!canCancel && !canReopen && !canDelete) return null
 
   return (
     <>
-      <div className="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-secondary">
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-secondary">
+        {canReopen && (
+          <button
+            type="button"
+            className="mf-tonal mf-pressable inline-flex min-h-11 w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl px-3 py-2 font-semibold text-accent"
+            disabled={pending}
+            onClick={() =>
+              run(async () => {
+                const result = await setMealStatus(
+                  meal.id,
+                  'ordering',
+                  meal.status,
+                )
+                if (!result.ok) toast.error(result.error)
+                else
+                  toast.success(
+                    t(reopenTime ? 'controls.reopened' : 'controls.restored'),
+                  )
+              })
+            }
+          >
+            <Undo2 className="h-4 w-4" />
+            {t(
+              meal.status === 'cancelled'
+                ? 'controls.reopen'
+                : 'controls.reopenOrder',
+            )}
+            {reopenTime && (
+              <span className="text-xs font-normal text-secondary">
+                {reopenTime}
+              </span>
+            )}
+          </button>
+        )}
         {canCancel && (
           <button
             type="button"
@@ -128,22 +171,6 @@ export function MealManage({
           >
             <X className="h-4 w-4" />
             {t('controls.cancelMeal')}
-          </button>
-        )}
-        {canReopen && (
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 py-2"
-            disabled={pending}
-            onClick={() =>
-              run(async () => {
-                await setMealStatus(meal.id, 'ordering')
-                toast.success(zh ? '已恢复点菜' : 'Meal reopened')
-              })
-            }
-          >
-            <Undo2 className="h-4 w-4" />
-            {t('controls.reopen')}
           </button>
         )}
         {canDelete && (

@@ -12,6 +12,7 @@ import {
   useCallback,
   memo,
 } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Check, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -51,8 +52,10 @@ export function OrderPicker({
   deadline,
   recentDishIds,
   mealType,
+  deadlineTime,
 }: {
   mealId: string
+  deadlineTime: string
   mealType: 'breakfast' | 'lunch' | 'dinner'
   catalog: Catalog
   initialMode?: ViewMode
@@ -190,13 +193,24 @@ export function OrderPicker({
     return (
       <p className="mf-inset rounded-2xl p-4 text-center text-sm text-secondary">
         {t('picker.empty')}
+        <Link href="/dishes" className="mt-2 block font-semibold text-accent">
+          {t('nav.dishes')}
+        </Link>
       </p>
     )
   }
 
   return (
     <div className="dish-browser">
-      <div className="sticky top-0 z-20 -mx-4 mb-3 bg-base px-4 pb-3 pt-2">
+      <div className="sticky top-0 z-20 -mx-4 mb-1 bg-base px-4 pb-2 pt-2 min-[960px]:mb-3 min-[960px]:pb-3">
+        <div className="mb-2 flex items-center justify-between text-sm min-[960px]:hidden">
+          <span className="font-semibold text-ink">
+            {t('meal.' + mealType)} · {t('home.closes', { time: deadlineTime })}
+          </span>
+          <span className="text-accent" role="status">
+            {t('detail.mine', { n: pickedIds.size })}
+          </span>
+        </div>
         <DishFilterBar
           query={query}
           onQuery={setQuery}
@@ -224,7 +238,8 @@ export function OrderPicker({
 
       {empty ? (
         <NoMatch
-          tag={query ? null : tag}
+          tag={query.trim() ? null : tag}
+          onBroaden={query.trim() && tag ? () => setTag(null) : undefined}
           onReset={() => {
             setQuery('')
             setTag(null)

@@ -13,10 +13,12 @@ export function CreateMealDialog({
   children,
   today,
   tomorrow,
+  planTomorrow = false,
 }: {
   children: React.ReactNode
   today: string
   tomorrow: string
+  planTomorrow?: boolean
 }) {
   const [open, setOpen] = useState(false)
 
@@ -27,6 +29,7 @@ export function CreateMealDialog({
         <CreateMealModal
           today={today}
           tomorrow={tomorrow}
+          planTomorrow={planTomorrow}
           onOpenChange={setOpen}
         />
       )}

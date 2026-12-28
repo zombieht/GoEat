@@ -124,7 +124,7 @@ a[href] {
 .family-banner :is(h1, p) {
   max-width: 42%;
 }
-.family-banner button {
+.family-banner :is(button, a) {
   border-radius: 99px;
 }
 .home-columns {
@@ -288,6 +288,36 @@ a[href] {
   .kitchen-content {
     padding: 16px 0 calc(104px + env(safe-area-inset-bottom));
   }
+  .kitchen-content:has(.order-layout) {
+    padding-top: 10px;
+  }
+  .kitchen-content:has(.order-layout) .meal-toolbar {
+    margin-bottom: 8px;
+  }
+  .kitchen-content:has(.order-layout) .meal-head {
+    margin-bottom: 4px;
+    padding: 10px 14px;
+  }
+  .kitchen-content:has(.order-layout) .meal-head > div:first-child > img {
+    width: 48px;
+  }
+  .kitchen-content:has(.order-layout) .meal-head > div + div {
+    border: 0;
+    margin: 6px 0 0;
+    padding: 0;
+  }
+  /* 手机端的截止时刻随选菜工具栏吸顶。 */
+  .kitchen-content:has(.order-layout .dish-browser) .meal-deadline {
+    display: none;
+  }
+  .order-add {
+    width: 44px;
+    height: 44px;
+  }
+  .dish-grid .order-add {
+    right: 6px;
+    bottom: 48px;
+  }
   .kitchen-content:has(.order-jump) {
     padding-bottom: calc(176px + env(safe-area-inset-bottom));
   }
@@ -330,8 +360,7 @@ a[href] {
   .family-banner p {
     font-size: 13px;
   }
-  .family-banner button {
-    margin-top: 12px;
+  .family-banner :is(button, a) {
     height: 38px;
   }
   .home-title h2 {
