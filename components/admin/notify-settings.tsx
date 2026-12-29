@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 import { Bell, BellOff, Plus, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,13 +18,13 @@ import {
   testNotifyChannel,
   updateNotifyConfig,
 } from '@/lib/actions/notify'
+import type { PublicNotifyChannel } from '@/lib/notify/credentials'
 import {
   NOTIFY_CHANNEL_TYPES,
   NOTIFY_EVENTS,
   type NotifyChannelType,
   type NotifyEvent,
 } from '@/lib/notify/events'
-import type { NotifyChannel } from '@/lib/db/schema'
 
 const URL_PH: Record<NotifyChannelType, string> = {
   wecom: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…',
@@ -60,22 +61,33 @@ function ChannelDialog({
   channel,
   onClose,
 }: {
-  channel: NotifyChannel | null
+  channel: PublicNotifyChannel | null
   onClose: () => void
 }) {
+  const router = useRouter()
   const t = useT()
   const [type, setType] = useState<NotifyChannelType>(channel?.type ?? 'wecom')
   const [name, setName] = useState(channel?.name ?? '')
-  const [url, setUrl] = useState(channel?.url ?? '')
+  // 已保存渠道的地址经加密且脱敏，留空表示保留原地址。
+  const [url, setUrl] = useState('')
+  const [allowPrivateNetwork, setAllowPrivateNetwork] = useState(
+    channel?.allowPrivateNetwork ?? false,
+  )
   const [enabled, setEnabled] = useState(channel?.enabled ?? true)
-  const [events, setEvents] = useState<NotifyEvent[]>(channel?.events ?? [...NOTIFY_EVENTS])
+  const [events, setEvents] = useState<NotifyEvent[]>(
+    channel?.events ?? [...NOTIFY_EVENTS],
+  )
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [saving, startSaving] = useTransition()
   const [testing, startTesting] = useTransition()
   const [deleting, startDeleting] = useTransition()
 
+  const canSubmit = Boolean(url.trim()) || Boolean(channel?.urlConfigured)
+
   const toggleEvent = (e: NotifyEvent) =>
-    setEvents((cur) => (cur.includes(e) ? cur.filter((x) => x !== e) : [...cur, e]))
+    setEvents((cur) =>
+      cur.includes(e) ? cur.filter((x) => x !== e) : [...cur, e],
+    )
 
   const save = () =>
     startSaving(async () => {
@@ -83,26 +95,45 @@ function ChannelDialog({
         name: name.trim() || t(`notify.type.${type}`),
         type,
         url,
+        allowPrivateNetwork,
         enabled,
         events,
       })
-      if (res.ok) onClose()
-      else setMsg({ ok: false, text: res.error })
+      if (res.ok) {
+        onClose()
+        router.refresh()
+      } else {
+        setMsg({ ok: false, text: res.error })
+      }
     })
 
   const test = () =>
     startTesting(async () => {
       setMsg(null)
-      const res = await testNotifyChannel({ type, url })
-      setMsg(res.ok ? { ok: true, text: t('notify.testSent') } : { ok: false, text: res.error })
+      const res = await testNotifyChannel({
+        id: channel?.id ?? null,
+        type,
+        url,
+        allowPrivateNetwork,
+      })
+      setMsg(
+        res.ok
+          ? { ok: true, text: t('notify.testSent') }
+          : { ok: false, text: res.error },
+      )
+      if (channel?.id && !url.trim()) router.refresh()
     })
 
   const remove = () =>
     startDeleting(async () => {
       if (!channel) return
       const res = await deleteNotifyChannel(channel.id)
-      if (res.ok) onClose()
-      else setMsg({ ok: false, text: res.error })
+      if (res.ok) {
+        onClose()
+        router.refresh()
+      } else {
+        setMsg({ ok: false, text: res.error })
+      }
     })
 
   return (
@@ -121,18 +152,48 @@ function ChannelDialog({
                 </Chip>
               ))}
             </div>
-            <p className="mt-1.5 text-xs text-secondary">{t(`notify.hint.${type}`)}</p>
+            <p className="mt-1.5 text-xs text-secondary">
+              {t(`notify.hint.${type}`)}
+            </p>
           </div>
 
           <div>
             <Label htmlFor="notify-url">{t('notify.url')}</Label>
             <Input
               id="notify-url"
+              type="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder={URL_PH[type]}
+              placeholder={
+                channel?.urlConfigured ? t('notify.urlKeepPh') : URL_PH[type]
+              }
               autoCapitalize="none"
               spellCheck={false}
+            />
+            {channel?.urlUnavailable ? (
+              <p className="mt-1.5 text-xs text-danger">
+                {t('notify.urlUnavailable')}
+              </p>
+            ) : (
+              channel?.urlMask && (
+                <p className="mt-1.5 truncate text-xs text-secondary">
+                  {t('notify.urlSaved', { host: channel.urlMask })}
+                </p>
+              )
+            )}
+          </div>
+
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[15px] text-ink">{t('notify.allowPrivate')}</p>
+              <p className="mt-0.5 text-xs text-secondary">
+                {t('notify.allowPrivateDesc')}
+              </p>
+            </div>
+            <Switch
+              label={t('notify.allowPrivate')}
+              checked={allowPrivateNetwork}
+              onChange={setAllowPrivateNetwork}
             />
           </div>
 
@@ -151,7 +212,11 @@ function ChannelDialog({
             <Label>{t('notify.events')}</Label>
             <div className="flex flex-wrap gap-2">
               {NOTIFY_EVENTS.map((e) => (
-                <Chip key={e} active={events.includes(e)} onClick={() => toggleEvent(e)}>
+                <Chip
+                  key={e}
+                  active={events.includes(e)}
+                  onClick={() => toggleEvent(e)}
+                >
                   {t(`notify.event.${e}`)}
                 </Chip>
               ))}
@@ -160,11 +225,26 @@ function ChannelDialog({
 
           <div className="flex items-center justify-between">
             <p className="text-[15px] text-ink">{t('notify.enabled')}</p>
-            <Switch checked={enabled} onChange={setEnabled} />
+            <Switch
+              label={t('notify.enabled')}
+              checked={enabled}
+              onChange={setEnabled}
+            />
           </div>
 
+          {channel?.lastError && (
+            <p className="rounded-xl bg-danger/10 px-3 py-2 text-xs text-danger">
+              {t('notify.lastError', { reason: channel.lastError })}
+            </p>
+          )}
+
           {msg && (
-            <p className={`text-sm ${msg.ok ? 'text-accent' : 'text-danger'}`}>{msg.text}</p>
+            <p
+              role="status"
+              className={`text-sm ${msg.ok ? 'text-accent' : 'text-danger'}`}
+            >
+              {msg.text}
+            </p>
           )}
 
           <div className="flex gap-2">
@@ -179,11 +259,21 @@ function ChannelDialog({
                 <Trash2 className="h-4 w-4" />
               </Button>
             )}
-            <Button variant="secondary" loading={testing} disabled={!url} onClick={test}>
+            <Button
+              variant="secondary"
+              loading={testing}
+              disabled={!canSubmit}
+              onClick={test}
+            >
               <Send className="h-4 w-4" />
               {t('notify.test')}
             </Button>
-            <Button className="flex-1" loading={saving} disabled={!url} onClick={save}>
+            <Button
+              className="flex-1"
+              loading={saving}
+              disabled={!canSubmit}
+              onClick={save}
+            >
               {t('common.save')}
             </Button>
           </div>
@@ -197,11 +287,13 @@ export function NotifySettings({
   channels,
   config,
 }: {
-  channels: NotifyChannel[]
+  channels: PublicNotifyChannel[]
   config: { baseUrl: string; deadlineMinutes: number; locale: 'zh' | 'en' }
 }) {
   const t = useT()
-  const [editing, setEditing] = useState<NotifyChannel | 'new' | null>(null)
+  const [editing, setEditing] = useState<PublicNotifyChannel | 'new' | null>(
+    null,
+  )
   const [baseUrl, setBaseUrl] = useState(config.baseUrl)
   const [minutes, setMinutes] = useState(String(config.deadlineMinutes))
   const [locale, setLocale] = useState(config.locale)
@@ -223,23 +315,44 @@ export function NotifySettings({
     <div className="space-y-3">
       {channels.length > 0 && (
         <List>
-          {channels.map((c) => (
-            <Row
-              key={c.id}
-              onClick={() => setEditing(c)}
-              leading={
-                <IconChip tone={c.enabled ? 'accent' : 'neutral'}>
-                  {c.enabled ? <Bell /> : <BellOff />}
-                </IconChip>
-              }
-              title={c.name}
-              subtitle={[
-                t(`notify.type.${c.type}`),
-                c.events.map((e) => t(`notify.event.${e}`)).join(t('common.listSep')) ||
-                  t('notify.noEvents'),
-              ].join(' · ')}
-            />
-          ))}
+          {channels.map((c) => {
+            const statusText = c.urlUnavailable
+              ? t('notify.statusKeyMissing')
+              : c.lastError
+                ? t('notify.statusFailed', { reason: c.lastError })
+                : c.lastSentAt
+                  ? t('notify.statusOk')
+                  : null
+            return (
+              <Row
+                key={c.id}
+                onClick={() => setEditing(c)}
+                leading={
+                  <IconChip
+                    tone={
+                      c.urlUnavailable || c.lastError
+                        ? 'danger'
+                        : c.enabled
+                          ? 'accent'
+                          : 'neutral'
+                    }
+                  >
+                    {c.enabled ? <Bell /> : <BellOff />}
+                  </IconChip>
+                }
+                title={c.name}
+                subtitle={[
+                  t(`notify.type.${c.type}`),
+                  c.events
+                    .map((e) => t(`notify.event.${e}`))
+                    .join(t('common.listSep')) || t('notify.noEvents'),
+                  statusText,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              />
+            )
+          })}
         </List>
       )}
       <Button variant="tonal" size="sm" onClick={() => setEditing('new')}>
@@ -258,7 +371,9 @@ export function NotifySettings({
             autoCapitalize="none"
             spellCheck={false}
           />
-          <p className="mt-1.5 text-xs text-secondary">{t('notify.baseUrlDesc')}</p>
+          <p className="mt-1.5 text-xs text-secondary">
+            {t('notify.baseUrlDesc')}
+          </p>
         </div>
         <div>
           <Label htmlFor="notify-minutes">{t('notify.deadlineMinutes')}</Label>

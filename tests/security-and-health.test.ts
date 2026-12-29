@@ -45,7 +45,7 @@ test('全局安全响应头与静态缓存规则并存', async () => {
   const global = rules.find((rule) => rule.source === '/:path*')
   assert.ok(global)
   const headers = new Headers(
-    global.headers.map(({ key, value }) => [key, value]),
+    global.headers.map(({ key, value }): [string, string] => [key, value]),
   )
   assert.equal(headers.get('X-Content-Type-Options'), 'nosniff')
   assert.equal(headers.get('Referrer-Policy'), 'same-origin')

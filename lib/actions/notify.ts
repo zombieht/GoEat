@@ -8,9 +8,14 @@ import { notifyChannels } from '@/lib/db/schema'
 import { getCurrentUser } from '@/lib/auth/user'
 import { setSettings, getSettings } from '@/lib/settings'
 import { getT } from '@/lib/i18n/server'
+import {
+  encryptChannelUrl,
+  resolveChannelUrl,
+  validateChannelEndpoint,
+} from '@/lib/notify/credentials'
 import { NOTIFY_CHANNEL_TYPES, NOTIFY_EVENTS } from '@/lib/notify/events'
 import { validChannelUrl } from '@/lib/notify/format'
-import { sendToChannel } from '@/lib/notify/dispatch'
+import { recordChannelResult, sendToChannel } from '@/lib/notify/dispatch'
 import { getNotifyConfig, NOTIFY_SETTING_KEYS } from '@/lib/notify/settings'
 import { fmtTime, nowSec, todayLocal } from '@/lib/time'
 
@@ -27,14 +32,15 @@ async function guard(): Promise<ActionResult> {
 const channelSchema = z.object({
   name: z.string().trim().min(1).max(20),
   type: z.enum(NOTIFY_CHANNEL_TYPES),
-  url: z.string().trim().min(1).max(1000),
+  url: z.string().trim().max(1000),
+  allowPrivateNetwork: z.boolean().default(false),
   enabled: z.boolean(),
   events: z.array(z.enum(NOTIFY_EVENTS)).max(NOTIFY_EVENTS.length),
 })
 
-export type ChannelInput = z.infer<typeof channelSchema>
+export type ChannelInput = z.input<typeof channelSchema>
 
-/** 新增或修改渠道（id 为空 = 新增） */
+/** 新增或修改渠道（id 为空 = 新增；编辑时 url 留空表示保留原加密地址） */
 export async function saveNotifyChannel(
   id: string | null,
   input: ChannelInput,
@@ -44,11 +50,110 @@ export async function saveNotifyChannel(
   const t = await getT()
   const parsed = channelSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: t('notify.err.invalid') }
-  const url = validChannelUrl(parsed.data.url)
-  if (!url) return { ok: false, error: t('notify.err.url') }
-  const values = { ...parsed.data, url, events: [...new Set(parsed.data.events)] }
-  if (id) db.update(notifyChannels).set(values).where(eq(notifyChannels.id, id)).run()
-  else db.insert(notifyChannels).values(values).run()
+
+  const { name, type, url: rawUrl, allowPrivateNetwork, enabled } = parsed.data
+  const events = [...new Set(parsed.data.events)]
+
+  if (id) {
+    const existing = db
+      .select()
+      .from(notifyChannels)
+      .where(eq(notifyChannels.id, id))
+      .get()
+    if (!existing) return { ok: false, error: t('notify.err.invalid') }
+
+    let encryptedUrl = existing.encryptedUrl
+    let clearLastError = false
+    if (rawUrl) {
+      const checked = validateChannelEndpoint(rawUrl, allowPrivateNetwork)
+      if (!checked.ok) {
+        return {
+          ok: false,
+          error: t(
+            checked.code === 'unsafe' ? 'notify.err.unsafeUrl' : 'notify.err.url',
+          ),
+        }
+      }
+      try {
+        encryptedUrl = encryptChannelUrl(id, checked.url)
+      } catch {
+        return { ok: false, error: t('err.llmKeyUnavailable') }
+      }
+      clearLastError = true
+    } else {
+      // 未输入新地址时，校验已有地址是否满足新的安全开关要求。
+      const resolved = resolveChannelUrl(existing)
+      if (!resolved.ok) {
+        return {
+          ok: false,
+          error: t(
+            resolved.unavailable ? 'err.llmKeyUnavailable' : 'notify.err.url',
+          ),
+        }
+      }
+      const checked = validateChannelEndpoint(resolved.url, allowPrivateNetwork)
+      if (!checked.ok) {
+        return {
+          ok: false,
+          error: t(
+            checked.code === 'unsafe' ? 'notify.err.unsafeUrl' : 'notify.err.url',
+          ),
+        }
+      }
+      if (!encryptedUrl) {
+        try {
+          encryptedUrl = encryptChannelUrl(id, checked.url)
+        } catch {
+          return { ok: false, error: t('err.llmKeyUnavailable') }
+        }
+      }
+    }
+
+    db.update(notifyChannels)
+      .set({
+        name,
+        type,
+        url: '',
+        encryptedUrl,
+        allowPrivateNetwork,
+        enabled,
+        events,
+        ...(clearLastError ? { lastError: null } : {}),
+      })
+      .where(eq(notifyChannels.id, id))
+      .run()
+  } else {
+    if (!rawUrl) return { ok: false, error: t('notify.err.url') }
+    const checked = validateChannelEndpoint(rawUrl, allowPrivateNetwork)
+    if (!checked.ok) {
+      return {
+        ok: false,
+        error: t(
+          checked.code === 'unsafe' ? 'notify.err.unsafeUrl' : 'notify.err.url',
+        ),
+      }
+    }
+    const newId = crypto.randomUUID()
+    let encryptedUrl: string
+    try {
+      encryptedUrl = encryptChannelUrl(newId, checked.url)
+    } catch {
+      return { ok: false, error: t('err.llmKeyUnavailable') }
+    }
+    db.insert(notifyChannels)
+      .values({
+        id: newId,
+        name,
+        type,
+        url: '',
+        encryptedUrl,
+        allowPrivateNetwork,
+        enabled,
+        events,
+      })
+      .run()
+  }
+
   revalidatePath('/admin')
   return { ok: true }
 }
@@ -61,37 +166,79 @@ export async function deleteNotifyChannel(id: string): Promise<ActionResult> {
   return { ok: true }
 }
 
-/** 发一条测试消息（用当前表单里的类型和地址，不必先保存） */
+/** 发一条测试消息（支持填新地址测试，也支持对已保存渠道留空地址直接测试） */
 export async function testNotifyChannel(input: {
+  id?: string | null
   type: ChannelInput['type']
   url: string
+  allowPrivateNetwork?: boolean
 }): Promise<ActionResult> {
   const g = await guard()
   if (!g.ok) return g
   const t = await getT()
   if (!NOTIFY_CHANNEL_TYPES.includes(input.type))
     return { ok: false, error: t('notify.err.invalid') }
-  const url = validChannelUrl(input.url)
-  if (!url) return { ok: false, error: t('notify.err.url') }
+
+  const allowPrivateNetwork = Boolean(input.allowPrivateNetwork)
+  let targetUrl = input.url.trim()
+  if (!targetUrl && input.id) {
+    const existing = db
+      .select()
+      .from(notifyChannels)
+      .where(eq(notifyChannels.id, input.id))
+      .get()
+    if (!existing) return { ok: false, error: t('notify.err.invalid') }
+    const resolved = resolveChannelUrl(existing)
+    if (!resolved.ok) {
+      return {
+        ok: false,
+        error: t(
+          resolved.unavailable ? 'err.llmKeyUnavailable' : 'notify.err.url',
+        ),
+      }
+    }
+    targetUrl = resolved.url
+  }
+
+  const checked = validateChannelEndpoint(targetUrl, allowPrivateNetwork)
+  if (!checked.ok) {
+    return {
+      ok: false,
+      error: t(
+        checked.code === 'unsafe' ? 'notify.err.unsafeUrl' : 'notify.err.url',
+      ),
+    }
+  }
+
   const s = getSettings()
   const cfg = getNotifyConfig()
   const now = nowSec()
-  const err = await sendToChannel({ type: input.type, url }, 'test', {
-    locale: cfg.locale,
-    familyName: s.familyName,
-    meal: {
-      id: 'test',
-      title: null,
-      mealType: 'dinner',
-      date: todayLocal(s.timezone),
-      diningTime: fmtTime(now, s.timezone),
-      deadline: fmtTime(now, s.timezone),
+  const err = await sendToChannel(
+    { type: input.type, url: checked.url, allowPrivateNetwork },
+    'test',
+    {
+      locale: cfg.locale,
+      familyName: s.familyName,
+      meal: {
+        id: 'test',
+        title: null,
+        mealType: 'dinner',
+        date: todayLocal(s.timezone),
+        diningTime: fmtTime(now, s.timezone),
+        deadline: fmtTime(now, s.timezone),
+      },
+      dishes: [],
+      cookName: null,
+      link: cfg.baseUrl || null,
     },
-    dishes: [],
-    cookName: null,
-    link: cfg.baseUrl || null,
-  })
-  return err ? { ok: false, error: t('notify.err.send', { reason: err }) } : { ok: true }
+  )
+  if (input.id && !input.url.trim()) {
+    recordChannelResult(input.id, err)
+    revalidatePath('/admin')
+  }
+  return err
+    ? { ok: false, error: t('notify.err.send', { reason: err }) }
+    : { ok: true }
 }
 
 const configSchema = z.object({

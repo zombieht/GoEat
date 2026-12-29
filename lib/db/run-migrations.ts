@@ -1,4 +1,5 @@
 import { migrateApiKeys } from '../llm/credentials'
+import { migrateNotifyChannelUrls } from '../notify/credentials'
 import { installCatalog } from './catalog'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -21,6 +22,7 @@ export function runMigrations({ allowUnavailableAi = false } = {}) {
     installCatalog(sqlite, UPLOAD_DIR)
     try {
       migrateApiKeys(sqlite)
+      migrateNotifyChannelUrls(sqlite)
     } catch (error) {
       console.error('[llm] 请检查 LLM_ENCRYPTION_KEY 或 llm.secret，原配置已保留')
       if (!allowUnavailableAi) throw error

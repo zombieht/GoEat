@@ -16,6 +16,7 @@ import { getPublicLlmConfig } from '@/lib/llm/settings'
 import { LlmSettings } from '@/components/admin/llm-settings'
 import { NotifySettings } from '@/components/admin/notify-settings'
 import { notifyChannels } from '@/lib/db/schema'
+import { toPublicNotifyChannel } from '@/lib/notify/credentials'
 import { getNotifyConfig } from '@/lib/notify/settings'
 
 export const dynamic = 'force-dynamic'
@@ -31,6 +32,7 @@ export default async function AdminPage() {
     .from(notifyChannels)
     .all()
     .sort((a, b) => a.createdAt - b.createdAt)
+    .map(toPublicNotifyChannel)
   const notifyConfig = getNotifyConfig(settingsMap)
   const schedules = db
     .select()

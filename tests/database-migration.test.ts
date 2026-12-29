@@ -83,3 +83,37 @@ test('0012 迁移保留已有成员，新旧成员的会话版本均从 0 开始
     sqlite.close()
   }
 })
+
+test('0013 迁移为 notify_channels 新增密文、内网开关和发送状态字段', () => {
+  const sqlite = new Database(':memory:')
+  try {
+    const migrations = readMigrationFiles({
+      migrationsFolder: join(process.cwd(), 'drizzle'),
+    })
+    for (const [index, migration] of migrations.entries()) {
+      if (index === 13) {
+        sqlite
+          .prepare(
+            "insert into notify_channels (id, name, type, url, events) values ('c1', '旧群', 'webhook', 'http://192.168.1.10/hook', '[\"cooking\"]')",
+          )
+          .run()
+      }
+      for (const statement of migration.sql) sqlite.exec(statement)
+    }
+    const row = sqlite
+      .prepare(
+        'select id, url, encrypted_url, allow_private_network, last_sent_at, last_error from notify_channels where id = ?',
+      )
+      .get('c1')
+    assert.deepEqual(row, {
+      id: 'c1',
+      url: 'http://192.168.1.10/hook',
+      encrypted_url: null,
+      allow_private_network: 0,
+      last_sent_at: null,
+      last_error: null,
+    })
+  } finally {
+    sqlite.close()
+  }
+})

@@ -250,12 +250,19 @@ export const notifyChannels = sqliteTable('notify_channels', {
     .$defaultFn(() => crypto.randomUUID()),
   name: text('name').notNull(),
   type: text('type', { enum: NOTIFY_CHANNEL_TYPES }).notNull(),
+  // 历史明文字段，迁移后置空；新版本使用 encryptedUrl 加密存储。
   url: text('url').notNull(),
+  encryptedUrl: text('encrypted_url'),
+  allowPrivateNetwork: integer('allow_private_network', { mode: 'boolean' })
+    .notNull()
+    .default(false),
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
   events: text('events', { mode: 'json' })
     .$type<NotifyEvent[]>()
     .notNull()
     .default([...NOTIFY_EVENTS]),
+  lastSentAt: integer('last_sent_at'),
+  lastError: text('last_error'),
   createdAt: integer('created_at').notNull().default(now),
 })
 
