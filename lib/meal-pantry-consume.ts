@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { db } from './db/client'
 import { pantryItems, type PantryItem } from './db/schema'
-import { shoppingList } from './shopping'
+import { canonicalIngredient, isEggCountUnit, shoppingList } from './shopping'
 import { clovesPerHead } from './shopping-rules'
 import { nowSec } from './time'
 
@@ -19,23 +19,9 @@ export type ConsumeSuggestion = {
 
 type Stock = Pick<PantryItem, 'id' | 'name' | 'quantity' | 'unit' | 'expiresOn'>
 
-// 与采购清单的食材别名保持一致。
-const aliases = new Map(
-  Object.entries({
-    番茄: '西红柿',
-    马铃薯: '土豆',
-    食盐: '盐',
-    食用盐: '盐',
-    蒜: '大蒜',
-    蒜头: '大蒜',
-    蒜瓣: '大蒜',
-    姜: '生姜',
-    猪五花肉: '五花肉',
-  }),
-)
-
 function measure(name: string, unit: string | null): [string, number] {
   const key = unit?.trim().toLowerCase() ?? ''
+  if (name === '鸡蛋' && isEggCountUnit(key)) return ['个', 1]
   if (name === '大蒜' && key === '头') return ['瓣', clovesPerHead]
   switch (key) {
     case '千克':
@@ -70,8 +56,7 @@ export function computeMealPantryConsume(
   for (const item of stock) {
     if (item.quantity === 0 || (item.expiresOn && item.expiresOn < today))
       continue
-    const key = item.name.trim().toLowerCase()
-    const name = aliases.get(key) ?? key
+    const name = canonicalIngredient(item.name)
     const list = batches.get(name) ?? []
     list.push(item)
     batches.set(name, list)

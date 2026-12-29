@@ -18,22 +18,106 @@ type Ingredient = {
 
 const aliases = new Map(
   Object.entries({
-    番茄: '西红柿',
-    西红柿: '西红柿',
-    土豆: '土豆',
-    马铃薯: '土豆',
+    细砂糖: '白糖',
+    白砂糖: '白糖',
+    绵白糖: '白糖',
+    砂糖: '白糖',
     食盐: '盐',
     食用盐: '盐',
+    精盐: '盐',
+    盐巴: '盐',
+    海盐: '盐',
+    食用植物油: '食用油',
+    植物油: '食用油',
+    色拉油: '食用油',
+    菜油: '菜籽油',
+    芝麻香油: '香油',
+    麻油: '香油',
+    生抽酱油: '生抽',
+    老抽酱油: '老抽',
+    耗油: '蚝油',
+    蕃茄酱: '番茄酱',
+    黑椒粉: '黑胡椒粉',
     蒜: '大蒜',
     蒜头: '大蒜',
     蒜瓣: '大蒜',
+    蒜末: '大蒜',
+    蒜片: '大蒜',
+    蒜蓉: '大蒜',
+    蒜泥: '大蒜',
+    蒜仔: '大蒜',
     姜: '生姜',
+    老姜: '生姜',
+    姜片: '生姜',
+    姜丝: '生姜',
+    姜末: '生姜',
+    生姜片: '生姜',
+    生姜末: '生姜',
+    香葱: '小葱',
+    小香葱: '小葱',
+    青葱: '小葱',
+    葱花: '小葱',
+    小葱花: '小葱',
+    大葱葱白: '大葱',
+    葱段: '葱',
+    葱末: '葱',
+    番茄: '西红柿',
+    马铃薯: '土豆',
     猪五花肉: '五花肉',
+    纯牛奶: '牛奶',
+    鲜牛奶: '牛奶',
+    全脂牛奶: '牛奶',
   }),
 )
-function canonical(name: string) {
-  const key = name.trim().toLowerCase()
+
+function stripNotes(raw: string) {
+  return raw.replace(/[（(][^）)]*[）)]/g, '').trim()
+}
+
+export function canonicalIngredient(raw: string) {
+  const key = stripNotes(raw).toLowerCase()
   return aliases.get(key) ?? key
+}
+
+// 只匹配完整名称，保留矿泉水、苏打水、水淀粉等食材。
+const cookingWater =
+  /^(?:水|清水|热水|冷水|温水|冰水|凉水|开水|白开水|凉白开水?|温开水|饮用水|自来水|过滤水|纯净水|沸水)$/
+const noise = new Set([
+  '蒜臼',
+  '必须水油炒',
+  '不加水融化会很慢',
+  '将蒜瓣拍碎后去皮',
+  '将水分滤干',
+  '将指天椒去蒂',
+  '将干辣椒碾碎',
+])
+
+export function isNonShoppingItem(name: string): boolean {
+  const key = stripNotes(name)
+  if (!key || noise.has(key)) return true
+  const choices = key.split(/\s*或\s*/)
+  return (
+    cookingWater.test(choices[0]) &&
+    choices.every((choice) => choice === '高汤' || cookingWater.test(choice))
+  )
+}
+
+const eggParts = new Map<string, 'whole' | 'yolk' | 'white'>([
+  ['鸡蛋', 'whole'],
+  ['全蛋', 'whole'],
+  ['新鲜鸡蛋', 'whole'],
+  ['土鸡蛋', 'whole'],
+  ['草鸡蛋', 'whole'],
+  ['无菌鸡蛋', 'whole'],
+  ['蛋黄', 'yolk'],
+  ['鸡蛋黄', 'yolk'],
+  ['蛋清', 'white'],
+  ['蛋白', 'white'],
+  ['鸡蛋清', 'white'],
+])
+
+export function isEggCountUnit(unit: string) {
+  return /^(个|颗|枚|只)$/.test(unit.trim())
 }
 
 function measure(n: number, unit: string): [number, string] {
@@ -59,7 +143,7 @@ function measure(n: number, unit: string): [number, string] {
 const quantity =
   /^([^\d~～+\-/]{1,24}?)\s*[=:：]?\s*(?:大约|约)?\s*(\d+(?:\.\d+)?)\s*(千克|公斤|毫升|kg|ml|g|l|克|斤|升|个|条|颗|粒|片|盒|瓶|块|包|袋|只|根|支|把|头|瓣|枚|勺|张|杯|罐|棵|碗)\s*(?:[×*x]\s*份数)?[，。]?(?:向上取整)?$/i
 const tools =
-  /盘|盆|碗|机$|勺子|吧勺|纸$|杯|计时器|定时器|打蛋器|压汁器|过滤袋|锅$|锅铲|锅盖|蒸锅用水|电蒸炉|刷子|碟子?$|蒸架|蒸笼|笊篱|微波炉|冰箱|烤箱|空气炸|烤盘|烤架|量杯|秤|工具|刀|砧板|案板|筷|漏勺|保鲜膜|厨房纸|锡纸|烘焙纸|搅拌机|料理机|破壁机|电饭煲|容器|模具|滤网|^.{0,2}(碗|盘|盆|铲子|勺子|清水|水)$/
+  /盘|盆|碗|机$|勺子|吧勺|纸$|杯|计时器|定时器|打蛋器|压汁器|过滤袋|锅$|锅铲|锅盖|电蒸炉|刷子|碟子?$|蒸架|蒸笼|笊篱|微波炉|冰箱|烤箱|空气炸|烤盘|烤架|量杯|秤|工具|刀|砧板|案板|筷|漏勺|保鲜膜|厨房纸|锡纸|烘焙纸|搅拌机|料理机|破壁机|电饭煲|容器|模具|滤网|^.{0,2}(碗|盘|盆|铲子|勺子)$/
 
 // 只转换完整的中文用量，避免把“十二个”拆成“十”和“2 个”。
 function normalizeAmount(value: string): string {
@@ -78,10 +162,7 @@ function normalizeAmount(value: string): string {
 
 function parseItem(raw: string): Ingredient | null {
   if (raw.length > 100) return null
-  const text = raw
-    .trim()
-    .replace(/[（(][^）)]*[）)]/g, '')
-    .trim()
+  const text = stripNotes(raw)
     .replace(
       /[零一二两三四五六七八九十百千万半]+(?=\s*(?:千克|公斤|毫升|克|斤|升|个|条|颗|粒|片|盒|瓶|块|包|袋|只|根|支|把|头|瓣|枚|勺|张|杯|罐|棵|碗)$)/,
       normalizeAmount,
@@ -95,7 +176,7 @@ function parseItem(raw: string): Ingredient | null {
     .replace(/(?:\s*适量|少许|若干|约|半个|[,，。；;\s])+$/g, '')
     .trim()
   if (
-    !name ||
+    isNonShoppingItem(name) ||
     /^[一二两三四五六七八九十]$/.test(name) ||
     name.length > 12 ||
     /[（）()]/.test(name) ||
@@ -108,12 +189,13 @@ function parseItem(raw: string): Ingredient | null {
   const [amount, unit] = match
     ? ([Number(match[2]), match[3]] as const)
     : ([null, ''] as const)
-  return { name: canonical(name), amount, unit }
+  return { name: canonicalIngredient(name), amount, unit }
 }
 
-// Only parse ingredient sections, never numbers from cooking steps.
+// 只解析食材段落，避免计入烹饪步骤中的数字。
 export function ingredients(text: string) {
-  const items = new Map<string, Ingredient>()
+  const items: Ingredient[] = []
+  const first = new Map<string, Ingredient>()
   let section: 'ingredients' | 'amounts' | null = null
   for (const line of text.split(/\r?\n/)) {
     const plain = line
@@ -145,20 +227,26 @@ export function ingredients(text: string) {
       .replace(/^(主料|辅料|调味料|调料|配料|原料)[:：]/, '')
     if (section === 'amounts' && !/^[-•*+]/.test(plain)) continue
     if (/可选|工具[:：]|^注[:：]/.test(value)) continue
-    const clean = value
-      .replace(/[（(][^）)]*[）)]/g, '')
-      .replace(/，向上取整/g, '')
+    const clean = stripNotes(value).replace(/，向上取整/g, '')
     for (const part of clean.split(/[、,，;；+]/)) {
       const item = parseItem(part)
       if (!item) continue
-      const old = items.get(item.name)
+      const old = first.get(item.name)
       if (section === 'amounts' && (!old || item.amount === null)) continue
       if (plain.includes('向上取整') && item.amount !== null)
         item.roundUp = true
-      if (!old || old.amount === null) items.set(item.name, item)
+      // 计算段只补齐缺失用量，食材段中不同用途的明确用量则分别保留。
+      if (!old) {
+        first.set(item.name, item)
+        items.push(item)
+      } else if (old.amount === null) {
+        Object.assign(old, item)
+      } else if (section === 'ingredients' && item.amount !== null) {
+        items.push(item)
+      }
     }
   }
-  return [...items.values()]
+  return items
 }
 
 const round = (n: number) => Math.round(n * 100) / 100
@@ -173,38 +261,53 @@ export function shoppingList(
     string,
     Ingredient & { sources: string[]; displayUnit: string }
   >()
+  const eggs = { whole: 0, yolk: 0, white: 0 }
   const missing: string[] = []
   for (const dish of dishes.values()) {
     const items: Ingredient[] =
-      dish.dishRecipeCard?.ingredients ??
-      ingredients(dish.dishInstructions ?? '')
+      dish.dishRecipeCard?.ingredients.filter(
+        (item) => !isNonShoppingItem(item.name),
+      ) ?? ingredients(dish.dishInstructions ?? '')
     if (!items.length) missing.push(dish.dishName)
     for (const item of items) {
-      const name = canonical(item.name)
-      const [value, unit] = measure(item.amount ?? 0, item.unit)
+      const ingredient = canonicalIngredient(item.name)
+      const part = isEggCountUnit(item.unit)
+        ? eggParts.get(ingredient)
+        : undefined
+      const name = part ? '鸡蛋' : ingredient
+      const displayUnit = part ? '个' : item.unit
+      const [value, unit] = measure(item.amount ?? 0, displayUnit)
       const id = JSON.stringify([name, unit])
       const group = needs.get(id) ?? {
         name,
         unit,
-        displayUnit: item.unit,
+        displayUnit,
         amount: 0,
         sources: [] as string[],
       }
       // 同单位保留原方写法。混合单位采用共同计量单位，避免舍入后少买。
-      if (group.displayUnit !== item.unit) group.displayUnit = unit
+      if (group.displayUnit !== displayUnit) group.displayUnit = unit
       if (!group.sources.includes(dish.dishName))
         group.sources.push(dish.dishName)
-      group.amount =
-        group.amount === null || item.amount === null
-          ? null
-          : round(group.amount + (item.roundUp ? Math.ceil(value) : value))
+      if (item.amount === null || group.amount === null) {
+        group.amount = null
+      } else {
+        const amount = item.roundUp ? Math.ceil(value) : value
+        if (part) {
+          // 整顿饭共用分离出的蛋黄和蛋清，按用量较多的一侧购买。
+          eggs[part] += amount
+          group.amount = round(eggs.whole + Math.max(eggs.yolk, eggs.white))
+        } else {
+          group.amount = round(group.amount + amount)
+        }
+      }
       needs.set(id, group)
     }
   }
   const available = new Map<string, Stock[]>()
   const depleted = new Set<string>()
   for (const item of stock) {
-    const key = canonical(item.name)
+    const key = canonicalIngredient(item.name)
     if (item.quantity === 0 || (item.expiresOn && item.expiresOn < today)) {
       depleted.add(key)
       continue
@@ -218,7 +321,12 @@ export function shoppingList(
     let have = 0
     let uncertain = item.amount === null
     for (const match of matches) {
-      const [qty, unit] = measure(match.quantity ?? 0, match.unit ?? '')
+      const [qty, unit] = measure(
+        match.quantity ?? 0,
+        item.name === '鸡蛋' && isEggCountUnit(match.unit ?? '')
+          ? '个'
+          : (match.unit ?? ''),
+      )
       if (unit === item.unit && match.quantity !== null) have += qty
       else if (
         item.name === '大蒜' &&

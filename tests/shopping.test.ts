@@ -7,7 +7,12 @@ import {
   shoppingSection,
   stapleKey,
 } from '../lib/shopping-rules'
-import { ingredients, shoppingList } from '../lib/shopping'
+import {
+  canonicalIngredient,
+  ingredients,
+  isNonShoppingItem,
+  shoppingList,
+} from '../lib/shopping'
 
 const today = '2026-12-24'
 const order = {
@@ -76,8 +81,16 @@ test('只解析食材，排除工具、可选项、操作步骤和区间猜测',
   )
 })
 test('内置菜品均能提取原料，单份西红柿炒鸡蛋按原菜谱向上取整', () => {
-  for (const r of recipes.filter((r) => r.category !== 'tips'))
-    assert.ok(ingredients(r.instructions).length, r.name)
+  for (const recipe of recipes) {
+    const items = ingredients(recipe.instructions)
+    if (recipe.category !== 'tips') assert.ok(items.length, recipe.name)
+    for (const { name } of items)
+      assert.doesNotMatch(
+        name,
+        /^(清水|热水|水|凉白开水?|温水或高汤|蒜臼|必须水油炒|不加水融化会很慢|将蒜瓣拍碎后去皮|将水分滤干)$/,
+        recipe.name,
+      )
+  }
   const recipe = recipes.find((r) => r.name === '西红柿炒鸡蛋')!
   const { rows } = shoppingList(
     [{ ...order, quantity: 1, dishInstructions: recipe.instructions }],
@@ -217,5 +230,164 @@ test('常备品无库存记录时折叠，过期、用完或数量不足时列�
   assert.equal(
     shoppingSection(manualItem('manual:test', '盐', 'open')),
     'manual',
+  )
+})
+
+function card(items: [string, number | null, string][]) {
+  return {
+    ...order,
+    dishRecipeCard: {
+      difficulty: null,
+      servings: '',
+      steps: [],
+      ingredients: items.map(([name, amount, unit]) => ({
+        name,
+        amount,
+        unit,
+      })),
+    },
+  }
+}
+
+test('图文和文本都过滤烹饪用水，保留饮品和含水字的食材', () => {
+  const water =
+    '水 清水 清水（煮焦糖用） 热水 冷水 温水 冰水 凉水 开水 白开水 凉白开 凉白开水 温开水 饮用水 自来水 过滤水 纯净水 沸水 热水或冷水 温水或高汤'.split(
+      ' ',
+    )
+  const food =
+    '苏打水 气泡水 汤力水 矿泉水 椰子水 柠檬水 水淀粉 水浸金枪鱼罐头 冰粉籽 冰糖'.split(
+      ' ',
+    )
+  const names = [...water, ...food]
+  assert.ok(water.every(isNonShoppingItem))
+  assert.deepEqual(
+    ingredients('食材：' + names.join('、')).map((i) => i.name),
+    food,
+  )
+  assert.deepEqual(
+    shoppingList(
+      [card(names.map((name) => [name, 1, '杯']))],
+      [],
+      today,
+    ).rows.map((i) => i.name),
+    food,
+  )
+})
+
+test('两种菜谱按用途分别计量，糖合并后按常备品及库存判断', () => {
+  const pudding = card([
+    ['细砂糖（布丁液）', 30, 'g'],
+    ['细砂糖(焦糖)', 40, 'g'],
+  ])
+  const text = {
+    ...order,
+    dishInstructions: '食材：细砂糖（布丁液）30g、细砂糖(焦糖)40g',
+  }
+  for (const dish of [pudding, text]) {
+    const { rows } = shoppingList([dish], [], today)
+    assert.deepEqual(
+      rows.map((i) => [
+        i.name,
+        i.amount,
+        i.unit,
+        shoppingSection({ ...i, state: 'auto' }),
+      ]),
+      [['白糖', 70, '克', 'staples']],
+    )
+    const [short] = shoppingList(
+      [dish],
+      [{ ...potato, name: '白砂糖', unit: '克', quantity: 50 }],
+      today,
+    ).rows
+    assert.equal(short.need, 20)
+    assert.equal(shoppingSection({ ...short, state: 'auto' }), 'food')
+  }
+  assert.equal(pudding.dishRecipeCard.ingredients[0].name, '细砂糖（布丁液）')
+})
+
+test('整蛋与分蛋按整顿饭配对，鸡蛋和纯牛奶匹配库存', () => {
+  const pudding = card([
+    ['全蛋', 2, '个'],
+    ['蛋黄', 1, '枚'],
+    ['纯牛奶', 250, 'ml'],
+  ])
+  const stock = [
+    { ...potato, name: '鸡蛋', unit: '颗', quantity: 2 },
+    { ...potato, name: '牛奶', unit: '毫升', quantity: 250 },
+  ]
+  const { rows } = shoppingList([pudding], stock, today)
+  assert.deepEqual(
+    rows.map((i) => [i.name, i.amount, i.need, i.displayUnit]),
+    [
+      ['鸡蛋', 3, 1, '个'],
+      ['牛奶', 250, 0, 'ml'],
+    ],
+  )
+  const cake = {
+    ...order,
+    dishId: '2',
+    dishName: '蛋糕',
+    dishInstructions: '食材：鸡蛋黄 1 颗、蛋白 1 只、蛋清 60 克',
+  }
+  const mixed = shoppingList([pudding, cake], [], today).rows
+  assert.equal(mixed[0].amount, 4)
+  assert.deepEqual(mixed[0].sources, ['小炒', '蛋糕'])
+  assert.equal(mixed[2].name, '蛋清')
+  assert.equal(mixed[2].amount, 60)
+  assert.equal(mixed[2].unit, '克')
+  const split = shoppingList(
+    [{ ...order, dishInstructions: '食材：蛋黄3个、蛋清3个' }],
+    [],
+    today,
+  ).rows
+  assert.deepEqual(
+    split.map((i) => [i.name, i.amount]),
+    [['鸡蛋', 3]],
+  )
+  const paired = shoppingList(
+    [pudding, { ...cake, dishInstructions: '食材：蛋清 1 个' }],
+    [],
+    today,
+  )
+  assert.equal(paired.rows[0].amount, 3)
+  const [unknown] = shoppingList(
+    [
+      card([
+        ['鸡蛋清', null, '个'],
+        ['鸡蛋', 2, '个'],
+      ]),
+    ],
+    [],
+    today,
+  ).rows
+  assert.equal(unknown.uncertain, true)
+  assert.equal(unknown.amount, null)
+})
+
+test('只归一完整名称，保留其他蛋制品及葱姜蒜加工品', () => {
+  const names =
+    '皮蛋 咸鸭蛋 鹌鹑蛋 蛋黄酱 熟蛋黄 咸蛋黄 温泉蛋 蛋挞皮 蛋挞液 蛋白粉 蒜苗 蒜苔 蒜薹 蒜粉 蒜蓉酱 泡姜 姜粉 洋葱 红葱头 葱头'.split(
+      ' ',
+    )
+  assert.deepEqual(
+    shoppingList([card(names.map((n) => [n, 1, '个']))], [], today).rows.map(
+      (i) => i.name,
+    ),
+    names,
+  )
+  assert.deepEqual(
+    '蒜末 姜片 耗油 生抽酱油 香葱 菜油 海盐 全脂牛奶'
+      .split(' ')
+      .map(canonicalIngredient),
+    ['大蒜', '生姜', '蚝油', '生抽', '小葱', '菜籽油', '盐', '牛奶'],
+  )
+  const staples =
+    '冰糖 黄冰糖 红糖 黑糖 细砂糖 香醋 黑醋 玉米油 色拉油 鸡粉'.split(' ')
+  assert.ok(
+    shoppingList(
+      [card(staples.map((n) => [n, 1, '克']))],
+      [],
+      today,
+    ).rows.every((i) => i.staple),
   )
 })

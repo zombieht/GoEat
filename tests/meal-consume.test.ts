@@ -265,3 +265,45 @@ test('负数导致整批回滚，库存写入失败时饭局也不完成', async
     db.$client.exec('DROP TRIGGER fail_update')
   }
 })
+
+test('经典焦糖布丁核销三枚鸡蛋和 250 毫升牛奶，跳过清水和常备糖', () => {
+  const pudding = {
+    ...dish('', '经典焦糖布丁'),
+    dishRecipeCard: {
+      difficulty: null,
+      servings: '',
+      steps: [],
+      ingredients: [
+        { name: '全蛋', amount: 2, unit: '个' },
+        { name: '蛋黄', amount: 1, unit: '个' },
+        { name: '纯牛奶', amount: 250, unit: '毫升' },
+        { name: '清水（煮焦糖用）', amount: 20, unit: '毫升' },
+        { name: '细砂糖（布丁液）', amount: 30, unit: '克' },
+        { name: '细砂糖（焦糖）', amount: 40, unit: '克' },
+      ],
+    },
+  }
+  const rows = consume.computeMealPantryConsume(
+    [pudding],
+    [
+      stock('鸡蛋', 5, '枚'),
+      stock('牛奶', 500, '毫升'),
+      stock('清水', 100, '毫升'),
+      stock('白糖', 100, '克'),
+    ],
+    today,
+  )
+  assert.deepEqual(
+    rows.map((i) => [i.name, i.deductAmount, i.nextQuantity]),
+    [
+      ['鸡蛋', 3, 2],
+      ['牛奶', 250, 250],
+    ],
+  )
+  const [milk] = consume.computeMealPantryConsume(
+    [dish('牛奶250ml')],
+    [stock('鲜牛奶（冷藏）', 1, 'L')],
+    today,
+  )
+  assert.equal(milk.nextQuantity, 0.75)
+})
