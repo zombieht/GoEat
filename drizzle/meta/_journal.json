@@ -85,6 +85,13 @@
       "when": 1798190820798,
       "tag": "0011_cover_started_at",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798550385404,
+      "tag": "0012_lush_zarda",
+      "breakpoints": true
     }
   ]
 }

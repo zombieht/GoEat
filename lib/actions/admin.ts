@@ -2,10 +2,15 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { mealSchedules, users } from '@/lib/db/schema'
-import { getCurrentUser } from '@/lib/auth/user'
+import { getCurrentUser, getUserById } from '@/lib/auth/user'
+import { hashPassword } from '@/lib/auth/password'
+import { clearLoginFailures } from '@/lib/auth/rate-limit'
+import { createSession } from '@/lib/auth/session'
+import { isValidTime } from '@/lib/date-input'
+import { deleteImage } from '@/lib/images'
 import { getSettingsMap, setSettings } from '@/lib/settings'
 import { getT } from '@/lib/i18n/server'
 import {
@@ -222,13 +227,15 @@ export async function discoverLlmModels(
 }
 
 const scheduleSchema = z.object({
-  name: z.string().trim().min(1, '请填写规则名称').max(20),
+  name: z.string().trim().min(1).max(20),
   mealType: z.enum(['breakfast', 'lunch', 'dinner']),
   enabled: z.boolean(),
-  diningTime: z.string().regex(/^\d{2}:\d{2}$/, '时间格式不对'),
+  diningTime: z.string().refine(isValidTime),
   createLeadHours: z.number().int().min(0).max(72),
   deadlineLeadMinutes: z.number().int().min(0).max(1440),
-  weekdays: z.array(z.number().int().min(0).max(6)),
+  weekdays: z
+    .array(z.number().int().min(0).max(6))
+    .transform((days) => [...new Set(days)]),
 })
 
 export type ScheduleInput = z.infer<typeof scheduleSchema>
@@ -238,10 +245,11 @@ export async function createSchedule(): Promise<
 > {
   const r = await requireAdminUser()
   if (!r.ok) return r
+  const t = await getT()
   const row = db
     .insert(mealSchedules)
     .values({
-      name: '新饭局',
+      name: t('schedule.defaultName'),
       mealType: 'dinner',
       enabled: true,
       diningTime: '18:00',
@@ -297,8 +305,51 @@ export async function setMemberAdmin(
   if (!r.ok) return r
   if (userId === r.me.id && !isAdmin)
     return { ok: false, error: t('err.cantDemoteSelf') }
-  db.update(users).set({ isAdmin }).where(eq(users.id, userId)).run()
+  const user = db
+    .update(users)
+    .set({ isAdmin, sessionVersion: sql`${users.sessionVersion} + 1` })
+    .where(eq(users.id, userId))
+    .returning()
+    .get()
+  if (!user) return { ok: false, error: t('err.memberNotFound') }
+  if (user.id === r.me.id) {
+    await createSession({
+      userId: user.id,
+      name: user.name,
+      isAdmin: user.isAdmin,
+      sv: user.sessionVersion,
+    })
+  }
   revalidatePath('/admin')
+  return { ok: true }
+}
+
+/** 管理员只能重置其他成员的密码，自己的密码需验证原密码。 */
+export async function resetMemberPin(
+  userId: string,
+  newPin: string,
+): Promise<ActionResult> {
+  const t = await getT()
+  const r = await requireAdminUser()
+  if (!r.ok) return r
+  if (userId === r.me.id) return { ok: false, error: t('err.cantResetSelf') }
+  if (typeof newPin !== 'string' || !/^\d{6}$/.test(newPin))
+    return { ok: false, error: t('err.pin6') }
+  if (!getUserById(userId)) return { ok: false, error: t('err.memberNotFound') }
+
+  const passwordHash = await hashPassword(newPin)
+  // 哈希计算期间管理员也可能被降权或撤销会话。
+  const admin = getUserById(r.me.id)
+  if (!admin?.isAdmin || admin.sessionVersion !== r.me.sessionVersion)
+    return { ok: false, error: t('err.loginRequired') }
+  const target = db
+    .update(users)
+    .set({ passwordHash, sessionVersion: sql`${users.sessionVersion} + 1` })
+    .where(eq(users.id, userId))
+    .returning({ name: users.name })
+    .get()
+  if (!target) return { ok: false, error: t('err.memberNotFound') }
+  clearLoginFailures(target.name)
   return { ok: true }
 }
 
@@ -320,7 +371,14 @@ export async function removeMember(userId: string): Promise<ActionResult> {
   const r = await requireAdminUser()
   if (!r.ok) return r
   if (userId === r.me.id) return { ok: false, error: t('err.cantRemoveSelf') }
-  db.delete(users).where(eq(users.id, userId)).run()
+  // 在同一条语句中取回被删记录的头像，避免误删并发更新后的文件。
+  const target = db
+    .delete(users)
+    .where(eq(users.id, userId))
+    .returning({ avatarPath: users.avatarPath })
+    .get()
+  if (!target) return { ok: false, error: t('err.memberNotFound') }
+  await deleteImage(target.avatarPath)
   revalidatePath('/admin')
   return { ok: true }
 }

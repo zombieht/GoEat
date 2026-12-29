@@ -35,7 +35,10 @@ export function listMembers(): User[] {
 export async function getCurrentUser(): Promise<User | null> {
   const session = await getSession()
   if (!session) return null
-  return getUserById(session.userId) ?? null
+  const user = getUserById(session.userId)
+  // 升级前的会话没有版本号，仅在账号从未撤销过会话时有效。
+  if (!user || (session.sv ?? 0) !== user.sessionVersion) return null
+  return user
 }
 
 /** 受保护页面用：未登录跳登录，无用户跳首启 */

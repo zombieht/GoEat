@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { users } from '@/lib/db/schema'
 import { getCurrentUser, getUserByName } from '@/lib/auth/user'
@@ -24,13 +24,11 @@ export async function updateProfile(form: FormData): Promise<ActionResult> {
   if (existing && existing.id !== me.id)
     return { ok: false, error: t('err.nameTaken') }
 
-  let avatarPath = me.avatarPath
+  let newPath: string | undefined
   const file = form.get('avatar')
   if (file instanceof File && file.size > 0) {
     try {
-      const newPath = await saveImage(await fileToBuffer(file), 'avatars')
-      await deleteImage(me.avatarPath)
-      avatarPath = newPath
+      newPath = await saveImage(await fileToBuffer(file), 'avatars')
     } catch (e) {
       return {
         ok: false,
@@ -42,10 +40,40 @@ export async function updateProfile(form: FormData): Promise<ActionResult> {
     }
   }
 
-  db.update(users).set({ name, avatarPath }).where(eq(users.id, me.id)).run()
+  // 仅替换读取时的头像，防止并发修改资料时覆盖或误删其他请求写入的图片。
+  const oldAvatar =
+    me.avatarPath === null
+      ? isNull(users.avatarPath)
+      : eq(users.avatarPath, me.avatarPath)
+  try {
+    const result = db
+      .update(users)
+      .set({ name, avatarPath: newPath })
+      .where(
+        and(
+          eq(users.id, me.id),
+          eq(users.sessionVersion, me.sessionVersion),
+          newPath ? oldAvatar : undefined,
+        ),
+      )
+      .run()
+    if (!result.changes) {
+      await deleteImage(newPath)
+      return { ok: false, error: t('err.saveFailed') }
+    }
+  } catch {
+    await deleteImage(newPath)
+    return { ok: false, error: t('err.saveFailed') }
+  }
+  if (newPath) await deleteImage(me.avatarPath)
 
   // 昵称在会话 token 里，更新后重新签发，保持一致
-  await createSession({ userId: me.id, name, isAdmin: me.isAdmin })
+  await createSession({
+    userId: me.id,
+    name,
+    isAdmin: me.isAdmin,
+    sv: me.sessionVersion,
+  })
 
   revalidatePath('/me')
   revalidatePath('/home')

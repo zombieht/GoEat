@@ -11,6 +11,7 @@ export type SessionPayload = {
   userId: string
   name: string
   isAdmin: boolean
+  sv?: number
 }
 
 export async function signSession(payload: SessionPayload): Promise<string> {
@@ -27,10 +28,17 @@ export async function verifySession(
   if (!token) return null
   try {
     const { payload } = await jwtVerify(token, secret)
+    const { sv } = payload
+    if (
+      sv !== undefined &&
+      (typeof sv !== 'number' || !Number.isSafeInteger(sv) || sv < 0)
+    )
+      return null
     return {
       userId: payload.userId as string,
       name: payload.name as string,
       isAdmin: Boolean(payload.isAdmin),
+      sv,
     }
   } catch {
     return null
@@ -38,7 +46,9 @@ export async function verifySession(
 }
 
 /** 在 Server Action 中创建会话（写 httpOnly cookie） */
-export async function createSession(payload: SessionPayload): Promise<void> {
+export async function createSession(
+  payload: Required<SessionPayload>,
+): Promise<void> {
   const token = await signSession(payload)
   const store = await cookies()
   store.set(COOKIE, token, {

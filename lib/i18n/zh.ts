@@ -330,7 +330,14 @@ export const zh: Messages = {
   'members.setAdmin': '设为管理员',
   'members.unsetAdmin': '取消管理员',
   'members.remove': '移除成员',
+  'members.roleUpdated': '已更新「{name}」的管理员权限',
+  'members.removed': '已移除「{name}」',
+  'members.resetPin': '重置密码',
+  'members.resetTitle': '重置「{name}」的密码',
+  'members.resetHint': '请输入新的 6 位数字密码。重置后，该成员需要在所有设备上重新登录。',
+  'members.pinReset': '已重置「{name}」的密码',
   // schedule editor
+  'schedule.defaultName': '新饭局',
   'schedule.diningTime': '用餐时间',
   'schedule.openLead': '提前创建',
   'schedule.hoursBefore': '小时前自动开',
@@ -385,6 +392,8 @@ export const zh: Messages = {
   'err.familyNameEmpty': '家庭名称不能为空',
   'err.cantDemoteSelf': '不能取消自己的管理员',
   'err.cantRemoveSelf': '不能移除自己',
+  'err.cantResetSelf': '请在个人设置中修改自己的密码',
+  'err.memberNotFound': '成员不存在',
   'err.eatFirst': '吃完这顿才能评价哦',
   'err.scheduleName': '请填写规则名称',
   // ── v0.2：分类筛选 / 份数 / 随便来点 / 菜单导入导出 ──

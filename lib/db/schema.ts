@@ -34,6 +34,7 @@ export const users = sqliteTable('users', {
     .$defaultFn(() => crypto.randomUUID()),
   name: text('name').notNull().unique(),
   passwordHash: text('password_hash').notNull(),
+  sessionVersion: integer('session_version').notNull().default(0),
   avatarPath: text('avatar_path'),
   // 首位注册者 = 管理员
   isAdmin: integer('is_admin', { mode: 'boolean' }).notNull().default(false),

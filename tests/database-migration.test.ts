@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import Database from 'better-sqlite3'
+import { readMigrationFiles } from 'drizzle-orm/migrator'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 
@@ -46,6 +47,38 @@ test('database migrations create pantry, notification and API token tables', asy
     // 旧数据升级后：已有饭局默认未提醒
     sqlite.prepare("insert into meals (id, meal_type, date, dining_time, order_deadline) values ('m', 'lunch', '2026-01-01', 1, 1)").run()
     assert.equal((sqlite.prepare("select deadline_reminded r from meals where id = 'm'").get() as { r: number }).r, 0)
+  } finally {
+    sqlite.close()
+  }
+})
+
+test('0012 迁移保留已有成员，新旧成员的会话版本均从 0 开始', () => {
+  const sqlite = new Database(':memory:')
+  try {
+    const migrations = readMigrationFiles({
+      migrationsFolder: join(process.cwd(), 'drizzle'),
+    })
+    const insert = (id: string) =>
+      sqlite
+        .prepare('insert into users (id, name, password_hash) values (?, ?, ?)')
+        .run(id, id, 'hash')
+
+    for (const [index, migration] of migrations.entries()) {
+      if (index === 12) insert('old')
+      for (const statement of migration.sql) sqlite.exec(statement)
+    }
+    insert('new')
+    assert.deepEqual(
+      sqlite
+        .prepare(`select type, [notnull], dflt_value
+          from pragma_table_info('users') where name = 'session_version'`)
+        .get(),
+      { type: 'INTEGER', notnull: 1, dflt_value: '0' },
+    )
+    assert.deepEqual(
+      sqlite.prepare('select id, session_version from users order by id').all(),
+      [{ id: 'new', session_version: 0 }, { id: 'old', session_version: 0 }],
+    )
   } finally {
     sqlite.close()
   }
