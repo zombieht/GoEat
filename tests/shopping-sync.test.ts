@@ -247,6 +247,43 @@ test('无效库存整批回滚，超量、饭局不存在、已取消或关闭�
   assert.deepEqual(db.select().from(pantryItems).all(), [])
 })
 
+test('购物同步按同义词累加，并按原库存单位双向换算大蒜', () => {
+  db.insert(pantryItems)
+    .values([
+      stock('番茄', 2, '个'),
+      stock('纯牛奶', 1, '盒'),
+      stock('蒜头', 1, '头'),
+    ])
+    .run()
+  sync.completeShoppingAndSyncPantry('m', 'u', {
+    checkKeys: [],
+    pantryItems: [
+      stock('西红柿', 2, '个'),
+      stock('牛奶', 2, '盒'),
+      stock('大蒜', 10, '瓣'),
+    ],
+  })
+  const amounts = () =>
+    Object.fromEntries(
+      db
+        .select()
+        .from(pantryItems)
+        .all()
+        .map((row) => [row.name, [row.quantity, row.unit]]),
+    )
+  assert.deepEqual(amounts(), {
+    番茄: [4, '个'],
+    纯牛奶: [3, '盒'],
+    蒜头: [2, '头'],
+  })
+  db.delete(pantryItems).run()
+  sync.completeShoppingAndSyncPantry('m', 'u', {
+    checkKeys: [],
+    pantryItems: [stock('大蒜', 5, '瓣'), stock('蒜头', 1, '头')],
+  })
+  assert.deepEqual(amounts(), { 大蒜: [15, '瓣'] })
+})
+
 test('新货不并入过期库存', () => {
   db.insert(pantryItems)
     .values({ ...stock('牛奶', 1, '盒'), expiresOn: '2000-01-01' })
@@ -261,9 +298,8 @@ test('新货不并入过期库存', () => {
 })
 
 test('快捷操作读取最新候选，拒绝无效入参并在成功后刷新三页', async () => {
-  const { prepareShoppingShortcuts, syncShoppingToPantry } = await import(
-    '../lib/actions/shopping'
-  )
+  const { prepareShoppingShortcuts, syncShoppingToPantry } =
+    await import('../lib/actions/shopping')
   db.insert(shoppingItems)
     .values([
       { mealId: 'm', key: 'manual:a', label: '牛奶 2 盒' },

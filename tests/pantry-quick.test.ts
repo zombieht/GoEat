@@ -178,7 +178,8 @@ after(() => {
 })
 
 test('同名累加、单位换算、封顶、保留较晚日期与备注', () => {
-  const add = (text: string) => service.upsertPantryBatch(parse(text), userId)
+  const add = (text: string) =>
+    service.upsertPantryBatch(parse(text), userId, today)
   const result = add('鸡蛋6个,肉500克,Milk 1l 7天,葱,盐99999g')
   assert.equal(result.added, 5)
   service.updatePantryItem(result.items[1].id, { note: '里脊' })
@@ -195,6 +196,69 @@ test('同名累加、单位换算、封顶、保留较晚日期与备注', () =>
   assert.equal(incompatible.quantity, 8)
   assert.equal(incompatible.expiresOn, '2026-02-10')
   assert.equal(service.listPantry().length, 5)
+})
+
+test('新货独立于过期库存，到期当天仍可合并', () => {
+  const add = (text: string) =>
+    service.upsertPantryBatch(parse(text), userId, today)
+  const old = add('番茄2个 2026-01-30').items[0]
+  const fresh = add('番茄3个')
+  assert.equal(fresh.added, 1)
+  assert.notEqual(fresh.items[0].id, old.id)
+  assert.equal(fresh.items[0].expiresOn, null)
+  assert.equal(fresh.items[0].quantity, 3)
+  assert.deepEqual(service.getPantryItem(old.id), old)
+  add('牛奶1盒 2026-01-31')
+  assert.equal(add('纯牛奶2盒').items[0].quantity, 3)
+})
+
+test('快录复活已用完的过期库存时清空旧日期', () => {
+  const old = service.upsertPantryBatch(
+    parse('牛奶0盒 2026-01-30'),
+    userId,
+    today,
+  ).items[0]
+  const revived = service.upsertPantryBatch(parse('纯牛奶2盒'), userId, today)
+    .items[0]
+  assert.equal(revived.id, old.id)
+  assert.equal(revived.quantity, 2)
+  assert.equal(revived.expiresOn, null)
+})
+
+test('快录按同义词累加，保留库存名称和大蒜单位', () => {
+  const add = (text: string) =>
+    service.upsertPantryBatch(parse(text), userId, today)
+  add('番茄2个,纯牛奶1盒,蒜头1头,马铃薯2个')
+  const result = add('西红柿2个,牛奶2盒,大蒜10瓣,土豆1个')
+  assert.equal(result.added, 0)
+  assert.equal(result.updated, 4)
+  assert.deepEqual(
+    result.items.map(({ name, quantity, unit }) => [name, quantity, unit]),
+    [
+      ['番茄', 4, '个'],
+      ['纯牛奶', 3, '盒'],
+      ['蒜头', 2, '头'],
+      ['马铃薯', 3, '个'],
+    ],
+  )
+})
+
+test('同批快录优先合并有效库存，跳过过期项和零库存', () => {
+  const add = (text: string) =>
+    service.upsertPantryBatch(parse(text), userId, today)
+  const empty = service.createPantryItem(parse('蒜头0头')[0], userId)
+  const expired = service.createPantryItem(
+    parse('大蒜1头 2026-01-30')[0],
+    userId,
+  )
+  const active = service.createPantryItem(parse('大蒜5瓣')[0], userId)
+  const result = add('蒜头1头,大蒜2瓣')
+  assert.equal(result.updated, 1)
+  assert.equal(result.items[0].id, active.id)
+  assert.equal(result.items[0].quantity, 17)
+  assert.equal(result.items[0].unit, '瓣')
+  assert.deepEqual(service.getPantryItem(empty.id), empty)
+  assert.deepEqual(service.getPantryItem(expired.id), expired)
 })
 
 test('用完后复活替换旧属性，补货只处理零库存并清理过期日', async () => {
