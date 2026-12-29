@@ -11,6 +11,7 @@ import { clearLoginFailures } from '@/lib/auth/rate-limit'
 import { createSession } from '@/lib/auth/session'
 import { isValidTime } from '@/lib/date-input'
 import { deleteImage } from '@/lib/images'
+import { wakeCoverWorker } from '@/lib/services/dish-cover'
 import { getSettingsMap, setSettings } from '@/lib/settings'
 import { getT } from '@/lib/i18n/server'
 import {
@@ -201,6 +202,7 @@ export async function updateLlmSettings(
     return { ok: false, error: t('err.llmKeyUnavailable') }
   }
   setSettings(entries)
+  if (input.kind === 'image' && config.enabled) wakeCoverWorker()
   revalidatePath('/admin')
   return { ok: true, config: toPublicLlmConfig(config) }
 }
