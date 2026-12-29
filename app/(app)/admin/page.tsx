@@ -1,4 +1,5 @@
 import { UpdatePanel } from '@/components/admin/update-panel'
+import { BackupPanel } from '@/components/admin/backup-panel'
 import { APP_VERSION } from '@/lib/version'
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
@@ -106,6 +107,13 @@ export default async function AdminPage() {
           {t('admin.members', { n: members.length })}
         </h2>
         <MembersManager members={members} meId={me.id} />
+      </section>
+
+      <section className="mb-7">
+        <h2 className="mb-3 text-base font-semibold text-ink">
+          {t('backup.title')}
+        </h2>
+        <BackupPanel />
       </section>
 
       <section>

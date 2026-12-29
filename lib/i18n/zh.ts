@@ -578,4 +578,11 @@ export const zh: Messages = {
   'meals.historyAllEmpty': "最近的饭局都没人点菜（已隐藏）",
   'meals.historyNone': "还没有历史饭局",
   'meals.loadMore': "加载更早的饭局",
+  'backup.title': '数据安全备份',
+  'backup.desc': '在线生成一致性 SQLite 数据库快照并打包所有上传图片，无需停服即可下载完整家庭备份。',
+  'backup.secretHint': '出于安全考虑，备份包不包含 data/*.secret 密钥文件。迁移或恢复环境时请另行妥善保存密钥或环境变量。',
+  'backup.download': '下载完整备份 (.zip)',
+  'backup.done': '备份已开始下载',
+  'backup.busy': '已有备份正在导出，请稍后再试',
+  'backup.failed': '备份导出失败，请稍后重试',
 }

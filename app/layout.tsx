@@ -6,18 +6,24 @@ import './kitchen.css'
 import { LocaleProvider } from '@/components/i18n-loader'
 import { getLocale } from '@/lib/i18n/server'
 
-export const metadata: Metadata = {
-  title: '饭搭子 · 家庭点菜',
-  description: '可自部署到 NAS 的家庭点菜系统 · 让每一顿饭都充满期待',
-  icons: {
-    icon: [
-      { url: '/favicon-32.png?v=cat', sizes: '32x32', type: 'image/png' },
-      { url: '/logo.webp?v=cat', type: 'image/webp' },
-    ],
-    apple: '/apple-icon.png?v=cat',
-  },
-  appleWebApp: { capable: true, title: '饭搭子' },
-  manifest: '/manifest.json',
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale().catch(() => 'zh' as const)
+  const zh = locale === 'zh'
+  return {
+    title: zh ? '饭搭子 · 家庭点菜' : 'GoEat · Family Meal Planner',
+    description: zh
+      ? '可自部署到 NAS 的家庭点菜系统 · 让每一顿饭都充满期待'
+      : 'Self-hosted family meal planner for your NAS',
+    icons: {
+      icon: [
+        { url: '/favicon-32.png?v=cat', sizes: '32x32', type: 'image/png' },
+        { url: '/logo.webp?v=cat', type: 'image/webp' },
+      ],
+      apple: '/apple-icon.png?v=cat',
+    },
+    appleWebApp: { capable: true, title: zh ? '饭搭子' : 'GoEat' },
+    manifest: '/manifest.json',
+  }
 }
 
 export const viewport: Viewport = {

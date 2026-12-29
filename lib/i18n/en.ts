@@ -564,4 +564,11 @@ export const en: Messages = {
   'meals.historyAllEmpty': "Recent meals had no orders (hidden)",
   'meals.historyNone': "No past meals yet",
   'meals.loadMore': "Load earlier meals",
+  'backup.title': 'Safe online backup',
+  'backup.desc': 'Creates a consistent SQLite snapshot and bundles uploaded images without stopping the service.',
+  'backup.secretHint': 'For security, data/*.secret key files are excluded. Keep your secret files or environment variables backed up separately.',
+  'backup.download': 'Download full backup (.zip)',
+  'backup.done': 'Backup download started',
+  'backup.busy': 'Another backup is already running — try again shortly',
+  'backup.failed': 'Backup export failed — please try again',
 }
