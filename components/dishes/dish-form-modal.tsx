@@ -6,6 +6,7 @@ import { recipeText, type RecipeCard } from '@/lib/recipe/card'
 import { useRouter } from 'next/navigation'
 import {
   ImagePlus,
+  X,
   Plus,
   Trash2,
   Archive,
@@ -68,6 +69,9 @@ export function DishFormModal({
       .catch(() => setFeatures({ image: false, name: false, cover: false }))
   }, [])
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const deleteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  )
   const [editing, setEditing] = useState(mode === 'edit')
   const [draft, setDraft] = useState<GeneratedRecipe>()
   const [duplicate, setDuplicate] = useState('')
@@ -88,9 +92,12 @@ export function DishFormModal({
   )
   const [tags, setTags] = useState((dish?.tags ?? []).join(' '))
   const [blob, setBlob] = useState<Blob | null>(null)
-  const [preview, setPreview] = useState<string | null>(
-    dish?.imagePath ? `/api/uploads/${dish.imagePath}` : null,
-  )
+  const [objectPreview, setObjectPreviewUrl] = useState<string | null>(null)
+  const [clearImage, setClearImage] = useState(false)
+  const [compressing, setCompressing] = useState(false)
+  const preview =
+    objectPreview ??
+    (!clearImage && dish?.imagePath ? `/api/uploads/${dish.imagePath}` : null)
   const [error, setError] = useState('')
   const [pending, startTransition] = useTransition()
   const mountedRef = useRef(true)
@@ -100,6 +107,7 @@ export function DishFormModal({
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      clearTimeout(deleteTimer.current)
       if (objectPreviewRef.current)
         URL.revokeObjectURL(objectPreviewRef.current)
     }
@@ -108,16 +116,39 @@ export function DishFormModal({
   const setObjectPreview = (value: string | null) => {
     if (objectPreviewRef.current) URL.revokeObjectURL(objectPreviewRef.current)
     objectPreviewRef.current = value
-    setPreview(value)
+    setObjectPreviewUrl(value)
   }
 
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0]
+    const input = e.currentTarget
+    const f = input.files?.[0]
     if (!f) return
-    const compressed = await compressImage(f)
-    if (!mountedRef.current) return
-    setBlob(compressed)
-    setObjectPreview(URL.createObjectURL(compressed))
+    setCompressing(true)
+    setError('')
+    try {
+      const compressed = await compressImage(f)
+      if (!mountedRef.current) return
+      setObjectPreview(URL.createObjectURL(compressed))
+      setBlob(compressed)
+    } catch {
+      if (mountedRef.current)
+        setError(
+          locale === 'zh'
+            ? '图片处理失败，请重新选择。'
+            : 'Could not process the image. Try another one.',
+        )
+    } finally {
+      input.value = ''
+      if (mountedRef.current) setCompressing(false)
+    }
+  }
+
+  function removePreview() {
+    // 先撤销本地选图，再次清除原图才会在保存时删除它。
+    if (!blob) setClearImage(true)
+    setBlob(null)
+    setObjectPreview(null)
+    setError('')
   }
 
   function editDraft(recipe?: GeneratedRecipe, cover?: Blob) {
@@ -168,6 +199,7 @@ export function DishFormModal({
     }
     form.set('tags', tags)
     if (blob) form.set('image', blob, 'dish.jpg')
+    else if (clearImage) form.set('clearImage', '1')
     if (duplicate === name.trim()) form.set('allowDuplicate', '1')
     startTransition(async () => {
       const res =
@@ -195,7 +227,11 @@ export function DishFormModal({
 
   const runStatus = (status: 'active' | 'archived') =>
     startTransition(async () => {
-      await setDishStatus(dish!.id, status)
+      const res = await setDishStatus(dish!.id, status)
+      if (!res.ok) {
+        toast.error(res.error)
+        return
+      }
       toast.success(
         status === 'archived'
           ? locale === 'zh'
@@ -213,11 +249,17 @@ export function DishFormModal({
     // 两步确认：误触一下不至于把菜删掉
     if (!confirmDelete) {
       setConfirmDelete(true)
-      setTimeout(() => setConfirmDelete(false), 3000)
+      deleteTimer.current = setTimeout(() => setConfirmDelete(false), 3000)
       return
     }
+    clearTimeout(deleteTimer.current)
+    setConfirmDelete(false)
     startTransition(async () => {
-      await deleteDish(dish!.id)
+      const res = await deleteDish(dish!.id)
+      if (!res.ok) {
+        toast.error(res.error)
+        return
+      }
       toast.success(locale === 'zh' ? '菜品已删除' : 'Dish deleted')
       close()
       router.refresh()
@@ -257,7 +299,7 @@ export function DishFormModal({
           {mode === 'create' && (
             <button
               type="button"
-              disabled={pending}
+              disabled={pending || compressing}
               className="flex items-center gap-2 text-sm font-semibold text-accent"
               onClick={() => {
                 if (
@@ -299,28 +341,42 @@ export function DishFormModal({
           )}
 
           {/* 图片 */}
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className={cn(
-              'relative flex w-full items-center justify-center overflow-hidden rounded-2xl mf-inset',
-              preview ? 'aspect-[4/3]' : 'h-24',
+          <div className="relative">
+            <button
+              type="button"
+              disabled={pending || compressing}
+              onClick={() => fileRef.current?.click()}
+              className={cn(
+                'relative flex w-full items-center justify-center overflow-hidden rounded-2xl mf-inset',
+                preview ? 'aspect-[4/3]' : 'h-24',
+              )}
+            >
+              {preview ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={preview}
+                  alt={locale === 'zh' ? '预览' : 'Preview'}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="flex items-center gap-2 text-secondary">
+                  <ImagePlus className="h-6 w-6" />
+                  <span className="text-sm">{t('dishform.photo')}</span>
+                </span>
+              )}
+            </button>
+            {preview && (
+              <button
+                type="button"
+                disabled={pending || compressing}
+                aria-label={locale === 'zh' ? '清除图片' : 'Remove image'}
+                className="absolute right-2 top-2 flex size-9 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                onClick={removePreview}
+              >
+                <X className="size-5" />
+              </button>
             )}
-          >
-            {preview ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={preview}
-                alt="预览"
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <span className="flex items-center gap-2 text-secondary">
-                <ImagePlus className="h-6 w-6" />
-                <span className="text-sm">{t('dishform.photo')}</span>
-              </span>
-            )}
-          </button>
+          </div>
           {!preview && features?.cover && (
             <p className="text-xs leading-5 text-secondary">
               {t('dishform.autoCover')}
@@ -467,7 +523,7 @@ export function DishFormModal({
           <Button
             className="w-full"
             size="lg"
-            loading={pending}
+            loading={pending || compressing}
             onClick={submit}
           >
             {duplicate
@@ -484,6 +540,7 @@ export function DishFormModal({
                   variant="trough"
                   size="sm"
                   className="flex-1"
+                  disabled={pending}
                   onClick={() => runStatus('archived')}
                 >
                   <Archive className="h-4 w-4" />
@@ -494,6 +551,7 @@ export function DishFormModal({
                   variant="trough"
                   size="sm"
                   className="flex-1"
+                  disabled={pending}
                   onClick={() => runStatus('active')}
                 >
                   <ArchiveRestore className="h-4 w-4" />
@@ -504,6 +562,7 @@ export function DishFormModal({
                 variant="danger"
                 size="sm"
                 className="flex-1"
+                disabled={pending}
                 onClick={runDelete}
               >
                 <Trash2 className="h-4 w-4" />

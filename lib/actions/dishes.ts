@@ -6,9 +6,8 @@ import { revalidatePath } from 'next/cache'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { dishes, orders } from '@/lib/db/schema'
-import { startCoverWorker } from '@/lib/services/dish-cover'
+import { needsCover, wakeCoverWorker } from '@/lib/services/dish-cover'
 import { syncCoverJob } from '@/lib/services/cover-queue'
-import { getStoredImageConfig } from '@/lib/llm/settings'
 import { nowSec } from '@/lib/time'
 import { getCurrentUser } from '@/lib/auth/user'
 import { saveImage, deleteImage, fileToBuffer } from '@/lib/images'
@@ -16,12 +15,6 @@ import { getT, type TFn } from '@/lib/i18n/server'
 export type ActionResult =
   | { ok: true; coverPending?: boolean }
   | { ok: false; error: string; duplicate?: boolean }
-
-function needsCover(imagePath: string | null) {
-  if (imagePath) return false
-  const config = getStoredImageConfig()
-  return config.enabled && !!config.model
-}
 
 function parseTags(raw: FormDataEntryValue | null): string[] {
   if (!raw) return []
@@ -117,7 +110,7 @@ export async function createDish(form: FormData): Promise<ActionResult> {
     return { ok: false, error: t('err.saveFailed') }
   }
 
-  if (coverPending) startCoverWorker()
+  if (coverPending) wakeCoverWorker()
   revalidatePath('/dishes')
   return { ok: true, coverPending }
 }
@@ -151,6 +144,7 @@ export async function updateDish(
   const tags = parseTags(form.get('tags'))
 
   let previousImagePath = dish.imagePath
+  const clearImage = form.get('clearImage') === '1'
   let replacementImagePath: string | null = null
   const file = form.get('image')
   if (file instanceof File && file.size > 0) {
@@ -172,7 +166,8 @@ export async function updateDish(
           .get()
         if (!current) throw new Error('DISH_NOT_FOUND')
         previousImagePath = current.imagePath
-        const imagePath = replacementImagePath ?? current.imagePath
+        const imagePath =
+          replacementImagePath ?? (clearImage ? null : current.imagePath)
         tx.update(dishes)
           .set({ name, description, instructions, recipeCard, tags, imagePath })
           .where(eq(dishes.id, id))
@@ -185,9 +180,8 @@ export async function updateDish(
     await deleteImage(replacementImagePath)
     return { ok: false, error: t('err.saveFailed') }
   }
-  if (replacementImagePath) await deleteImage(previousImagePath)
-
-  if (coverPending) startCoverWorker()
+  wakeCoverWorker()
+  if (replacementImagePath || clearImage) await deleteImage(previousImagePath)
   revalidatePath('/dishes')
   return { ok: true, coverPending }
 }
@@ -199,6 +193,8 @@ export async function setDishStatus(
   const t = await getT()
   const me = await getCurrentUser()
   if (!me) return { ok: false, error: t('err.loginRequired') }
+  if (status !== 'active' && status !== 'archived')
+    return { ok: false, error: t('err.saveFailed') }
   db.update(dishes).set({ status }).where(eq(dishes.id, id)).run()
   revalidatePath('/dishes')
   return { ok: true }
@@ -225,6 +221,7 @@ export async function deleteDish(id: string): Promise<ActionResult> {
     return { ok: true }
   }
   db.delete(dishes).where(eq(dishes.id, id)).run()
+  if (!dish.imagePath) wakeCoverWorker()
   await deleteImage(dish.imagePath)
   revalidatePath('/dishes')
   return { ok: true }
