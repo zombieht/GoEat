@@ -8,8 +8,8 @@ import {
   fmtQuantity,
   normalizePantryInput,
   type PantryInput,
-  type PantryLocation,
 } from './pantry'
+import { inferPantryLocation } from './pantry-quick'
 import { purchaseHint, shoppingSection } from './shopping-rules'
 
 export const MAX_SYNC_ITEMS = 50
@@ -53,14 +53,6 @@ export function formatShoppingCopyText(
 const manualAmount =
   /(\d+(?:\.\d+)?)\s*(千克|公斤|毫升|kg|ml|g|l|pcs|boxes|box|bags?|bottles?|克|斤|升|个|条|颗|粒|片|盒|瓶|块|包|袋|只|根|支|把|头|瓣|枚|勺|张|杯|罐|棵|碗|份|箱)/i
 
-function inferLocation(name: string): PantryLocation {
-  if (/玉米|奶油|黄油/.test(name)) return 'fridge'
-  if (/肉|虾|鱼|速冻|排骨|鸡翅|鸡腿|牛排/.test(name)) return 'freezer'
-  if (/大米|米$|面$|米粉|面粉|面条|油$|盐|酱|醋|糖|干货|生抽|老抽/.test(name))
-    return 'pantry'
-  return 'fridge'
-}
-
 export function shoppingRowToPantryDraft(row: SyncableRow) {
   const section = shoppingSection(row)
   let name = row.name.trim()
@@ -78,7 +70,7 @@ export function shoppingRowToPantryDraft(row: SyncableRow) {
     name,
     quantity,
     unit,
-    location: inferLocation(name),
+    location: inferPantryLocation(name),
     defaultSelected:
       !row.staple && (section === 'food' || section === 'manual'),
   }

@@ -270,3 +270,12 @@ test('识图限制文件、阻止并发、确认前不写入', async () => {
   })
   assert.equal(service.listPantry().length, 1)
 })
+
+test('默认分区推断不误将牛奶、牛油果、玉米或冰糖分到冷冻', () => {
+  assert.equal(inferPantryLocation('牛奶'), 'fridge')
+  assert.equal(inferPantryLocation('牛油果'), 'fridge')
+  assert.equal(inferPantryLocation('玉米'), 'fridge')
+  assert.equal(inferPantryLocation('冰糖'), 'pantry')
+  assert.equal(inferPantryLocation('牛腩'), 'freezer')
+  assert.equal(inferPantryLocation('五花肉'), 'freezer')
+})

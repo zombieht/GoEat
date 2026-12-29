@@ -6,14 +6,17 @@ import {
 import { dayjs } from './time'
 
 export function inferPantryLocation(name: string): PantryLocation {
+  // 先排除容易与「牛/米/油/冰」字样碰撞的常见冷藏或常温食材。
+  if (/牛奶|酸奶|牛油果|玉米|奶油|黄油|冰菜/.test(name)) return 'fridge'
+  if (/冰糖/.test(name)) return 'pantry'
   if (
-    /肉|排骨|牛|羊|鸡翅|鸡腿|虾|鱼|蟹|丸|饺|汤圆|速冻|冰|\b(beef|pork|chicken|meat|fish|shrimp|frozen)\b/i.test(
+    /肉|排骨|牛腩|牛排|牛腱|肥牛|羊肉|羊排|鸡翅|鸡腿|虾|鱼|蟹|丸|饺|汤圆|速冻|冰淇淋|冰激凌|雪糕|冰块|\b(beef|pork|chicken|meat|fish|shrimp|frozen)\b/i.test(
       name,
     )
   )
     return 'freezer'
   if (
-    /米|面|油|盐|糖|醋|酱|料酒|粉|干|木耳|香菇|燕麦|罐头|香料|胡椒|花椒|八角|桂皮|\b(rice|flour|salt|oil|sugar|pasta|oats)\b/i.test(
+    /大米|米$|面$|米粉|面粉|面条|挂面|油$|盐|糖|醋|酱|料酒|蚝油|淀粉|干货|香菇|木耳|燕麦|罐头|香料|胡椒|花椒|八角|桂皮|\b(rice|flour|salt|oil|sugar|pasta|oats)\b/i.test(
       name,
     )
   )
