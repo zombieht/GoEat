@@ -1,0 +1,299 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test, { after, before, beforeEach } from 'node:test'
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import {
+  meals,
+  pantryItems,
+  settings,
+  shoppingItems,
+  syncClock,
+  users,
+} from '../lib/db/schema'
+import { manualItem } from '../lib/shopping-rules'
+
+const dir = mkdtempSync(join(tmpdir(), 'goeat-shopping-sync-'))
+process.env.DATA_DIR = dir
+const paths: string[] = []
+export const requireUser = async () => ({ id: 'u' })
+export const revalidatePath = (path: string) => paths.push(path)
+export const getLocale = async () => 'zh'
+export const getT = async () => () => '清单'
+const hooks = registerHooks({
+  resolve(specifier, context, next) {
+    if (
+      ['@/lib/auth/user', '@/lib/i18n/server', 'next/cache'].includes(specifier)
+    )
+      return { shortCircuit: true, url: import.meta.url }
+    return next(
+      specifier === 'server-only'
+        ? 'next/dist/compiled/server-only/empty.js'
+        : specifier,
+      context,
+    )
+  },
+})
+let db: typeof import('../lib/db/client').db
+let sync: typeof import('../lib/shopping-sync')
+before(async () => {
+  db = (await import('../lib/db/client')).db
+  sync = await import('../lib/shopping-sync')
+  migrate(db, { migrationsFolder: 'drizzle' })
+  db.insert(users).values({ id: 'u', name: '测试', passwordHash: '-' }).run()
+})
+beforeEach(() => {
+  db.delete(meals).run()
+  db.delete(settings).run()
+  db.delete(pantryItems).run()
+  db.insert(settings).values({ key: 'shoppingEnabled', value: '1' }).run()
+  db.insert(meals)
+    .values({
+      id: 'm',
+      date: '2026-12-28',
+      mealType: 'lunch',
+      diningTime: 2,
+      orderDeadline: 1,
+    })
+    .run()
+})
+after(() => {
+  hooks.deregister()
+  db?.$client.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const garlic = {
+  ...manualItem('garlic', '大蒜', 'auto'),
+  need: 6,
+  displayNeed: 6,
+  unit: '瓣',
+  displayUnit: '瓣',
+}
+const food = {
+  ...garlic,
+  key: 'beef',
+  name: '牛肉',
+  need: 500,
+  unit: '克',
+  displayNeed: 1,
+  displayUnit: '斤',
+  displayAmount: 2,
+}
+test('复制仅含待购项，保留实际缺口和中英文购买参考', () => {
+  const skipped = [
+    { ...food, state: 'checked' as const },
+    { ...food, state: 'hidden' as const },
+    { ...food, need: 0 },
+    { ...food, name: '盐', staple: true },
+    manualItem('manual:d', '水', 'checked'),
+  ]
+  const copy = sync.formatShoppingCopyText
+  assert.equal(copy(skipped, '清单', true), '')
+  assert.equal(
+    copy(
+      [...skipped, food, garlic, manualItem('manual:a', '牛奶 2 盒', 'open')],
+      '清单',
+      true,
+    ),
+    '清单\n- 牛肉 1 斤\n- 大蒜 约 1 头（6 瓣）\n- 牛奶 2 盒',
+  )
+  assert.equal(copy([garlic], 'List', false), 'List\n- 大蒜 ≈ 1 head (6 瓣)')
+})
+test('草稿提取手动数量、保留描述，按缺口和食材推断分区及勾选', () => {
+  const draft = sync.shoppingRowToPantryDraft
+  const manual = (name: string) => draft(manualItem('manual:a', name, 'open'))
+  assert.deepEqual(manual('牛奶 2 盒'), {
+    key: 'manual:a',
+    name: '牛奶',
+    quantity: 2,
+    unit: '盒',
+    location: 'fridge',
+    defaultSelected: true,
+  })
+  assert.deepEqual(manual('大米 1.5kg 袋装'), {
+    key: 'manual:a',
+    name: '大米 袋装',
+    quantity: 1.5,
+    unit: 'kg',
+    location: 'pantry',
+    defaultSelected: true,
+  })
+  assert.equal(manual('酸奶').quantity, null)
+  assert.equal(manual('酸奶').unit, null)
+  assert.equal(draft(garlic).defaultSelected, false)
+  assert.equal(
+    draft({ ...food, staple: true, shortage: true }).defaultSelected,
+    false,
+  )
+  assert.deepEqual(draft(food), {
+    key: 'beef',
+    name: '牛肉',
+    quantity: 1,
+    unit: '斤',
+    location: 'freezer',
+    defaultSelected: true,
+  })
+  assert.equal(draft({ ...food, displayNeed: null }).quantity, 2)
+})
+
+function stock(name: string, quantity: number | null, unit: string | null) {
+  return { name, quantity, unit, location: 'fridge' as const }
+}
+function revisions() {
+  return new Map(
+    db
+      .select()
+      .from(syncClock)
+      .all()
+      .map((row) => [row.scope, row.revision]),
+  )
+}
+test('批量勾选手动项、已有和新增菜谱项，合并库存并推进两个版本', () => {
+  db.insert(shoppingItems)
+    .values([
+      { mealId: 'm', key: 'manual:a', label: '牛奶' },
+      { mealId: 'm', key: 'food' },
+    ])
+    .run()
+  db.insert(pantryItems)
+    .values([
+      stock('Milk', 1, '升'),
+      stock('牛肉', 250, '克'),
+      {
+        ...stock('豆腐', 0, '块'),
+        id: 'old',
+        expiresOn: '2020-01-01',
+        location: 'freezer',
+      },
+    ])
+    .run()
+  const before = revisions()
+  const result = sync.completeShoppingAndSyncPantry('m', 'u', {
+    checkKeys: ['manual:a', 'manual:missing', 'food', 'new', 'food'],
+    pantryItems: [
+      stock('milk', 500, '毫升'),
+      stock('牛肉', 1, '斤'),
+      stock('牛肉', 1, '公斤'),
+      stock('豆腐', 2, '盒'),
+      stock('鸡蛋', 2, '个'),
+      stock('鸡蛋', 3, '个'),
+    ],
+  })
+  assert.deepEqual(result, { checked: 3, synced: 6 })
+  const rows = db.select().from(shoppingItems).all()
+  assert.equal(rows.length, 3)
+  assert.ok(rows.every((row) => row.state === 'checked'))
+  assert.equal(rows.find((row) => row.key === 'manual:a')?.label, '牛奶')
+  const items = new Map(
+    db
+      .select()
+      .from(pantryItems)
+      .all()
+      .map((row) => [row.name, row]),
+  )
+  assert.equal(items.size, 4)
+  assert.equal(items.get('Milk')?.quantity, 1.5)
+  assert.equal(items.get('牛肉')?.quantity, 1750)
+  assert.equal(items.get('鸡蛋')?.quantity, 5)
+  assert.equal(items.get('鸡蛋')?.createdBy, 'u')
+  const tofu = items.get('豆腐')
+  assert.equal(tofu?.id, 'old')
+  assert.equal(tofu?.unit, '盒')
+  assert.equal(tofu?.quantity, 2)
+  assert.equal(tofu?.location, 'fridge')
+  assert.equal(tofu?.expiresOn, null)
+  for (const scope of ['pantry', 'shopping'])
+    assert.ok((revisions().get(scope) ?? 0) > (before.get(scope) ?? 0))
+})
+test('仅勾选不触碰库存，单位不兼容时保留原库存', () => {
+  const milk = stock('牛奶', 2, '盒')
+  db.insert(pantryItems).values(milk).run()
+  const before = revisions()
+  assert.deepEqual(
+    sync.completeShoppingAndSyncPantry('m', 'u', {
+      checkKeys: ['food'],
+      pantryItems: [],
+    }),
+    { checked: 1, synced: 0 },
+  )
+  assert.equal(revisions().get('pantry'), before.get('pantry'))
+  sync.completeShoppingAndSyncPantry('m', 'u', {
+    checkKeys: [],
+    pantryItems: [stock('牛奶', 1, '升')],
+  })
+  assert.equal(db.select().from(pantryItems).all().length, 2)
+})
+test('无效库存整批回滚，超量、饭局不存在、已取消或关闭开关均拒绝写入', () => {
+  const item = stock('鸡蛋', 1, '个')
+  const run = (mealId = 'm', pantryItems = [item]) =>
+    sync.completeShoppingAndSyncPantry(mealId, 'u', {
+      checkKeys: ['food'],
+      pantryItems,
+    })
+  const before = revisions()
+  assert.throws(() => run('m', [item, stock(' ', 2, '袋')]), /nameRequired/)
+  assert.deepEqual(revisions(), before)
+  assert.throws(() => run('m', Array(51).fill(item)), /tooManyItems/)
+  assert.throws(() => run('missing'), /mealNotFound/)
+  db.update(meals).set({ status: 'cancelled' }).run()
+  assert.throws(() => run(), /mealCancelled/)
+  db.update(meals).set({ status: 'ordering' }).run()
+  db.update(settings).set({ value: '0' }).run()
+  assert.throws(() => run(), /shoppingDisabled/)
+  assert.deepEqual(db.select().from(shoppingItems).all(), [])
+  assert.deepEqual(db.select().from(pantryItems).all(), [])
+})
+
+test('新货不并入过期库存', () => {
+  db.insert(pantryItems)
+    .values({ ...stock('牛奶', 1, '盒'), expiresOn: '2000-01-01' })
+    .run()
+  sync.completeShoppingAndSyncPantry('m', 'u', {
+    checkKeys: [],
+    pantryItems: [stock('牛奶', 2, '盒')],
+  })
+  const rows = db.select().from(pantryItems).all()
+  assert.equal(rows.length, 2)
+  assert.equal(rows.find((row) => !row.expiresOn)?.quantity, 2)
+})
+
+test('快捷操作读取最新候选，拒绝无效入参并在成功后刷新三页', async () => {
+  const { prepareShoppingShortcuts, syncShoppingToPantry } = await import(
+    '../lib/actions/shopping'
+  )
+  db.insert(shoppingItems)
+    .values([
+      { mealId: 'm', key: 'manual:a', label: '牛奶 2 盒' },
+      { mealId: 'm', key: 'manual:b', label: '鸡蛋', state: 'checked' },
+    ])
+    .run()
+  const data = await prepareShoppingShortcuts('m')
+  assert.ok(data)
+  assert.equal(data.text, '清单\n- 牛奶 2 盒')
+  assert.deepEqual(data.checkKeys, ['manual:a'])
+  assert.equal(data.drafts.length, 1)
+  assert.equal(
+    (
+      await syncShoppingToPantry('m', {
+        checkKeys: data.checkKeys,
+        items: [stock('牛奶', -1, '盒')],
+      })
+    ).ok,
+    false,
+  )
+  assert.deepEqual(paths, [])
+  assert.deepEqual(
+    await syncShoppingToPantry('m', {
+      checkKeys: data.checkKeys,
+      items: data.drafts,
+    }),
+    { ok: true, checked: 1, synced: 1 },
+  )
+  assert.deepEqual(paths, ['/meals/m/shopping', '/pantry', '/home'])
+  const bought = await prepareShoppingShortcuts('m')
+  assert.equal(bought?.text, '')
+  assert.equal(bought?.drafts.length, 2)
+})

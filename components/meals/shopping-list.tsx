@@ -1,8 +1,19 @@
 'use client'
 
 import { useOptimistic, useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog'
+import {
+  fmtQuantity,
+  PANTRY_LOCATIONS,
+  normalizePantryInput,
+} from '@/lib/pantry'
 import { Input } from '@/components/ui/input'
 import {
+  CheckCheck,
+  Copy,
+  Refrigerator,
   Plus,
   ShoppingBasket,
   Carrot,
@@ -13,7 +24,11 @@ import {
 } from 'lucide-react'
 import { useT } from '@/components/i18n-provider'
 import { useToast } from '@/components/ui/toast'
-import { changeShopping } from '@/lib/actions/shopping'
+import {
+  changeShopping,
+  syncShoppingToPantry,
+  prepareShoppingShortcuts,
+} from '@/lib/actions/shopping'
 import { manualItem, shoppingSection } from '@/lib/shopping-rules'
 import { ShoppingRow, type Row, type Change } from './shopping-row'
 
@@ -135,6 +150,7 @@ export function ShoppingList({
           aria-label={t('shopping.title')}
         />
       </section>
+      <ShoppingShortcuts mealId={mealId} rows={shown} pending={pending} />
       <p className="mb-3 text-xs leading-5 text-secondary">
         {t('shopping.note')}
       </p>
@@ -251,5 +267,260 @@ export function ShoppingList({
         </details>
       )}
     </>
+  )
+}
+
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    // 局域网 HTTP 部署可能没有 Clipboard API。
+    const field = document.createElement('textarea')
+    field.value = text
+    field.readOnly = true
+    field.style.cssText = 'position:fixed;top:0;opacity:0'
+    document.body.append(field)
+    try {
+      field.select()
+      return document.execCommand('copy')
+    } catch {
+      return false
+    } finally {
+      field.remove()
+    }
+  }
+}
+
+function prepareSync({
+  checkKeys,
+  drafts,
+  limit,
+}: NonNullable<Awaited<ReturnType<typeof prepareShoppingShortcuts>>>) {
+  let count = 0
+  return {
+    checkKeys,
+    limit,
+    drafts: drafts.map((draft) => {
+      const parsed = normalizePantryInput(draft)
+      const selected = parsed.ok && draft.defaultSelected && count < limit
+      if (selected) count++
+      return { ...draft, selected, error: parsed.ok ? null : parsed.error }
+    }),
+  }
+}
+
+function ShoppingShortcuts({
+  mealId,
+  rows,
+  pending,
+}: {
+  mealId: string
+  rows: Row[]
+  pending: boolean
+}) {
+  const t = useT()
+  const toast = useToast()
+  const router = useRouter()
+  const [sync, setSync] = useState<ReturnType<typeof prepareSync> | null>(null)
+  const [saving, startSave] = useTransition()
+  const [fallbackText, setFallbackText] = useState('')
+  const [loading, startLoad] = useTransition()
+  const selected = sync?.drafts.filter((draft) => draft.selected) ?? []
+  const buyAll = rows.some((row) => row.state !== 'checked')
+
+  function prepare(action: 'copy' | 'stock') {
+    startLoad(async () => {
+      try {
+        const data = await prepareShoppingShortcuts(mealId)
+        if (!data) {
+          toast.error(t('shopping.saveFailed'))
+        } else if (action === 'copy') {
+          if (!data.text) toast.info(t('shopping.copyEmpty'))
+          else if (await copyText(data.text))
+            toast.success(t('shopping.copied'))
+          else setFallbackText(data.text)
+        } else if (data.drafts.length) {
+          setSync(prepareSync(data))
+        } else {
+          toast.info(t('shopping.empty'))
+          router.refresh()
+        }
+      } catch {
+        toast.error(t('shopping.saveFailed'))
+      }
+    })
+  }
+
+  function save(onlyCheck: boolean) {
+    if (!sync || saving) return
+    const { checkKeys } = sync
+    const items = onlyCheck
+      ? []
+      : selected.map(({ name, quantity, unit, location }) => ({
+          name,
+          quantity,
+          unit,
+          location,
+        }))
+    startSave(async () => {
+      try {
+        const result = await syncShoppingToPantry(mealId, { checkKeys, items })
+        if (!result.ok) {
+          toast.error(t('shopping.saveFailed'))
+          return
+        }
+        setSync(null)
+        router.refresh()
+        toast.success(
+          onlyCheck
+            ? t('shopping.checkAllDone')
+            : t('shopping.syncDone', { n: result.synced }),
+        )
+      } catch {
+        toast.error(t('shopping.saveFailed'))
+      }
+    })
+  }
+
+  return (
+    <div className="mb-4 flex flex-wrap gap-2">
+      <Button
+        variant="secondary"
+        className="grow px-3"
+        disabled={pending || loading}
+        onClick={() => prepare('copy')}
+      >
+        <Copy size={17} />
+        {t('shopping.copyList')}
+      </Button>
+      <Dialog open={!!fallbackText} onOpenChange={() => setFallbackText('')}>
+        <DialogContent
+          title={t('shopping.copyList')}
+          aria-describedby={undefined}
+        >
+          <textarea
+            readOnly
+            rows={8}
+            className="mf-trough w-full rounded-xl p-3"
+            aria-label={t('shopping.copyList')}
+            value={fallbackText}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!sync}
+        onOpenChange={(open) => {
+          if (open) prepare('stock')
+          else if (!saving) setSync(null)
+        }}
+      >
+        <DialogTrigger asChild>
+          <Button
+            className="grow px-3"
+            disabled={pending || loading || saving || !rows.length}
+          >
+            {buyAll ? <CheckCheck size={18} /> : <Refrigerator size={18} />}
+            {buyAll ? t('shopping.buyAll') : t('shopping.syncChecked')}
+          </Button>
+        </DialogTrigger>
+        {sync && (
+          <DialogContent
+            title={t('shopping.syncTitle')}
+            aria-describedby="shopping-sync-desc"
+            className="flex max-h-[90dvh] flex-col"
+          >
+            <p
+              id="shopping-sync-desc"
+              className="mb-3 text-sm leading-5 text-secondary"
+            >
+              {t('shopping.syncDesc')}
+              {sync.drafts.length > sync.limit &&
+                ` (${selected.length}/${sync.limit})`}
+            </p>
+            <div className="min-h-0 divide-y divide-[rgba(var(--mf-shadow)/0.1)] overflow-y-auto">
+              {sync.drafts.map((draft) => {
+                const update = (
+                  patch: Partial<Pick<typeof draft, 'selected' | 'location'>>,
+                ) =>
+                  setSync({
+                    ...sync,
+                    drafts: sync.drafts.map((item) =>
+                      item.key === draft.key ? { ...item, ...patch } : item,
+                    ),
+                  })
+                return (
+                  <div key={draft.key} className="flex items-center gap-2 py-1">
+                    <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
+                      <input
+                        type="checkbox"
+                        className="size-5 shrink-0 accent-emerald-700"
+                        checked={draft.selected}
+                        disabled={
+                          saving ||
+                          !!draft.error ||
+                          (!draft.selected && selected.length >= sync.limit)
+                        }
+                        onChange={(event) =>
+                          update({ selected: event.target.checked })
+                        }
+                      />
+                      <span className="min-w-0 flex-1 break-words font-semibold">
+                        {draft.name}
+                        {draft.error && (
+                          <span className="block text-xs text-danger">
+                            {t(`pantry.err.${draft.error}`)}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-sm text-secondary">
+                        {fmtQuantity(draft.quantity, draft.unit)}
+                      </span>
+                    </label>
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      className="px-3"
+                      disabled={saving || !!draft.error}
+                      aria-label={`${draft.name} ${t('pantry.location')} ${t(`pantry.loc.${draft.location}`)}`}
+                      onClick={() =>
+                        update({
+                          location:
+                            PANTRY_LOCATIONS[
+                              (PANTRY_LOCATIONS.indexOf(draft.location) + 1) %
+                                PANTRY_LOCATIONS.length
+                            ],
+                        })
+                      }
+                    >
+                      {t(`pantry.loc.${draft.location}`)}
+                    </Button>
+                  </div>
+                )
+              })}
+            </div>
+            <Button
+              className="mt-4 shrink-0"
+              loading={saving}
+              disabled={!selected.length}
+              onClick={() => save(false)}
+            >
+              {t('shopping.syncConfirm', { n: selected.length })}
+            </Button>
+            {sync.checkKeys.length > 0 && (
+              <Button
+                className="mt-2 shrink-0"
+                variant="secondary"
+                disabled={saving}
+                onClick={() => save(true)}
+              >
+                {t('shopping.syncOnlyCheck')}
+              </Button>
+            )}
+          </DialogContent>
+        )}
+      </Dialog>
+    </div>
   )
 }
