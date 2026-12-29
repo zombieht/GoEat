@@ -6,6 +6,41 @@ import { runInNewContext } from 'node:vm'
 const source = readFileSync('public/sw.js', 'utf8')
 const origin = 'https://goeat.test'
 
+test('安装时缓存离线资源后才跳过等待', async () => {
+  const steps: string[] = []
+  let installation: Promise<void> | undefined
+  runInNewContext(source, {
+    caches: {
+      open: async () => ({
+        async addAll(paths: string[]) {
+          assert.ok(paths.includes('/offline.html'))
+          steps.push('cached')
+        },
+      }),
+    },
+    self: {
+      async skipWaiting() {
+        steps.push('skipWaiting')
+      },
+      addEventListener(
+        type: string,
+        callback: (event: Pick<FetchEvent, 'waitUntil'>) => void,
+      ) {
+        if (type === 'install') {
+          callback({
+            waitUntil(value) {
+              installation = value
+            },
+          })
+        }
+      },
+    },
+  })
+  assert.ok(installation)
+  await installation
+  assert.deepEqual(steps, ['cached', 'skipWaiting'])
+})
+
 type FetchEvent = {
   request: Request
   respondWith: (response: Promise<Response>) => void

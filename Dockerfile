@@ -53,4 +53,6 @@ VOLUME /data
 # 注意：以 root 启动入口脚本（自动生成密钥 + 处理 docker.sock 权限），随后 gosu 降权到 app 运行服务
 
 EXPOSE 3000
+HEALTHCHECK --interval=30s --start-period=30s --timeout=8s --retries=3 \
+    CMD ["node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

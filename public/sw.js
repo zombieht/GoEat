@@ -5,7 +5,12 @@ const RECIPE = /^\/recipes\/[a-f0-9]{16}\.webp$/
 const THUMB = /^\/thumbnails\/[a-f0-9]{16}-(112|384)\.webp$/
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)))
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(SHELL))
+      .then(() => self.skipWaiting()),
+  )
 })
 self.addEventListener('activate', (event) => {
   event.waitUntil(
