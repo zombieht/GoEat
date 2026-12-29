@@ -1,10 +1,18 @@
 'use client'
 
-import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useState,
+  useTransition,
+} from 'react'
 import dynamic from 'next/dynamic'
 import { LiveSync } from '@/components/live-sync'
 import {
   AlarmClock,
+  Check,
   Minus,
   Plus,
   Refrigerator,
@@ -18,6 +26,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useT } from '@/components/i18n-provider'
+import { useToast } from '@/components/ui/toast'
+import { markPantryUsedUp, restockPantryItem } from '@/lib/actions/pantry'
+import { PantryQuickBar } from './pantry-quick-bar'
 import { useQuantities } from './use-quantities'
 import {
   expiryState,
@@ -52,6 +63,58 @@ function ExpiryBadge({ item, today }: { item: PantryItem; today: string }) {
       </Badge>
     )
   return null
+}
+
+function StockButton({
+  item,
+  restock = false,
+  flush,
+}: {
+  item: PantryItem
+  restock?: boolean
+  flush?: () => Promise<void>
+}) {
+  const t = useT()
+  const toast = useToast()
+  const [pending, start] = useTransition()
+  return (
+    <Button
+      type="button"
+      variant="tonal"
+      size="sm"
+      loading={pending}
+      aria-label={restock ? undefined : t('pantry.markUsed')}
+      className="shrink-0 rounded-full px-3"
+      onClick={() =>
+        start(async () => {
+          try {
+            await flush?.()
+            const result = restock
+              ? await restockPantryItem(item.id)
+              : await markPantryUsedUp(item.id)
+            if (result.ok)
+              toast.success(
+                t(restock ? 'pantry.restockDone' : 'pantry.usedDone', {
+                  name: item.name,
+                }),
+              )
+            else toast.error(result.error)
+          } catch {
+            toast.error(t('home.failed'))
+          }
+        })
+      }
+    >
+      {restock ? (
+        <>
+          <Plus className="h-4 w-4" />
+          {item.name}
+        </>
+      ) : (
+        <Check className="h-4 w-4" />
+      )}
+    </Button>
+  )
 }
 
 const PantryRow = memo(function PantryRow({
@@ -93,7 +156,9 @@ const PantryRow = memo(function PantryRow({
             .join(' · ')}
         </span>
       </button>
-      {qty !== null && (
+      {qty === null ? (
+        <StockButton item={item} />
+      ) : (
         <div className="flex shrink-0 items-center gap-1 rounded-full bg-tint p-0.5">
           <button
             type="button"
@@ -125,7 +190,9 @@ export function PantryBoard({
   items,
   today,
   version,
+  visionEnabled,
 }: {
+  visionEnabled: boolean
   version: string
   items: PantryItem[]
   today: string
@@ -172,6 +239,9 @@ export function PantryBoard({
     (item) => (overrides.get(item.id) ?? item.quantity) !== 0,
   )
 
+  const empty = items.filter(
+    (item) => (overrides.get(item.id) ?? item.quantity) === 0,
+  )
   const addButton = (
     <Button
       size="sm"
@@ -188,6 +258,19 @@ export function PantryBoard({
   return (
     <>
       <LiveSync view="pantry" version={revision} />
+      <PantryQuickBar visionEnabled={visionEnabled} flush={flush} />
+      {empty.length > 0 && (
+        <div className="mb-4 flex items-center gap-2">
+          <span className="shrink-0 text-sm font-medium text-secondary">
+            {t('pantry.restockTitle')}
+          </span>
+          <div className="flex gap-2 overflow-x-auto py-1">
+            {empty.map((item) => (
+              <StockButton key={item.id} item={item} restock flush={flush} />
+            ))}
+          </div>
+        </div>
+      )}
       {failed && <p role="alert">{t('home.failed')}</p>}
       {items.length === 0 ? (
         <EmptyState
