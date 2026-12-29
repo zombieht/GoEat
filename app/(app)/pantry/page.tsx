@@ -4,6 +4,7 @@ import { pageRevision } from '@/lib/sync-server'
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { requireUser } from '@/lib/auth/user'
+import { getStoredLlmConfig } from '@/lib/llm/settings'
 import { getSettings } from '@/lib/settings'
 import { getT } from '@/lib/i18n/server'
 import { listPantry } from '@/lib/services/pantry'
@@ -18,6 +19,8 @@ export default async function PantryPage() {
   const version = pageRevision('pantry')
   const t = await getT()
   const items = cachedView('pantry', version, listPantry)
+  const llm = getStoredLlmConfig()
+  const visionEnabled = llm.enabled && Boolean(llm.visionEnabled)
   const today = todayLocal(getSettings().timezone)
 
   return (
@@ -40,7 +43,12 @@ export default async function PantryPage() {
             : t('pantry.sub')
         }
       />
-      <PantryBoard version={version} items={items} today={today} />
+      <PantryBoard
+        visionEnabled={visionEnabled}
+        version={version}
+        items={items}
+        today={today}
+      />
     </>
   )
 }
