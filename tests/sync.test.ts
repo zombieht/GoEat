@@ -49,8 +49,7 @@ test('点菜、份数、掌勺、评价和删除都会推动饭局版本', (t) =
       'wall',
     ] as const) {
       const check =
-        statement.includes('reviews') &&
-        ['home', 'shopping', 'wall'].includes(view)
+        statement.includes('reviews') && ['home', 'shopping'].includes(view)
           ? assert.equal
           : assert.notEqual
       check(revision(view, clock()), revision(view, before), statement)
@@ -82,6 +81,7 @@ test('菜品列表不包含做法正文，仍可判断做法是否可用', (t) =
   db.exec('UPDATE dishes SET instructions=NULL')
   assert.equal(preview().hasInstructions, false)
   assert.notEqual(revision('dishes', clock()), revision('dishes', before))
+  assert.notEqual(revision('wall', clock()), revision('wall', before))
 })
 
 test('购物进度只通知清单，开关通知饭局，删除饭局和成员时清理关联数据', (t) => {

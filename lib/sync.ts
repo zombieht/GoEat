@@ -20,7 +20,7 @@ export const dependencies = {
     'dishes',
     'shoppingEnabled',
   ],
-  wall: ['cooks', 'orders', 'members'],
+  wall: ['cooks', 'orders', 'reviews', 'members', 'dishes'],
   dishes: ['dishes', 'covers'],
   pantry: ['pantry'],
 } as const
