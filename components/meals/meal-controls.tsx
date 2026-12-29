@@ -15,6 +15,12 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useToast } from '@/components/ui/toast'
 import { useLocale, useT } from '@/components/i18n-provider'
 import { toggleCook, setMealStatus, deleteMeal } from '@/lib/actions/meals'
+import { FinishMealDialog } from './finish-meal-dialog'
+import {
+  finishMealWithConsume,
+  getMealConsumeSuggestions,
+} from '@/lib/actions/meal-consume'
+import type { ConsumeSuggestion } from '@/lib/meal-pantry-consume'
 import type { Meal } from '@/lib/db/schema'
 
 function useRun() {
@@ -70,7 +76,37 @@ export function StatusAction({
   beforeClose: () => Promise<boolean>
 }) {
   const t = useT()
-  const { pending, run } = useRun()
+  const toast = useToast()
+  const router = useRouter()
+  const [pending, startTransition] = useTransition()
+  const [suggestions, setSuggestions] = useState<ConsumeSuggestion[]>([])
+  const run = (action: () => Promise<void>) =>
+    startTransition(async () => {
+      try {
+        await action()
+      } catch {
+        toast.error(t('err.saveFailed'))
+      }
+    })
+
+  async function finish(items: ConsumeSuggestion[]) {
+    const result = await finishMealWithConsume(
+      meal.id,
+      items.map(({ pantryId, nextQuantity }) => ({ pantryId, nextQuantity })),
+    )
+    if (!result.ok) {
+      toast.error(result.error)
+      return
+    }
+    setSuggestions([])
+    toast.success(
+      result.updated
+        ? t('consume.done', { n: result.updated })
+        : t('consume.finishOnly'),
+    )
+    router.refresh()
+  }
+
   if (!canManage) return null
   if (meal.status === 'ordering')
     return (
@@ -80,7 +116,10 @@ export function StatusAction({
         loading={pending}
         onClick={() =>
           run(async () => {
-            if (await beforeClose()) await setMealStatus(meal.id, 'cooking')
+            if (!(await beforeClose())) return
+            const result = await setMealStatus(meal.id, 'cooking')
+            if (!result.ok) toast.error(result.error)
+            else router.refresh()
           })
         }
       >
@@ -90,14 +129,32 @@ export function StatusAction({
     )
   if (meal.status === 'cooking')
     return (
-      <Button
-        className="w-full"
-        loading={pending}
-        onClick={() => run(() => setMealStatus(meal.id, 'done'))}
-      >
-        <CheckCircle2 className="h-4 w-4" />
-        {t('controls.finish')}
-      </Button>
+      <>
+        <Button
+          className="w-full"
+          loading={pending}
+          onClick={() =>
+            run(async () => {
+              const result = await getMealConsumeSuggestions(meal.id)
+              if (!result.ok) toast.error(result.error)
+              else if (result.suggestions.length)
+                setSuggestions(result.suggestions)
+              else await finish([])
+            })
+          }
+        >
+          <CheckCircle2 className="h-4 w-4" />
+          {t('controls.finish')}
+        </Button>
+        {suggestions.length > 0 && (
+          <FinishMealDialog
+            suggestions={suggestions}
+            pending={pending}
+            onClose={() => setSuggestions([])}
+            onFinish={(items) => run(() => finish(items))}
+          />
+        )}
+      </>
     )
   return null
 }
