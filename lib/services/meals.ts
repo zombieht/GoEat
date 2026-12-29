@@ -6,6 +6,7 @@ import { dishes, meals, orders, type Meal, type User } from '@/lib/db/schema'
 import { getSettings } from '@/lib/settings'
 import { getMeal } from '@/lib/meals'
 import { canRemoveDishForAll } from '@/lib/order-groups'
+import { reopenDeadline } from '@/lib/meal-experience'
 import { localDateTimeToSec, nowSec } from '@/lib/time'
 import { notifyMealInBackground } from '@/lib/notify/dispatch'
 import { isValidDate, isValidTime } from '@/lib/date-input'
@@ -169,4 +170,108 @@ export function addOrdersFor(
     }
   })
   return { ok: true, value: { added } }
+}
+
+const MEAL_STATUSES: ReadonlySet<string> = new Set([
+  'ordering',
+  'cooking',
+  'done',
+  'cancelled',
+])
+
+export type MealPatchInput = {
+  cook?: 'me' | null
+  status?: Meal['status']
+  /** 网页端恢复点菜时传入旧状态防止并发误操作；开放 API 可省略 */
+  expectedStatus?: Meal['status']
+}
+
+/** 原子更新饭局掌勺人与状态（Server Action 与开放 API 共用）。 */
+export function updateMealFor(
+  user: User,
+  mealId: string,
+  patch: MealPatchInput,
+): ServiceResult<Meal> {
+  if (patch.cook === undefined && patch.status === undefined) {
+    return { ok: false, code: 'mealPatchInvalid' }
+  }
+  if (patch.cook !== undefined && patch.cook !== 'me' && patch.cook !== null) {
+    return { ok: false, code: 'mealPatchInvalid' }
+  }
+  if (patch.status !== undefined && !MEAL_STATUSES.has(patch.status)) {
+    return { ok: false, code: 'statusInvalid' }
+  }
+
+  let notifyCooking = false
+  const result = db.transaction(
+    (tx): ServiceResult<Meal> => {
+      const meal = tx.select().from(meals).where(eq(meals.id, mealId)).get()
+      if (!meal) return { ok: false, code: 'mealNotFound' }
+
+      let currentCookId = meal.cookId
+      const updates: Partial<Meal> = {}
+
+      if (patch.cook !== undefined) {
+        if (meal.status === 'done' || meal.status === 'cancelled') {
+          return { ok: false, code: 'mealNotEditable' }
+        }
+        if (patch.cook === 'me') {
+          currentCookId = user.id
+          updates.cookId = user.id
+        } else {
+          if (meal.cookId && meal.cookId !== user.id && !user.isAdmin) {
+            return { ok: false, code: 'cookOrAdmin' }
+          }
+          currentCookId = null
+          updates.cookId = null
+        }
+      }
+
+      if (patch.status !== undefined) {
+        const allowed =
+          user.isAdmin ||
+          meal.createdBy === user.id ||
+          currentCookId === user.id
+        if (!allowed) return { ok: false, code: 'cookOrAdmin' }
+
+        if (patch.status === 'ordering') {
+          if (
+            patch.expectedStatus !== undefined &&
+            patch.expectedStatus !== meal.status
+          ) {
+            return { ok: false, code: 'cannotReopen' }
+          }
+          const now = nowSec()
+          const deadline = reopenDeadline(meal, now)
+          if (deadline !== null) {
+            updates.status = 'ordering'
+            updates.orderDeadline = deadline
+            updates.deadlineReminded = false
+          } else if (meal.status === 'cancelled' && meal.diningTime <= now) {
+            // 已开饭的历史饭局仍可恢复，但不再接受新点菜。
+            updates.status = 'cooking'
+          } else {
+            return { ok: false, code: 'cannotReopen' }
+          }
+        } else {
+          updates.status = patch.status
+          if (patch.status === 'cooking' && meal.status === 'ordering') {
+            notifyCooking = true
+          }
+        }
+      }
+
+      const row = tx
+        .update(meals)
+        .set(updates)
+        .where(eq(meals.id, mealId))
+        .returning()
+        .get()
+      return row ? { ok: true, value: row } : { ok: false, code: 'mealNotFound' }
+    },
+    { behavior: 'immediate' },
+  )
+
+  if (result.ok && notifyCooking) notifyMealInBackground('cooking', mealId)
+  return result
 }

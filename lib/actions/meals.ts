@@ -5,14 +5,12 @@ import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { meals, type Meal } from '@/lib/db/schema'
 import { getCurrentUser } from '@/lib/auth/user'
-import { nowSec } from '@/lib/time'
-import { reopenDeadline } from '@/lib/meal-experience'
 import { getMeal } from '@/lib/meals'
 import { getT } from '@/lib/i18n/server'
-import { notifyMealInBackground } from '@/lib/notify/dispatch'
 import {
   addOrdersFor,
   createMealFor,
+  updateMealFor,
   type CreateMealInput,
 } from '@/lib/services/meals'
 
@@ -68,37 +66,20 @@ export async function setMealStatus(
   const t = await getT()
   const me = await getCurrentUser()
   if (!me) return { ok: false, error: t('err.loginRequired') }
-  if (!['ordering', 'cooking', 'done', 'cancelled'].includes(status))
-    return { ok: false, error: t('err.saveFailed') }
-  const meal = getMeal(id)
-  if (!meal) return { ok: false, error: t('err.mealNotFound') }
-  const allowed = me.isAdmin || meal.createdBy === me.id || meal.cookId === me.id
-  if (!allowed) return { ok: false, error: t('err.cookOrAdmin') }
-  if (status === 'ordering') {
-    if (expectedStatus !== meal.status) {
-      return { ok: false, error: t('err.cannotReopen') }
+  const res = updateMealFor(me, id, {
+    status,
+    // 网页端恢复点菜时必须携带期望旧状态（缺省用空串确保不匹配任何有效状态）。
+    ...(status === 'ordering'
+      ? { expectedStatus: (expectedStatus ?? '') as Meal['status'] }
+      : {}),
+  })
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: t(res.code === 'statusInvalid' ? 'err.saveFailed' : `err.${res.code}`),
     }
-    const now = nowSec()
-    const deadline = reopenDeadline(meal, now)
-    if (deadline !== null) {
-      db.update(meals)
-        .set({ status, orderDeadline: deadline, deadlineReminded: false })
-        .where(eq(meals.id, id))
-        .run()
-    } else if (meal.status === 'cancelled' && meal.diningTime <= now) {
-      // 已开饭的历史饭局仍可恢复，但不再接受新点菜。
-      db.update(meals).set({ status: 'cooking' }).where(eq(meals.id, id)).run()
-    } else {
-      return { ok: false, error: t('err.cannotReopen') }
-    }
-  } else {
-    db.update(meals).set({ status }).where(eq(meals.id, id)).run()
   }
-  if (status === 'cooking' && meal.status === 'ordering')
-    notifyMealInBackground('cooking', id)
-  revalidatePath(`/meals/${id}`)
-  revalidatePath('/meals')
-  revalidatePath('/home')
+  revalidateMeal(id)
   return { ok: true }
 }
 

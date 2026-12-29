@@ -35,8 +35,11 @@
 | GET | `/meals` | 进行中的饭局；`?status=history&limit=20` 看历史 |
 | POST | `/meals` | 开一顿饭局 |
 | GET | `/meals/:id` | 饭局详情：按菜汇总的点菜人名单、评价 |
+| PATCH | `/meals/:id` | 认领/取消掌勺、切换饭局状态 |
 | POST | `/meals/:id/orders` | 点菜 / 取消 |
 | POST | `/meals/:id/recommend` | 智能配一桌（只推荐，不下单） |
+| GET | `/meals/:id/shopping` | 饭局采购清单（自动扣除库存、含分组与勾选状态） |
+| PATCH | `/meals/:id/shopping` | 更新采购清单（新增手动项、勾选、忽略、标记常备品） |
 | GET | `/pantry` | 家里库存（快过期的在前） |
 | POST | `/pantry` | 新增库存 |
 | PATCH | `/pantry/:id` | 修改库存（部分字段） |
@@ -105,6 +108,46 @@ curl -X POST $BASE/meals/<mealId>/orders -H "Authorization: Bearer $TOKEN" -H 'C
 ```
 
 同一饭局中，多人点同一道菜只计一份。饭局详情中每道菜的 `total` 固定为 1，`orders` 列出所有点菜成员，其中的 `quantity` 表示该成员已选中，不应相加。取消仅移除本人的选择。单道点菜的 `quantity` 只接受数字 `1`（点菜）或 `0`（取消），其他值返回 `400 orderQuantityInvalid`。点菜截止后再点会返回 `409 orderClosed`。
+
+### 认领掌勺与切换饭局状态
+
+```bash
+# 认领掌勺并提前截止进入做饭中
+curl -X PATCH $BASE/meals/<mealId> \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"cook":"me","status":"cooking"}'
+
+# 取消掌勺（仅当前掌勺人或管理员可取消）
+curl -X PATCH $BASE/meals/<mealId> \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"cook":null}'
+```
+
+字段：`cook` 为 `"me"`（认领/接管掌勺）或 `null`（取消掌勺）；`status` 为 `ordering` / `cooking` / `done` / `cancelled`（仅掌勺人、创建者或管理员可改，切换回 `ordering` 需未过开饭时间）。同时传入 `cook` 与 `status` 时在同一事务中先后生效。
+
+### 采购清单（快捷指令 / Home Assistant 同步买菜）
+
+```bash
+# 读取本顿饭的采购清单
+curl $BASE/meals/<mealId>/shopping -H "Authorization: Bearer $TOKEN"
+
+# 补充一项手动采购项
+curl -X PATCH $BASE/meals/<mealId>/shopping \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"action":"add","label":"牛奶 2 盒"}'
+
+# 勾选已买（action 可为 open | checked | hidden | auto）
+curl -X PATCH $BASE/meals/<mealId>/shopping \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"action":"checked","key":"<itemKey>"}'
+
+# 标记或取消家庭常备品
+curl -X PATCH $BASE/meals/<mealId>/shopping \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"action":"staple","name":"大蒜","enabled":true}'
+```
+
+若家庭设置关闭了采购清单返回 `403 shoppingDisabled`；已取消的饭局返回 `409 mealCancelled`。`items` 中每条记录包含 `key`、`name`、`section`（`food` / `aromatics` / `manual` / `stocked` / `staples` / `hidden`）、`state`、`amount`、`need`、`unit`、`manual`、`stock` 等字段。
 
 ### 今天吃点啥（智能推荐）
 
