@@ -269,3 +269,56 @@ test('GET/PATCH /api/v1/meals/:id/shopping 支持拉取清单、勾选、手动�
   assert.equal(shopOnCancelled.status, 409)
   assert.equal((await shopOnCancelled.json()).error.code, 'mealCancelled')
 })
+
+test('API 令牌支持只读范围限制与过期失效', async () => {
+  const { db } = await import('../lib/db/client')
+  const { apiTokens, users } = await import('../lib/db/schema')
+  const { issueToken } = await import('../lib/api/tokens')
+  const { eq } = await import('drizzle-orm')
+
+  const admin = db
+    .select()
+    .from(users)
+    .where(eq(users.name, '管理员'))
+    .get()!
+
+  // 只读令牌允许 GET，但拒绝 PATCH
+  const readOnly = issueToken(admin.id, 'ro-token', {
+    scope: 'read',
+    expiresInDays: 30,
+  })
+  assert.equal(readOnly.scope, 'read')
+  assert.ok(readOnly.expiresAt && readOnly.expiresAt > Math.floor(Date.now() / 1000))
+
+  const getOk = await mealRoute.GET(
+    authReq(`http://localhost/api/v1/meals/${mealId}`, readOnly.token),
+    { params: Promise.resolve({ id: mealId }) },
+  )
+  assert.equal(getOk.status, 200)
+
+  const patchBlocked = await mealRoute.PATCH(
+    authReq(`http://localhost/api/v1/meals/${mealId}`, readOnly.token, 'PATCH', {
+      status: 'done',
+    }),
+    { params: Promise.resolve({ id: mealId }) },
+  )
+  assert.equal(patchBlocked.status, 403)
+  assert.equal((await patchBlocked.json()).error.code, 'tokenReadOnly')
+
+  // 过期令牌直接返回 401
+  const expired = issueToken(admin.id, 'expired-token', {
+    scope: 'write',
+    expiresInDays: 7,
+  })
+  db.update(apiTokens)
+    .set({ expiresAt: Math.floor(Date.now() / 1000) - 10 })
+    .where(eq(apiTokens.id, expired.id))
+    .run()
+
+  const expiredGet = await mealRoute.GET(
+    authReq(`http://localhost/api/v1/meals/${mealId}`, expired.token),
+    { params: Promise.resolve({ id: mealId }) },
+  )
+  assert.equal(expiredGet.status, 401)
+  assert.equal((await expiredGet.json()).error.code, 'unauthorized')
+})

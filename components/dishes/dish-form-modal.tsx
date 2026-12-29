@@ -131,12 +131,7 @@ export function DishFormModal({
       setObjectPreview(URL.createObjectURL(compressed))
       setBlob(compressed)
     } catch {
-      if (mountedRef.current)
-        setError(
-          locale === 'zh'
-            ? '图片处理失败，请重新选择。'
-            : 'Could not process the image. Try another one.',
-        )
+      if (mountedRef.current) setError(t('dishform.imageFailed'))
     } finally {
       input.value = ''
       if (mountedRef.current) setCompressing(false)
@@ -187,11 +182,7 @@ export function DishFormModal({
         ) ||
         recipeText(card).length > 50_000
       ) {
-        return setError(
-          locale === 'zh'
-            ? '请填写每个食材名称和步骤内容，用量须为正数或留空。'
-            : 'Check ingredient names, steps and quantities. Use positive amounts or leave blank.',
-        )
+        return setError(t('dishform.cardInvalid'))
       }
       form.set('recipeCard', JSON.stringify(card))
     } else {
@@ -211,9 +202,7 @@ export function DishFormModal({
           res.coverPending
             ? t('dishform.coverPending')
             : mode === 'create'
-              ? locale === 'zh'
-                ? '菜品已添加'
-                : 'Dish added'
+              ? t('dishform.added')
               : t('common.saved'),
         )
         close()
@@ -233,13 +222,7 @@ export function DishFormModal({
         return
       }
       toast.success(
-        status === 'archived'
-          ? locale === 'zh'
-            ? '已暂不供应'
-            : 'Dish archived'
-          : locale === 'zh'
-            ? '已恢复供应'
-            : 'Dish restored',
+        t(status === 'archived' ? 'dishform.archived' : 'dishform.restored'),
       )
       close()
       router.refresh()
@@ -260,7 +243,7 @@ export function DishFormModal({
         toast.error(res.error)
         return
       }
-      toast.success(locale === 'zh' ? '菜品已删除' : 'Dish deleted')
+      toast.success(t('dishform.deleted'))
       close()
       router.refresh()
     })
@@ -355,7 +338,7 @@ export function DishFormModal({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={preview}
-                  alt={locale === 'zh' ? '预览' : 'Preview'}
+                  alt={t('dishform.previewAlt')}
                   className="h-full w-full object-cover"
                 />
               ) : (
@@ -369,7 +352,7 @@ export function DishFormModal({
               <button
                 type="button"
                 disabled={pending || compressing}
-                aria-label={locale === 'zh' ? '清除图片' : 'Remove image'}
+                aria-label={t('dishform.clearPhoto')}
                 className="absolute right-2 top-2 flex size-9 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
                 onClick={removePreview}
               >
@@ -474,13 +457,7 @@ export function DishFormModal({
                     setIllustrated(active)
                   }}
                 >
-                  {active
-                    ? locale === 'zh'
-                      ? '图文菜谱'
-                      : 'Recipe card'
-                    : locale === 'zh'
-                      ? '普通文字'
-                      : 'Plain text'}
+                  {t(active ? 'dishform.modeCard' : 'dishform.modeText')}
                 </button>
               ))}
             </div>

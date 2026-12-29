@@ -1,10 +1,11 @@
 import 'server-only'
 import type { User } from '@/lib/db/schema'
-import { userFromRequest } from './tokens'
+import { authFromRequest } from './tokens'
 
 /** 开放 API 的统一响应格式：成功 { data }，失败 { error: { code, message } } */
 const MESSAGES: Record<string, string> = {
-  unauthorized: 'Missing or invalid API token',
+  unauthorized: 'Missing, expired or invalid API token',
+  tokenReadOnly: 'This API token is read-only',
   notFound: 'Not found',
   badJson: 'Request body must be a JSON object',
   mealNotFound: 'Meal not found',
@@ -41,6 +42,7 @@ const MESSAGES: Record<string, string> = {
 
 const STATUS: Record<string, number> = {
   unauthorized: 401,
+  tokenReadOnly: 403,
   notFound: 404,
   mealNotFound: 404,
   dishNotFound: 404,
@@ -82,15 +84,24 @@ export async function readJson(req: Request): Promise<Record<string, unknown> | 
 
 type Ctx<P> = { params: Promise<P> }
 
-/** 包一层令牌鉴权 */
+/** 包一层令牌鉴权与只读权限范围校验 */
 export function withApi<P = Record<string, never>>(
   handler: (req: Request, user: User, params: P) => Promise<Response> | Response,
 ) {
   return async (req: Request, ctx: Ctx<P>) => {
-    const user = userFromRequest(req)
-    if (!user) return fail('unauthorized')
+    const auth = authFromRequest(req)
+    if (!auth) return fail('unauthorized')
+    const method = req.method.toUpperCase()
+    if (
+      auth.scope === 'read' &&
+      method !== 'GET' &&
+      method !== 'HEAD' &&
+      method !== 'OPTIONS'
+    ) {
+      return fail('tokenReadOnly', 403)
+    }
     try {
-      return await handler(req, user, await ctx.params)
+      return await handler(req, auth.user, await ctx.params)
     } catch (e) {
       console.error('[api] error', e)
       return fail('internal', 500)

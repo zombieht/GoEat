@@ -7,7 +7,7 @@ import {
   DialogContent,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { useLocale } from '@/components/i18n-provider'
+import { useLocale, useT } from '@/components/i18n-provider'
 import type { changeShopping } from '@/lib/actions/shopping'
 import type { shoppingList } from '@/lib/shopping'
 import {
@@ -29,6 +29,7 @@ export function ShoppingRow({
   run: (change: Change) => void
 }) {
   const zh = useLocale() === 'zh'
+  const t = useT()
   const { key, name, state, staple, displayNeed, displayUnit } = item
   const section = shoppingSection(item)
   const stocked = section === 'stocked'
@@ -45,16 +46,19 @@ export function ShoppingRow({
   const details = [
     !stocked &&
       item.displayAmount !== displayNeed &&
-      (zh ? '共需 ' : 'Total ') + item.displayAmount + ' ' + displayUnit,
-    hint && (zh ? '需购 ' : 'Need ') + exact,
+      t('shopping.row.total', {
+        amount: `${item.displayAmount} ${displayUnit}`.trim(),
+      }),
+    hint && t('shopping.row.need', { amount: exact }),
     item.sources.join(' · '),
     item.stock.length > 0 &&
-      (zh ? '库存 ' : 'Stock ') +
-        item.stock.map((q) => q || (zh ? '有记录' : 'listed')).join(' + '),
-    item.shortage &&
-      !item.stock.length &&
-      (zh ? '已用完或过期' : 'Empty or expired'),
-    item.uncertain && (zh ? '需核对' : 'Verify'),
+      t('shopping.row.stock', {
+        stock: item.stock
+          .map((q) => q || t('shopping.row.listed'))
+          .join(' + '),
+      }),
+    item.shortage && !item.stock.length && t('shopping.row.shortage'),
+    item.uncertain && t('shopping.row.verify'),
   ]
     .filter(Boolean)
     .join(' · ')
@@ -110,12 +114,12 @@ export function ShoppingRow({
       {folded && (
         <button
           type="button"
-          aria-label={(zh ? '加入待购 ' : 'Add to list ') + name}
+          aria-label={t('shopping.row.buyAria', { name })}
           onClick={() => run({ key, action: 'open' })}
           className="mf-pressable flex min-h-10 shrink-0 items-center gap-1 text-sm font-semibold text-accent"
         >
           <Plus size={16} />
-          {zh ? '加入待购' : 'Buy'}
+          {t('shopping.row.buy')}
         </button>
       )}
       {manual ? (
@@ -123,7 +127,7 @@ export function ShoppingRow({
           type="button"
           disabled={pending}
           className="p-3 text-secondary"
-          aria-label={(zh ? '移除 ' : 'Remove ') + name}
+          aria-label={t('shopping.row.removeAria', { name })}
           onClick={() => run({ key, action: 'hidden' })}
         >
           <X size={16} />
@@ -132,34 +136,30 @@ export function ShoppingRow({
         <Dialog>
           <DialogTrigger
             className="p-3 text-secondary"
-            aria-label={(zh ? '管理 ' : 'Manage ') + name}
+            aria-label={t('shopping.row.manageAria', { name })}
           >
             <Ellipsis size={18} />
           </DialogTrigger>
           <DialogContent title={name} aria-describedby={undefined}>
             <p className="mb-2 text-sm text-secondary">
-              {zh
-                ? '常备品设置对全家所有饭局生效，库存不足时仍会提醒购买。'
-                : 'Staples apply to all family meals. Low stock still appears on the list.'}
+              {t('shopping.row.stapleDesc')}
             </p>
             <DialogClose
               className="block min-h-12 w-full text-left font-semibold text-accent"
               onClick={() => run({ action: 'staple', name, enabled: !staple })}
             >
-              {staple
-                ? zh
-                  ? '取消家庭常备品'
-                  : 'Remove from family staples'
-                : zh
-                  ? '设为家庭常备品'
-                  : 'Mark as family staple'}
+              {t(
+                staple
+                  ? 'shopping.row.unmarkStaple'
+                  : 'shopping.row.markStaple',
+              )}
             </DialogClose>
             {staple && !folded && !stocked && !item.shortage && (
               <DialogClose
                 className="block min-h-12 w-full text-left"
                 onClick={() => run({ key, action: 'auto' })}
               >
-                {zh ? '移回常备品' : 'Return to staples'}
+                {t('shopping.row.returnStaples')}
               </DialogClose>
             )}
             {!stocked && (
@@ -167,7 +167,7 @@ export function ShoppingRow({
                 className="block min-h-12 w-full text-left text-danger"
                 onClick={() => run({ key, action: 'hidden' })}
               >
-                {zh ? '本次忽略' : 'Ignore for this meal'}
+                {t('shopping.row.ignoreMeal')}
               </DialogClose>
             )}
           </DialogContent>

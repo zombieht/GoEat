@@ -1,22 +1,32 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 import { Check, Copy, KeyRound, Trash2 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { List, Row } from '@/components/ui/list'
 import { IconChip } from '@/components/ui/icon-chip'
+import { Segmented } from '@/components/ui/segmented'
 import { useToast } from '@/components/ui/toast'
-import { useLocale, useT } from '@/components/i18n-provider'
+import { useT } from '@/components/i18n-provider'
 import { createApiToken, deleteApiToken } from '@/lib/actions/api-tokens'
+import type { ApiTokenScope } from '@/lib/api/tokens'
 
 type TokenRow = {
   id: string
   name: string
   prefix: string
+  scope: ApiTokenScope
+  expired: boolean
+  expiresAt: string | null
   /** 已按家庭时区格式化 */
   lastUsed: string | null
 }
+
+const EXPIRY_OPTIONS: Array<number | null> = [null, 7, 30, 90, 365]
 
 function CopyButton({ text }: { text: string }) {
   const t = useT()
@@ -43,11 +53,19 @@ function CopyButton({ text }: { text: string }) {
   )
 }
 
-export function ApiTokens({ tokens, origin }: { tokens: TokenRow[]; origin: string }) {
+export function ApiTokens({
+  tokens,
+  origin,
+}: {
+  tokens: TokenRow[]
+  origin: string
+}) {
+  const router = useRouter()
   const t = useT()
-  const zh = useLocale() === 'zh'
   const toast = useToast()
   const [name, setName] = useState('')
+  const [scope, setScope] = useState<ApiTokenScope>('write')
+  const [expiresInDays, setExpiresInDays] = useState<number | null>(null)
   const [fresh, setFresh] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [creating, startCreating] = useTransition()
@@ -56,11 +74,17 @@ export function ApiTokens({ tokens, origin }: { tokens: TokenRow[]; origin: stri
   const create = () =>
     startCreating(async () => {
       setError('')
-      const res = await createApiToken(name || t('api.defaultName'))
+      const res = await createApiToken(name || t('api.defaultName'), {
+        scope,
+        expiresInDays,
+      })
       if (res.ok) {
         setFresh(res.token)
         setName('')
-      } else setError(res.error)
+        router.refresh()
+      } else {
+        setError(res.error)
+      }
     })
 
   const example = `curl -H "Authorization: Bearer ${fresh ?? 'ge_…'}" ${origin}/api/v1/dishes`
@@ -80,10 +104,50 @@ export function ApiTokens({ tokens, origin }: { tokens: TokenRow[]; origin: stri
             {t('api.create')}
           </Button>
         </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label>{t('api.scope')}</Label>
+            <Segmented<ApiTokenScope>
+              value={scope}
+              onChange={setScope}
+              layoutId="api-token-scope"
+              options={[
+                { value: 'write', label: t('api.scopeWrite') },
+                { value: 'read', label: t('api.scopeRead') },
+              ]}
+            />
+          </div>
+          <div>
+            <Label htmlFor="api-expiry">{t('api.expiry')}</Label>
+            <select
+              id="api-expiry"
+              value={expiresInDays === null ? '' : String(expiresInDays)}
+              onChange={(e) =>
+                setExpiresInDays(e.target.value ? Number(e.target.value) : null)
+              }
+              className="mf-inset h-11 w-full appearance-auto px-3 text-[15px] text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {EXPIRY_OPTIONS.map((days) => (
+                <option
+                  key={days === null ? 'never' : days}
+                  value={days === null ? '' : String(days)}
+                >
+                  {days === null
+                    ? t('api.expiryNever')
+                    : t('api.expiryDays', { n: days })}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
         {error && <p className="text-sm text-danger">{error}</p>}
         {fresh && (
           <div className="space-y-2 rounded-2xl bg-tint p-3">
-            <p className="text-sm font-semibold text-accent">{t('api.freshTitle')}</p>
+            <p className="text-sm font-semibold text-accent">
+              {t('api.freshTitle')}
+            </p>
             <code className="block break-all rounded-xl bg-surface px-3 py-2 text-[13px] text-ink">
               {fresh}
             </code>
@@ -99,14 +163,34 @@ export function ApiTokens({ tokens, origin }: { tokens: TokenRow[]; origin: stri
               key={tk.id}
               chevron={false}
               leading={
-                <IconChip tone="neutral">
+                <IconChip tone={tk.expired ? 'danger' : 'neutral'}>
                   <KeyRound />
                 </IconChip>
               }
-              title={tk.name}
-              subtitle={`${tk.prefix}… · ${
-                tk.lastUsed ? t('api.lastUsed', { time: tk.lastUsed }) : t('api.neverUsed')
-              }`}
+              title={
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span>{tk.name}</span>
+                  <Badge tone={tk.scope === 'read' ? 'neutral' : 'accent'}>
+                    {t(
+                      tk.scope === 'read'
+                        ? 'api.scopeRead'
+                        : 'api.scopeWrite',
+                    )}
+                  </Badge>
+                  {tk.expired && <Badge tone="danger">{t('api.expired')}</Badge>}
+                </span>
+              }
+              subtitle={[
+                `${tk.prefix}…`,
+                tk.expiresAt && !tk.expired
+                  ? t('api.expiresAt', { time: tk.expiresAt })
+                  : null,
+                tk.lastUsed
+                  ? t('api.lastUsed', { time: tk.lastUsed })
+                  : t('api.neverUsed'),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               trailing={
                 <button
                   type="button"
@@ -115,7 +199,8 @@ export function ApiTokens({ tokens, origin }: { tokens: TokenRow[]; origin: stri
                     if (confirm(t('api.revokeConfirm', { name: tk.name })))
                       startDeleting(async () => {
                         await deleteApiToken(tk.id)
-                        toast.success(zh ? '令牌已撤销' : 'Token revoked')
+                        toast.success(t('api.revoked'))
+                        router.refresh()
                       })
                   }}
                   className="flex h-9 w-9 items-center justify-center rounded-full text-danger active:bg-danger/10"
@@ -138,9 +223,10 @@ export function ApiTokens({ tokens, origin }: { tokens: TokenRow[]; origin: stri
           <li>GET/POST /api/v1/dishes</li>
           <li>GET/PATCH/DELETE /api/v1/dishes/:id</li>
           <li>GET/POST /api/v1/meals</li>
-          <li>GET /api/v1/meals/:id</li>
+          <li>GET/PATCH /api/v1/meals/:id</li>
           <li>POST /api/v1/meals/:id/orders</li>
           <li>POST /api/v1/meals/:id/recommend</li>
+          <li>GET/PATCH /api/v1/meals/:id/shopping</li>
           <li>GET/POST /api/v1/pantry · PATCH/DELETE /api/v1/pantry/:id</li>
           <li>GET /api/v1/me</li>
         </ul>

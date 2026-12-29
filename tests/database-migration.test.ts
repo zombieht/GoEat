@@ -117,3 +117,31 @@ test('0013 迁移为 notify_channels 新增密文、内网开关和发送状态�
     sqlite.close()
   }
 })
+
+test('0014 迁移为 api_tokens 新增默认 write 权限范围和可空过期时间', () => {
+  const sqlite = new Database(':memory:')
+  try {
+    const migrations = readMigrationFiles({
+      migrationsFolder: join(process.cwd(), 'drizzle'),
+    })
+    for (const [index, migration] of migrations.entries()) {
+      if (index === 14) {
+        sqlite
+          .prepare("insert into users (id, name, password_hash) values ('u1', 'u1', 'h')")
+          .run()
+        sqlite
+          .prepare(
+            "insert into api_tokens (id, user_id, name, token_hash, prefix) values ('t1', 'u1', 'old', 'hash1', 'ge_123')",
+          )
+          .run()
+      }
+      for (const statement of migration.sql) sqlite.exec(statement)
+    }
+    const row = sqlite
+      .prepare('select id, scope, expires_at from api_tokens where id = ?')
+      .get('t1')
+    assert.deepEqual(row, { id: 't1', scope: 'write', expires_at: null })
+  } finally {
+    sqlite.close()
+  }
+})

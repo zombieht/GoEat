@@ -281,6 +281,12 @@ export const apiTokens = sqliteTable(
     tokenHash: text('token_hash').notNull().unique(),
     // 明文前缀，便于在列表里辨认
     prefix: text('prefix').notNull(),
+    // 权限范围：write 允许读写，read 仅允许只读 GET 请求
+    scope: text('scope', { enum: ['read', 'write'] })
+      .notNull()
+      .default('write'),
+    // 过期时间戳（Unix 秒），为空表示永不过期
+    expiresAt: integer('expires_at'),
     lastUsedAt: integer('last_used_at'),
     createdAt: integer('created_at').notNull().default(now),
   },

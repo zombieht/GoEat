@@ -11,7 +11,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react'
-import { useLocale, useT } from '@/components/i18n-provider'
+import { useT } from '@/components/i18n-provider'
 
 const MIN_SCALE = 1
 const MAX_SCALE = 3
@@ -48,7 +48,6 @@ export function ImageLightbox({
   counter?: string
   onClose: () => void
 }) {
-  const zh = useLocale() === 'zh'
   const t = useT()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -189,7 +188,7 @@ export function ImageLightbox({
           <button
             type="button"
             disabled={scale <= MIN_SCALE}
-            aria-label={zh ? '缩小' : 'Zoom out'}
+            aria-label={t('lightbox.zoomOut')}
             onClick={() => zoomBy(-STEP_SCALE)}
             className="flex h-9 w-9 items-center justify-center rounded-full text-white/85 hover:bg-white/10 disabled:opacity-35"
           >
@@ -198,8 +197,8 @@ export function ImageLightbox({
           <button
             type="button"
             onClick={() => setScale(1)}
-            aria-label={zh ? '重置缩放' : 'Reset zoom'}
-            title={zh ? '重置缩放' : 'Reset zoom'}
+            aria-label={t('lightbox.resetZoom')}
+            title={t('lightbox.resetZoom')}
             className="flex h-9 min-w-[3.25rem] items-center justify-center gap-1 rounded-full px-2 text-xs font-medium tabular-nums text-white/90 hover:bg-white/10"
           >
             {Math.round(scale * 100)}%
@@ -208,7 +207,7 @@ export function ImageLightbox({
           <button
             type="button"
             disabled={scale >= MAX_SCALE}
-            aria-label={zh ? '放大' : 'Zoom in'}
+            aria-label={t('lightbox.zoomIn')}
             onClick={() => zoomBy(STEP_SCALE)}
             className="flex h-9 w-9 items-center justify-center rounded-full text-white/85 hover:bg-white/10 disabled:opacity-35"
           >
@@ -217,8 +216,8 @@ export function ImageLightbox({
           <a
             href={src}
             download
-            aria-label={zh ? '下载原图' : 'Download image'}
-            title={zh ? '下载原图' : 'Download image'}
+            aria-label={t('lightbox.download')}
+            title={t('lightbox.download')}
             className="flex h-9 w-9 items-center justify-center rounded-full text-white/85 hover:bg-white/10"
           >
             <Download className="h-4 w-4" />
@@ -248,7 +247,7 @@ export function ImageLightbox({
           <div className="pointer-events-none sticky top-1/2 z-10 flex justify-center">
             <span className="flex items-center gap-2 rounded-full bg-black/70 px-3.5 py-2 text-xs text-white/90">
               <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
-              {zh ? '加载原图…' : 'Loading…'}
+              {t('lightbox.loading')}
             </span>
           </div>
         )}
@@ -288,10 +287,10 @@ export function ImageLightbox({
               className="flex min-h-9 items-center gap-1 rounded-full px-3 hover:bg-white/10 disabled:opacity-30"
             >
               <ChevronLeft className="h-4 w-4" />
-              {zh ? '上一张' : 'Previous'}
+              {t('lightbox.prev')}
             </button>
             <span className="hidden text-xs text-white/55 sm:inline">
-              {zh ? '双击图片可放大，支持方向键切换' : 'Double-click to zoom · Arrow keys to switch'}
+              {t('lightbox.navHint')}
             </span>
             <button
               type="button"
@@ -299,15 +298,13 @@ export function ImageLightbox({
               onClick={onNext}
               className="flex min-h-9 items-center gap-1 rounded-full px-3 hover:bg-white/10 disabled:opacity-30"
             >
-              {zh ? '下一张' : 'Next'}
+              {t('lightbox.next')}
               <ChevronRight className="h-4 w-4" />
             </button>
           </>
         ) : (
           <p className="w-full text-center text-xs text-white/55">
-            {zh
-              ? '双击或双指捏合缩放 · 下滑浏览完整长图'
-              : 'Double-tap or pinch to zoom · Scroll to read'}
+            {t('lightbox.singleHint')}
           </p>
         )}
       </div>

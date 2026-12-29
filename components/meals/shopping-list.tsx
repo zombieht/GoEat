@@ -11,7 +11,7 @@ import {
   House,
   Package,
 } from 'lucide-react'
-import { useLocale, useT } from '@/components/i18n-provider'
+import { useT } from '@/components/i18n-provider'
 import { useToast } from '@/components/ui/toast'
 import { changeShopping } from '@/lib/actions/shopping'
 import { manualItem, shoppingSection } from '@/lib/shopping-rules'
@@ -48,7 +48,6 @@ export function ShoppingList({
   items: Row[]
   missing: string[]
 }) {
-  const zh = useLocale() === 'zh'
   const t = useT()
   const toast = useToast()
   const [label, setLabel] = useState('')
@@ -57,9 +56,7 @@ export function ShoppingList({
   const [pending, start] = useTransition()
   const [optimisticItems, applyOptimistic] = useOptimistic(items, reduceItems)
 
-  const failMessage = zh
-    ? '保存失败，请刷新后重试'
-    : 'Save failed. Refresh and retry.'
+  const failMessage = t('shopping.saveFailed')
 
   const run = (change: Parameters<typeof changeShopping>[1]) => {
     if (change.action === 'add') {
@@ -125,9 +122,11 @@ export function ShoppingList({
           {t('shopping.title')}
         </h1>
         <p className="mt-2 text-sm">
-          {zh
-            ? `已买 ${checked} / ${shown.length} 项 · 库存充足 ${stocked.length} 项`
-            : `${checked} / ${shown.length} bought · ${stocked.length} in stock`}
+          {t('shopping.progress', {
+            c: checked,
+            t: shown.length,
+            s: stocked.length,
+          })}
         </p>
         <progress
           className="mt-3 block h-1.5 w-full accent-emerald-700"
@@ -137,14 +136,11 @@ export function ShoppingList({
         />
       </section>
       <p className="mb-3 text-xs leading-5 text-secondary">
-        {zh
-          ? '每道菜只按一份原方估算，已扣除同单位或可换算的库存。请核对用量，勾选只同步采购进度。'
-          : 'Each dish counts once, with matching stock deducted. Verify amounts. Checking only updates this list.'}
+        {t('shopping.note')}
       </p>
       {missing.length > 0 && (
         <p className="mb-3 text-sm text-warn">
-          {zh ? '未识别食材，请手动补充：' : 'Add ingredients manually for: '}
-          {missing.join(' / ')}
+          {t('shopping.missing', { items: missing.join(' / ') })}
         </p>
       )}
       <form
@@ -156,15 +152,13 @@ export function ShoppingList({
       >
         <Input
           name="item"
-          aria-label={zh ? '补充采购项' : 'Add shopping item'}
+          aria-label={t('shopping.addLabel')}
           enterKeyHint="done"
           className="min-w-0 flex-1 text-base placeholder:text-secondary"
           maxLength={80}
           value={label}
           onChange={(e) => setLabel(e.target.value)}
-          placeholder={
-            zh ? '补充采购项，如牛奶 2 盒' : 'Add an item, e.g. milk × 2'
-          }
+          placeholder={t('shopping.addPh')}
         />
         <button
           type="submit"
@@ -177,23 +171,19 @@ export function ShoppingList({
       </form>
       {error && (
         <p role="alert" className="mb-2 text-sm text-danger">
-          {zh ? '保存失败，请刷新后重试' : 'Save failed. Refresh and retry.'}
+          {failMessage}
         </p>
       )}
       <div className="space-y-4" aria-busy={pending}>
         {!shown.length && (
           <p className="py-3 text-center text-sm text-secondary">
-            {zh ? '当前没有待购项' : 'Nothing to buy right now'}
+            {t('shopping.empty')}
           </p>
         )}
         {[
-          { title: zh ? '食材' : 'Ingredients', rows: food, Icon: Carrot },
-          { title: zh ? '常用辅料' : 'Aromatics', rows: aromatics, Icon: Leaf },
-          {
-            title: zh ? '手动补充' : 'Added items',
-            rows: manual,
-            Icon: ListPlus,
-          },
+          { title: t('shopping.sec.food'), rows: food, Icon: Carrot },
+          { title: t('shopping.sec.aromatics'), rows: aromatics, Icon: Leaf },
+          { title: t('shopping.sec.manual'), rows: manual, Icon: ListPlus },
         ].map(
           ({ title, rows, Icon }) =>
             rows.length > 0 && (
@@ -218,12 +208,8 @@ export function ShoppingList({
             ),
         )}
         {[
-          {
-            title: zh ? '常备品' : 'Family staples',
-            rows: staples,
-            Icon: Package,
-          },
-          { title: zh ? '库存充足' : 'In stock', rows: stocked, Icon: House },
+          { title: t('shopping.sec.staples'), rows: staples, Icon: Package },
+          { title: t('shopping.sec.stocked'), rows: stocked, Icon: House },
         ].map(
           ({ title, rows, Icon }) =>
             rows.length > 0 && (
@@ -232,14 +218,12 @@ export function ShoppingList({
                   <Icon size={18} className="mr-2 inline" />
                   {title} · {rows.length}
                   <span className="mt-1 block truncate text-xs font-normal text-secondary group-open:hidden">
-                    {rows.map((row) => row.name).join(zh ? '、' : ', ')}
+                    {rows.map((row) => row.name).join(t('common.listSep'))}
                   </span>
                 </summary>
                 {rows === staples && (
                   <p className="pb-2 text-xs text-secondary">
-                    {zh
-                      ? '检查家里是否需要补充，加入待购后才计入进度。'
-                      : 'Check supplies. Only items added to the list count toward progress.'}
+                    {t('shopping.staplesHint')}
                   </p>
                 )}
                 <div className="divide-y divide-[rgba(var(--mf-shadow)/0.1)]">
@@ -252,7 +236,7 @@ export function ShoppingList({
       {hidden.length > 0 && (
         <details className="mt-5">
           <summary className="cursor-pointer text-sm text-secondary">
-            {zh ? '已忽略' : 'Ignored'} · {hidden.length}
+            {t('shopping.ignored')} · {hidden.length}
           </summary>
           {hidden.map((i) => (
             <button
@@ -261,8 +245,7 @@ export function ShoppingList({
               className="block py-2 text-sm text-accent"
               onClick={() => run({ key: i.key, action: 'auto' })}
             >
-              {zh ? '恢复 ' : 'Restore '}
-              {i.name}
+              {t('shopping.restore', { name: i.name })}
             </button>
           ))}
         </details>
