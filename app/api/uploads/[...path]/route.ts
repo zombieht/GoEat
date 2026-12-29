@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { join, normalize, extname } from 'node:path'
+import { extname, resolve, sep } from 'node:path'
 import { UPLOAD_DIR } from '@/lib/env'
 
 const TYPES: Record<string, string> = {
@@ -15,18 +15,24 @@ export async function GET(
   { params }: { params: Promise<{ path: string[] }> },
 ) {
   const { path } = await params
-  const rel = normalize(path.join('/'))
-  // 防目录穿越
-  if (rel.startsWith('..') || rel.includes('..')) {
+  const rel = path.join('/')
+  const root = resolve(UPLOAD_DIR) + sep
+  const resolved = resolve(UPLOAD_DIR, rel)
+  // 按解析后的目录边界检查，避免同名前缀的相邻目录和临时导入文件被访问。
+  if (
+    !resolved.startsWith(root) ||
+    resolved.slice(root.length).split(sep, 1)[0].toLowerCase() === 'imports'
+  ) {
     return new Response('Not found', { status: 404 })
   }
-  if (/^\/*imports\//.test(rel)) return new Response('Not found', { status: 404 })
   try {
-    const data = await readFile(join(UPLOAD_DIR, rel))
-    const type = TYPES[extname(rel).toLowerCase()] || 'application/octet-stream'
+    const data = await readFile(resolved)
+    const type =
+      TYPES[extname(resolved).toLowerCase()] || 'application/octet-stream'
     return new Response(new Uint8Array(data), {
       headers: {
         'Content-Type': type,
+        'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'public, max-age=31536000, immutable',
       },
     })

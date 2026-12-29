@@ -9,7 +9,8 @@ const secret = new TextEncoder().encode(AUTH_SECRET)
 // 无需登录即可访问的页面（是否再跳转交给页面判断——页面能读数据库，能验证用户是否真实存在）
 const PUBLIC_PAGES = ['/login', '/setup', '/cookbook']
 // /api/v1 是开放 API：不走会话 Cookie，由路由自己校验 API 令牌
-const PUBLIC_API = ['/api/uploads', '/api/cron', '/api/v1/']
+// 以斜杠结尾的条目匹配子路径，其余条目只放行精确路径。
+const PUBLIC_API = ['/api/uploads/', '/api/cron/', '/api/v1/', '/api/health']
 
 async function hasValidSession(req: NextRequest): Promise<boolean> {
   for (const name of [COOKIE, LEGACY_COOKIE]) {
@@ -64,7 +65,11 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl
 
   // 公共 API 放行
-  if (PUBLIC_API.some((p) => pathname.startsWith(p))) {
+  if (
+    PUBLIC_API.some((p) =>
+      p.endsWith('/') ? pathname.startsWith(p) : pathname === p,
+    )
+  ) {
     return NextResponse.next()
   }
 

@@ -1,23 +1,25 @@
+import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { tick } from '@/lib/scheduler'
 import { CRON_SECRET } from '@/lib/env'
 
-/**
- * 手动触发调度心跳。
- * - 必须带 ?secret=<CRON_SECRET> 或 Authorization: Bearer <CRON_SECRET>
- *   （未配置时自动生成，见 data/cron.secret）
- * - 便于测试，也可让 NAS 用系统 cron 定时 curl 本端点
- */
-export async function GET(req: Request) {
-  if (CRON_SECRET) {
-    const url = new URL(req.url)
-    const provided =
-      url.searchParams.get('secret') ||
-      req.headers.get('authorization')?.replace('Bearer ', '')
-    if (provided !== CRON_SECRET) {
-      return NextResponse.json({ error: 'forbidden' }, { status: 403 })
-    }
+const expected = Buffer.from(CRON_SECRET)
+
+// 推荐 POST 并使用 Authorization: Bearer <CRON_SECRET>，避免密钥出现在访问日志中。
+// 保留旧版 NAS 定时任务使用的 GET 和 ?secret= 参数。
+export async function POST(req: Request) {
+  const bearer = req.headers.get('authorization')?.match(/^Bearer +(.+)$/i)
+  const provided = Buffer.from(
+    bearer?.[1] ?? new URL(req.url).searchParams.get('secret') ?? '',
+  )
+  if (
+    provided.length !== expected.length ||
+    !timingSafeEqual(provided, expected)
+  ) {
+    return NextResponse.json({ error: 'forbidden' }, { status: 403 })
   }
   const result = tick()
   return NextResponse.json({ ok: true, ...result })
 }
+
+export { POST as GET }
