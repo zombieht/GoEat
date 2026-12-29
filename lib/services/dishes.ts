@@ -4,6 +4,9 @@ import { db } from '@/lib/db/client'
 import { dishes, orders, type Dish, type User } from '@/lib/db/schema'
 import { deleteImage, saveImage } from '@/lib/images'
 import { safeFetchResource } from '@/lib/recipe/fetch'
+import { nowSec } from '@/lib/time'
+import { syncCoverJob } from './cover-queue'
+import { needsCover, wakeCoverWorker } from './dish-cover'
 import type { ServiceResult } from './meals'
 
 /** 开放 API 用的菜品读写（与网页表单同样的长度限制） */
@@ -65,24 +68,30 @@ export async function createDishFor(user: User, raw: DishFields): Promise<Servic
   if (!n.ok) return n
   const img = await imageFromUrl(raw.imageUrl)
   if (!img.ok) return img
+  let saved: { row: Dish; coverPending: boolean }
   try {
-    const row = db
-      .insert(dishes)
-      .values({
-        name: n.value.name!,
-        description: n.value.description ?? null,
-        instructions: n.value.instructions ?? null,
-        tags: n.value.tags ?? [],
-        imagePath: img.value,
-        createdBy: user.id,
-      })
-      .returning()
-      .get()
-    return { ok: true, value: row }
+    saved = db.transaction((tx) => {
+      const row = tx
+        .insert(dishes)
+        .values({
+          name: n.value.name!,
+          description: n.value.description ?? null,
+          instructions: n.value.instructions ?? null,
+          tags: n.value.tags ?? [],
+          imagePath: img.value,
+          createdBy: user.id,
+        })
+        .returning()
+        .get()
+      const coverPending = syncCoverJob(tx, row.id, needsCover(img.value), nowSec())
+      return { row, coverPending }
+    })
   } catch {
     await deleteImage(img.value)
     return { ok: false, code: 'saveFailed' }
   }
+  if (saved.coverPending) wakeCoverWorker()
+  return { ok: true, value: saved.row }
 }
 
 function canEdit(user: User, dish: Dish): boolean {
@@ -123,14 +132,39 @@ export async function updateDishFor(
   // 没有任何可改的字段（如 {} 或只有未知字段）：原样返回
   if (Object.keys(patch).length === 0) return { ok: true, value: dish }
 
-  let row: Dish
+  const syncCover = changesImage || changesContent
+  let saved: { row: Dish; previousImagePath: string | null }
   try {
-    row = db.update(dishes).set(patch).where(eq(dishes.id, id)).returning().get()
+    saved = db.transaction(
+      (tx) => {
+        // 下载期间可能已生成封面，以提交时的路径为准清理旧文件。
+        const previousImagePath = img
+          ? tx
+              .select({ imagePath: dishes.imagePath })
+              .from(dishes)
+              .where(eq(dishes.id, id))
+              .get()?.imagePath ?? null
+          : null
+        const row = tx
+          .update(dishes)
+          .set(patch)
+          .where(eq(dishes.id, id))
+          .returning()
+          .get()
+        if (!row) throw new Error('DISH_NOT_FOUND')
+        if (syncCover) syncCoverJob(tx, id, needsCover(row.imagePath), nowSec())
+        return { row, previousImagePath }
+      },
+      { behavior: 'immediate' },
+    )
   } catch {
     if (img?.value) await deleteImage(img.value)
     return { ok: false, code: 'saveFailed' }
   }
-  if (img && dish.imagePath && dish.imagePath !== img.value) await deleteImage(dish.imagePath)
+  const { row, previousImagePath } = saved
+  if (syncCover) wakeCoverWorker()
+  if (previousImagePath && previousImagePath !== row.imagePath)
+    await deleteImage(previousImagePath)
   return { ok: true, value: row }
 }
 
@@ -158,6 +192,7 @@ export async function deleteDishFor(
     return { ok: true, value: { archived: true } }
   }
   db.delete(dishes).where(eq(dishes.id, id)).run()
+  if (!dish.imagePath) wakeCoverWorker()
   await deleteImage(dish.imagePath)
   return { ok: true, value: { archived: false } }
 }

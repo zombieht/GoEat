@@ -44,6 +44,7 @@ export function createMealFor(
   const deadlineSec = localDateTimeToSec(input.date, input.deadline, tz)
   if (!Number.isFinite(diningSec) || !Number.isFinite(deadlineSec))
     return { ok: false, code: 'dateFmt' }
+  if (deadlineSec > diningSec) return { ok: false, code: 'timeFmt' }
 
   const row = db
     .insert(meals)

@@ -7,10 +7,11 @@ import { nowSec } from '@/lib/time'
 import {
   claimCover,
   coverFailure,
-  hasDueCover,
   LEASE_SECONDS,
+  nextCoverAvailableAt,
   renewCover,
   settleCover,
+  type CoverTask,
 } from './cover-queue'
 
 const worker = globalThis as typeof globalThis & {
@@ -18,12 +19,16 @@ const worker = globalThis as typeof globalThis & {
   __goeatCoverBusy?: boolean
 }
 
-async function processNext() {
-  if (!hasDueCover(db, nowSec())) return
+export function needsCover(imagePath: string | null) {
+  if (imagePath) return false
   const config = getStoredImageConfig()
-  if (!config.enabled || !config.model) return
-  const task = claimCover(db, nowSec())
-  if (!task) return
+  return config.enabled && !!config.model.trim()
+}
+
+async function processCover(
+  task: CoverTask,
+  config: ReturnType<typeof getStoredImageConfig>,
+) {
   const heartbeat = setInterval(
     () => {
       try {
@@ -50,21 +55,43 @@ async function processNext() {
   }
 }
 
-async function poll() {
-  if (worker.__goeatCoverBusy) return
+function scheduleWake(delayMs: number) {
+  worker.__goeatCoverTimer = setTimeout(wakeCoverWorker, delayMs)
+  worker.__goeatCoverTimer.unref()
+}
+
+async function drainQueue() {
   worker.__goeatCoverBusy = true
   try {
-    await processNext()
+    // 仅生图期间让出执行权。此时收到的唤醒请求会在下一轮检查时处理。
+    while (true) {
+      const nextAt = nextCoverAvailableAt(db)
+      if (nextAt === null) return
+      const config = getStoredImageConfig()
+      if (!config.enabled || !config.model.trim()) return
+      const now = nowSec()
+      if (nextAt > now) {
+        scheduleWake(Math.min(600_000, Math.max(1000, (nextAt - now) * 1000)))
+        return
+      }
+      const task = claimCover(db, now)
+      if (task) await processCover(task, config)
+    }
   } catch {
     console.error('[dish-cover] 队列处理失败，稍后重新检查')
+    scheduleWake(LEASE_SECONDS * 1000)
   } finally {
     worker.__goeatCoverBusy = false
   }
 }
 
+export function wakeCoverWorker() {
+  if (worker.__goeatCoverBusy) return
+  clearTimeout(worker.__goeatCoverTimer)
+  worker.__goeatCoverTimer = undefined
+  void drainQueue()
+}
+
 export function startCoverWorker() {
-  if (worker.__goeatCoverTimer) return
-  worker.__goeatCoverTimer = setInterval(() => void poll(), 2000)
-  worker.__goeatCoverTimer.unref()
-  void poll()
+  wakeCoverWorker()
 }

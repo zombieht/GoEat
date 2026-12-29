@@ -68,6 +68,8 @@ export async function setMealStatus(
   const t = await getT()
   const me = await getCurrentUser()
   if (!me) return { ok: false, error: t('err.loginRequired') }
+  if (!['ordering', 'cooking', 'done', 'cancelled'].includes(status))
+    return { ok: false, error: t('err.saveFailed') }
   const meal = getMeal(id)
   if (!meal) return { ok: false, error: t('err.mealNotFound') }
   const allowed = me.isAdmin || meal.createdBy === me.id || meal.cookId === me.id

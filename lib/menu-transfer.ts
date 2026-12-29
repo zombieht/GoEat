@@ -9,14 +9,15 @@ import {
   type ArchiveFiles,
   type ArchiveEntry,
 } from './menu-archive'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq, isNull } from 'drizzle-orm'
 import { cardSchema } from './recipe/card-schema'
 import { recipeText, type RecipeCard } from './recipe/card'
 import { z } from 'zod'
 import { db } from '@/lib/db/client'
-import { dishes } from '@/lib/db/schema'
+import { dishes, dishCoverJobs } from '@/lib/db/schema'
 import { UPLOAD_DIR } from '@/lib/env'
-import { saveImage } from '@/lib/images'
+import { deleteImage, saveImage } from '@/lib/images'
+import { wakeCoverWorker } from '@/lib/services/dish-cover'
 
 export { ImportError } from './menu-archive'
 import { getSettings } from '@/lib/settings'
@@ -36,7 +37,7 @@ export const MANIFEST = 'goeat-menu.json'
 const LEGACY_MANIFEST = 'gancook-menu.json'
 const ACCEPTED_MANIFESTS = [MANIFEST, LEGACY_MANIFEST] as const
 export const MAX_IMPORT_BYTES = 60 * 1024 * 1024
-const MAX_DISHES = 500
+const MAX_DISHES = 2000
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif|tiff?)$/i
 
 function isManifestName(name: string): boolean {
@@ -318,12 +319,32 @@ async function importDishes(
     }
 
     if (prev) {
-      if (imagePath) {
-        db.update(dishes).set({ imagePath }).where(eq(dishes.id, prev.id)).run()
-        result.imagesAdded++
-      } else {
+      if (!imagePath) {
         result.skipped++
+        continue
       }
+      // 转码时菜品可能已被删除或补图，不覆盖并发保存的图片。
+      let attached = false
+      try {
+        const cancelled = db.transaction((tx) => {
+          const updated = tx
+            .update(dishes)
+            .set({ imagePath })
+            .where(and(eq(dishes.id, prev.id), isNull(dishes.imagePath)))
+            .run()
+          if (!updated.changes) return null
+          return tx
+            .delete(dishCoverJobs)
+            .where(eq(dishCoverJobs.dishId, prev.id))
+            .run().changes
+        })
+        attached = cancelled !== null
+        if (cancelled) wakeCoverWorker()
+      } finally {
+        if (!attached) await deleteImage(imagePath)
+      }
+      if (attached) result.imagesAdded++
+      else result.skipped++
       continue
     }
 

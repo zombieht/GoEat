@@ -10,6 +10,7 @@ import {
   claimCover,
   coverFailure,
   hasDueCover,
+  nextCoverAvailableAt,
   renewCover,
   settleCover,
   syncCoverJob,
@@ -38,6 +39,23 @@ test('菜品与队列同事务回滚，不自动扫描历史无图菜品', (t) =
   )
   assert.equal(db.select().from(schema.dishes).all().length, 1)
   assert.equal(hasDueCover(db, 100), false)
+})
+
+test('下一次唤醒取待处理任务和运行中租约的最早时间，忽略永久失败', (t) => {
+  const db = setup(t)
+  assert.equal(nextCoverAvailableAt(db), null)
+  db.insert(schema.dishes).values({ id: 'b', name: '排骨' }).run()
+  syncCoverJob(db, 'a', true, 0)
+  assert.equal(nextCoverAvailableAt(db), 0)
+  const task = claimCover(db, 1)!
+  syncCoverJob(db, 'b', true, 40)
+  assert.equal(nextCoverAvailableAt(db), 31)
+  renewCover(db, task, 20)
+  assert.equal(nextCoverAvailableAt(db), 40)
+  settleCover(db, task, { failure: { code: 'HTTP_401', retry: false } }, 21)
+  assert.equal(nextCoverAvailableAt(db), 40)
+  syncCoverJob(db, 'b', false, 22)
+  assert.equal(nextCoverAvailableAt(db), null)
 })
 
 test('续租期间不重复领取，超时接管后旧进程不能写入', (t) => {

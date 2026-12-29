@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { and, asc, eq, inArray, isNull, lte } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, lte, min } from 'drizzle-orm'
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import type * as schema from '../db/schema'
 import { dishes, dishCoverJobs as jobs, type Dish } from '../db/schema'
@@ -45,11 +45,21 @@ export function syncCoverJob(
   return true
 }
 
-function due(now: number) {
-  return and(
-    inArray(jobs.status, ['pending', 'running']),
-    lte(jobs.availableAt, now),
+const scheduled = inArray(jobs.status, ['pending', 'running'])
+
+// 等待重试和运行中租约到期共用同一个唤醒时间，永久失败的任务不再调度。
+export function nextCoverAvailableAt(db: Connection): number | null {
+  return (
+    db
+      .select({ nextAt: min(jobs.availableAt) })
+      .from(jobs)
+      .where(scheduled)
+      .get()?.nextAt ?? null
   )
+}
+
+function due(now: number) {
+  return and(scheduled, lte(jobs.availableAt, now))
 }
 
 export function hasDueCover(db: Connection, now: number) {
