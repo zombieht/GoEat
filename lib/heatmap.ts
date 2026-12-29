@@ -19,3 +19,19 @@ export function heatmapIndex(x: number, y: number, length: number) {
   const index = Math.floor(x / STEP) * 7 + Math.floor(y / STEP)
   return index < length ? index : -1
 }
+
+// 月初落在周中时也标在所在列，间隔不足两列时优先显示较新的月份。
+export function heatmapMonths(
+  days: string[],
+): Array<{ col: number; month: number }> {
+  const labels: Array<{ col: number; month: number }> = []
+  days.forEach((day, index) => {
+    const month = Number(day.slice(5, 7))
+    const previous = labels.at(-1)
+    if (previous?.month === month) return
+    const col = Math.floor(index / 7)
+    if (previous && col - previous.col < 2) labels.pop()
+    labels.push({ col, month })
+  })
+  return labels
+}
