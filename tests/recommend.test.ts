@@ -126,3 +126,18 @@ test('staples and single-character items only count when they are in the dish na
   const soup: RecDish = { id: 'z', name: '紫菜汤', tags: ['汤'], instructions: '打入蛋液' }
   assert.equal(pantryMatches(soup, [{ name: '鸡蛋' }], '2026-11-20').length, 0)
 })
+
+test('库存别名可命中正文主料，常备调料和单字蛋只匹配菜名', () => {
+  const dish = {
+    ...dishes[1],
+    name: '布丁',
+    instructions: '牛奶加入蛋清、细砂糖、陈醋、老姜和蒜瓣',
+  }
+  const pantry = ['纯牛奶', '鸡蛋', '蛋', '细砂糖', '陈醋', '姜', '大蒜'].map(
+    (name) => ({ name }),
+  )
+  const hits = pantryMatches(dish, pantry, '2026-11-20')
+  assert.deepEqual(hits.map((hit) => hit.item.name), ['纯牛奶', '鸡蛋'])
+  const vinegar = pantryMatches({ ...dish, name: '陈醋木耳' }, pantry, '2026-11-20')
+  assert.ok(vinegar.some((hit) => hit.item.name === '陈醋'))
+})

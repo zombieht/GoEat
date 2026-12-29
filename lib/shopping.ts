@@ -61,6 +61,8 @@ const aliases = new Map(
     大葱葱白: '大葱',
     葱段: '葱',
     葱末: '葱',
+    小米椒: '小米辣',
+    白洋葱: '洋葱',
     番茄: '西红柿',
     马铃薯: '土豆',
     猪五花肉: '五花肉',
@@ -84,6 +86,10 @@ const cookingWater =
   /^(?:水|清水|热水|冷水|温水|冰水|凉水|开水|白开水|凉白开水?|温开水|饮用水|自来水|过滤水|纯净水|沸水)$/
 const noise = new Set([
   '蒜臼',
+  '葱姜水',
+  '葱姜花椒水',
+  '蒜水',
+  '大匙来精准确定用料的量',
   '必须水油炒',
   '不加水融化会很慢',
   '将蒜瓣拍碎后去皮',
@@ -94,7 +100,7 @@ const noise = new Set([
 
 export function isNonShoppingItem(name: string): boolean {
   const key = stripNotes(name)
-  if (!key || noise.has(key)) return true
+  if (!key || noise.has(key) || /备用$|^拍散|^厨房用/.test(key)) return true
   const choices = key.split(/\s*或\s*/)
   return (
     cookingWater.test(choices[0]) &&
@@ -116,12 +122,18 @@ const eggParts = new Map<string, 'whole' | 'yolk' | 'white'>([
   ['鸡蛋清', 'white'],
 ])
 
-export function isEggCountUnit(unit: string) {
+function isCountUnit(unit: string) {
   return /^(个|颗|枚|只)$/.test(unit.trim())
 }
 
-function measure(n: number, unit: string): [number, string] {
-  switch (unit.trim().toLowerCase()) {
+export { isCountUnit as isEggCountUnit }
+
+function measure(name: string, n: number, unit: string): [number, string] {
+  const normalized = unit.trim().toLowerCase()
+  if (isCountUnit(normalized)) return [n, '个']
+  switch (normalized) {
+    case '棵':
+      return [n, /^(香菜|小葱|葱)$/.test(name) ? '根' : '棵']
     case '公斤':
     case 'kg':
     case '千克':
@@ -136,7 +148,7 @@ function measure(n: number, unit: string): [number, string] {
     case 'ml':
       return [n, '毫升']
     default:
-      return [n, unit.trim().toLowerCase()]
+      return [n, normalized]
   }
 }
 
@@ -163,6 +175,7 @@ function normalizeAmount(value: string): string {
 function parseItem(raw: string): Ingredient | null {
   if (raw.length > 100) return null
   const text = stripNotes(raw)
+    .replace(/^一个鸡蛋的鸡蛋清$/, '鸡蛋清 1 个')
     .replace(
       /[零一二两三四五六七八九十百千万半]+(?=\s*(?:千克|公斤|毫升|克|斤|升|个|条|颗|粒|片|盒|瓶|块|包|袋|只|根|支|把|头|瓣|枚|勺|张|杯|罐|棵|碗)$)/,
       normalizeAmount,
@@ -259,7 +272,7 @@ export function shoppingList(
   const dishes = new Map(orders.map((order) => [order.dishId, order]))
   const needs = new Map<
     string,
-    Ingredient & { sources: string[]; displayUnit: string }
+    Ingredient & { sources: string[]; displayUnit: string; uncertain?: boolean }
   >()
   const eggs = { whole: 0, yolk: 0, white: 0 }
   const missing: string[] = []
@@ -271,12 +284,12 @@ export function shoppingList(
     if (!items.length) missing.push(dish.dishName)
     for (const item of items) {
       const ingredient = canonicalIngredient(item.name)
-      const part = isEggCountUnit(item.unit)
+      const part = isCountUnit(item.unit)
         ? eggParts.get(ingredient)
         : undefined
       const name = part ? '鸡蛋' : ingredient
-      const displayUnit = part ? '个' : item.unit
-      const [value, unit] = measure(item.amount ?? 0, displayUnit)
+      const displayUnit = item.unit
+      const [value, unit] = measure(name, item.amount ?? 0, displayUnit)
       const id = JSON.stringify([name, unit])
       const group = needs.get(id) ?? {
         name,
@@ -304,6 +317,16 @@ export function shoppingList(
       needs.set(id, group)
     }
   }
+  // 等所有菜谱汇总后，再把「适量」的来源并入第一条明确用量，避免重复计入。
+  for (const group of needs.values()) {
+    if (group.amount === null) continue
+    const key = JSON.stringify([group.name, ''])
+    const unspecified = needs.get(key)
+    if (unspecified?.amount !== null) continue
+    group.sources = [...new Set([...group.sources, ...unspecified.sources])]
+    group.uncertain = true
+    needs.delete(key)
+  }
   const available = new Map<string, Stock[]>()
   const depleted = new Set<string>()
   for (const item of stock) {
@@ -319,13 +342,12 @@ export function shoppingList(
   const rows = [...needs.values()].map((item) => {
     const matches = available.get(item.name) ?? []
     let have = 0
-    let uncertain = item.amount === null
+    let uncertain = item.amount === null || !!item.uncertain
     for (const match of matches) {
       const [qty, unit] = measure(
+        item.name,
         match.quantity ?? 0,
-        item.name === '鸡蛋' && isEggCountUnit(match.unit ?? '')
-          ? '个'
-          : (match.unit ?? ''),
+        match.unit ?? '',
       )
       if (unit === item.unit && match.quantity !== null) have += qty
       else if (
@@ -340,7 +362,7 @@ export function shoppingList(
     }
     const need =
       item.amount === null ? null : Math.max(0, round(item.amount - have))
-    const [factor] = measure(1, item.displayUnit)
+    const [factor] = measure(item.name, 1, item.displayUnit)
     const display = (n: number | null) =>
       n === null ? null : Number((n / factor).toFixed(6))
     return {

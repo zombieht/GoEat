@@ -87,7 +87,7 @@ test('内置菜品均能提取原料，单份西红柿炒鸡蛋按原菜谱向�
     for (const { name } of items)
       assert.doesNotMatch(
         name,
-        /^(清水|热水|水|凉白开水?|温水或高汤|蒜臼|必须水油炒|不加水融化会很慢|将蒜瓣拍碎后去皮|将水分滤干)$/,
+        /^(清水|热水|水|凉白开水?|温水或高汤|蒜臼|必须水油炒|不加水融化会很慢|将蒜瓣拍碎后去皮|将水分滤干|葱姜水|葱姜花椒水|蒜水|大匙来精准确定用料的量|一个鸡蛋的鸡蛋清)$|备用$|^拍散|^厨房用/,
         recipe.name,
       )
   }
@@ -389,5 +389,73 @@ test('只归一完整名称，保留其他蛋制品及葱姜蒜加工品', () =>
       [],
       today,
     ).rows.every((i) => i.staple),
+  )
+})
+
+test('计件量词保留原方，跨菜混用时按基准单位汇总并扣减库存', () => {
+  const first = {
+    ...order,
+    dishInstructions: '食材：白洋葱1颗、香菜1棵、小米辣3颗、鸡蛋1颗',
+  }
+  const second = {
+    ...order,
+    dishId: '2',
+    dishInstructions: '食材：洋葱1个、香菜2根、小米椒2个、鸡蛋1只',
+  }
+  assert.deepEqual(
+    shoppingList([first], [], today).rows.map((row) => row.displayUnit),
+    ['颗', '棵', '颗', '颗'],
+  )
+  const stock = [
+    { ...potato, name: '洋葱', quantity: 1, unit: '枚' },
+    { ...potato, name: '香菜', quantity: 1, unit: '棵' },
+  ]
+  const { rows } = shoppingList([first, second], stock, today)
+  assert.deepEqual(
+    rows.map((row) => [row.name, row.displayAmount, row.displayUnit, row.need]),
+    [
+      ['洋葱', 2, '个', 1],
+      ['香菜', 3, '根', 2],
+      ['小米辣', 5, '个', 5],
+      ['鸡蛋', 2, '个', 2],
+    ],
+  )
+})
+
+test('适量并入首条明确用量并提示核对，来源不随点菜顺序丢失', () => {
+  const measured = { ...order, dishInstructions: '食材：大蒜3瓣、盐5克' }
+  const unknown = {
+    ...order,
+    dishName: '凉拌菜',
+    dishId: '2',
+    dishInstructions: '食材：蒜适量、盐适量',
+  }
+  for (const dishes of [[measured, unknown], [unknown, measured]]) {
+    const { rows } = shoppingList(dishes, [], today)
+    assert.deepEqual(
+      rows.map((row) => [row.name, row.amount, row.unit, row.uncertain]),
+      [
+        ['大蒜', 3, '瓣', true],
+        ['盐', 5, '克', true],
+      ],
+    )
+    for (const row of rows) assert.deepEqual(row.sources, ['小炒', '凉拌菜'])
+  }
+  const mixed = { ...measured, dishInstructions: '食材：大蒜3瓣、大蒜1头' }
+  assert.deepEqual(
+    shoppingList([unknown, mixed], [], today).rows
+      .filter((row) => row.name === '大蒜')
+      .map((row) => [row.unit, row.uncertain]),
+    [['瓣', true], ['头', false]],
+  )
+})
+
+test('过滤备菜步骤、厨具及自制泡水，按整蛋采购一个鸡蛋的鸡蛋清', () => {
+  const dishInstructions =
+    '食材：拍散备用、备用、拍散去仔备用、厨房用夹、大匙来精准确定用料的量、葱姜水、葱姜花椒水、蒜水、一个鸡蛋的鸡蛋清'
+  const { rows } = shoppingList([{ ...order, dishInstructions }], [], today)
+  assert.deepEqual(
+    rows.map((row) => [row.name, row.amount, row.unit]),
+    [['鸡蛋', 1, '个']],
   )
 })
