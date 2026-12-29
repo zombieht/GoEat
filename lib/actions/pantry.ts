@@ -74,21 +74,24 @@ type BatchResult =
   | { ok: true; added: number; updated: number }
   | { ok: false; error: string }
 
-async function saveBatch(parse: () => PantryInput[]): Promise<BatchResult> {
+async function saveBatch(
+  parse: (today: string) => PantryInput[],
+): Promise<BatchResult> {
   const t = await getT()
   const me = await getCurrentUser()
   if (!me) return { ok: false, error: t('err.loginRequired') }
-  const items = parse()
+  const today = todayLocal(getSettings().timezone)
+  const items = parse(today)
   if (!items.length) return { ok: false, error: t('pantry.quickEmpty') }
-  const { added, updated } = upsertPantryBatch(items, me.id)
+  const { added, updated } = upsertPantryBatch(items, me.id, today)
   refreshPantry()
   return { ok: true, added, updated }
 }
 
 export async function quickAddPantry(text: string): Promise<BatchResult> {
-  return saveBatch(() =>
+  return saveBatch((today) =>
     typeof text === 'string' && text.length <= 8192
-      ? parseQuickPantryInput(text, todayLocal(getSettings().timezone))
+      ? parseQuickPantryInput(text, today)
       : [],
   )
 }

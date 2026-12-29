@@ -4,12 +4,10 @@ import { meals, shoppingItems, pantryItems } from './db/schema'
 import { getSettings } from './settings'
 import { nowSec, todayLocal } from './time'
 import { and, eq } from 'drizzle-orm'
-import {
-  fmtQuantity,
-  normalizePantryInput,
-  type PantryInput,
-} from './pantry'
+import { fmtQuantity, normalizePantryInput, type PantryInput } from './pantry'
 import { inferPantryLocation } from './pantry-quick'
+import { pantryMeasure } from './services/pantry'
+import { canonicalIngredient } from './shopping'
 import { purchaseHint, shoppingSection } from './shopping-rules'
 
 export const MAX_SYNC_ITEMS = 50
@@ -76,28 +74,6 @@ export function shoppingRowToPantryDraft(row: SyncableRow) {
   }
 }
 
-// 以克、毫升为基准，合并时保留原库存单位。
-function measure(unit: string | null): [string, number] {
-  const value = unit?.trim().toLowerCase() ?? ''
-  switch (value) {
-    case '斤':
-      return ['克', 500]
-    case '公斤':
-    case '千克':
-    case 'kg':
-      return ['克', 1000]
-    case 'g':
-      return ['克', 1]
-    case '升':
-    case 'l':
-      return ['毫升', 1000]
-    case 'ml':
-      return ['毫升', 1]
-    default:
-      return [value, 1]
-  }
-}
-
 export function completeShoppingAndSyncPantry(
   mealId: string,
   userId: string,
@@ -143,10 +119,11 @@ export function completeShoppingAndSyncPantry(
         const parsed = normalizePantryInput(raw)
         if (!parsed.ok) throw new Error(parsed.error)
         const { name, quantity, unit, location } = parsed.value
+        const key = canonicalIngredient(name)
         const matches = stock.filter(
-          (item) => item.name.toLowerCase() === name.toLowerCase(),
+          (item) => canonicalIngredient(item.name) === key,
         )
-        const [base, factor] = measure(unit)
+        const [base, factor] = pantryMeasure(key, unit)
         const existing =
           matches.find(
             (item) =>
@@ -154,7 +131,7 @@ export function completeShoppingAndSyncPantry(
               item.quantity > 0 &&
               (!item.expiresOn || item.expiresOn >= today) &&
               quantity !== null &&
-              measure(item.unit)[0] === base,
+              pantryMeasure(key, item.unit)[0] === base,
           ) ?? matches.find((item) => item.quantity === 0)
         if (!existing) {
           // 数量不明或单位不兼容时独立记录，避免覆盖旧库存。
@@ -172,7 +149,8 @@ export function completeShoppingAndSyncPantry(
           Object.assign(patch, { quantity, unit, location, expiresOn: null })
         } else if (existing.quantity !== null && quantity !== null) {
           const total =
-            existing.quantity + (quantity * factor) / measure(existing.unit)[1]
+            existing.quantity +
+            (quantity * factor) / pantryMeasure(key, existing.unit)[1]
           if (total > 99_999) throw new Error('quantityInvalid')
           patch.quantity = Number(total.toFixed(6))
         }

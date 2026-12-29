@@ -4,7 +4,10 @@ import { db } from '@/lib/db/client'
 import { pantryItems, type PantryItem } from '@/lib/db/schema'
 import { mergePantryInput } from '@/lib/pantry-quick'
 import type { PantryInput } from '@/lib/pantry'
-import { nowSec } from '@/lib/time'
+import { getSettings } from '@/lib/settings'
+import { canonicalIngredient } from '@/lib/shopping'
+import { clovesPerHead } from '@/lib/shopping-rules'
+import { nowSec, todayLocal } from '@/lib/time'
 
 /** 全部库存：先按快过期排序（没填保质期的排后），再按名称 */
 export function listPantry(): PantryItem[] {
@@ -53,25 +56,84 @@ export function deletePantryItem(id: string): boolean {
   return db.delete(pantryItems).where(eq(pantryItems.id, id)).run().changes > 0
 }
 
+// 以克、毫升或蒜瓣为基准，合并时保留原库存单位。
+export function pantryMeasure(
+  ingredient: string,
+  unit: string | null,
+): [string, number] {
+  const value = unit?.trim().toLowerCase() ?? ''
+  if (ingredient === '大蒜' && value === '头') return ['瓣', clovesPerHead]
+  switch (value) {
+    case '斤':
+      return ['克', 500]
+    case '公斤':
+    case '千克':
+    case 'kg':
+      return ['克', 1000]
+    case 'g':
+      return ['克', 1]
+    case '升':
+    case 'l':
+      return ['毫升', 1000]
+    case 'ml':
+      return ['毫升', 1]
+    default:
+      return [value, 1]
+  }
+}
+
 /** 在同一个写事务内读取并更新家庭库存，避免并发入库覆盖数量。 */
-export function upsertPantryBatch(items: PantryInput[], userId: string) {
+export function upsertPantryBatch(
+  items: PantryInput[],
+  userId: string,
+  today = todayLocal(getSettings().timezone),
+) {
   return db.transaction(
     (tx) => {
-      const byName = new Map<string, PantryItem>()
+      const byName = new Map<string, PantryItem[]>()
       for (const item of tx.select().from(pantryItems).all()) {
-        const key = item.name.trim().toLowerCase()
-        if (!byName.has(key) || byName.get(key)?.quantity === 0)
-          byName.set(key, item)
+        const key = canonicalIngredient(item.name)
+        const rows = byName.get(key) ?? []
+        rows.push(item)
+        byName.set(key, rows)
       }
       const saved = new Map<string, PantryItem>()
       let added = 0
       for (const input of items) {
-        const key = input.name.trim().toLowerCase()
-        const current = byName.get(key)
+        const key = canonicalIngredient(input.name)
+        const rows = byName.get(key) ?? []
+        const active = rows.filter(
+          (item) =>
+            item.quantity !== 0 && (!item.expiresOn || item.expiresOn >= today),
+        )
+        const [base, factor] = pantryMeasure(key, input.unit)
+        // 优先累加可换算的库存，其次补齐未知数量或复活已用完的条目。
+        const current =
+          active.find((item) => pantryMeasure(key, item.unit)[0] === base) ??
+          active.find(
+            (item) => input.quantity === null || item.quantity === null,
+          ) ??
+          rows.find((item) => item.quantity === 0) ??
+          // 保留快录同名但单位不兼容时只更新日期的既有行为。
+          active.find(
+            (item) => item.name.toLowerCase() === input.name.toLowerCase(),
+          )
         let row: PantryItem
         if (current) {
+          const [target, divisor] = pantryMeasure(key, current.unit)
+          const incoming =
+            current.quantity !== null &&
+            current.quantity !== 0 &&
+            input.quantity !== null &&
+            target === base
+              ? {
+                  ...input,
+                  quantity: (input.quantity * factor) / divisor,
+                  unit: current.unit,
+                }
+              : input
           const { quantity, unit, location, expiresOn, note } =
-            mergePantryInput(current, input)
+            mergePantryInput(current, incoming)
           row = tx
             .update(pantryItems)
             .set({
@@ -93,8 +155,10 @@ export function upsertPantryBatch(items: PantryInput[], userId: string) {
             .get()
           added++
         }
-        byName.set(key, row)
-        saved.set(key, row)
+        if (current) rows[rows.indexOf(current)] = row
+        else rows.push(row)
+        byName.set(key, rows)
+        saved.set(row.id, row)
       }
       return { added, updated: saved.size - added, items: [...saved.values()] }
     },

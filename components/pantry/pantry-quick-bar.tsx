@@ -62,22 +62,29 @@ export function PantryQuickBar({
 
   function recognize(files: File[]) {
     if (!files.length) return
-    if (files.length > 4 || files.some((file) => file.size > 5 * 1024 * 1024))
-      return void toast.error(t('pantry.scanPick'))
+    if (files.length > 4) return void toast.error(t('pantry.scanPick'))
+    if (files.some((file) => file.size > 25 * 1024 * 1024))
+      return void toast.error(t('err.imageTooLarge'))
     scan(async () => {
       try {
         const form = new FormData()
         // 四张原图可能超出请求体限制，逐张缩放并控制内存占用。
         for (const file of files) {
-          const blob = await compressImage(file, 2048, 0.88)
+          let blob = await compressImage(file, 2048, 0.88)
+          if (blob.size > 2 * 1024 * 1024)
+            blob = await compressImage(file, 1600, 0.78)
           if (blob.size > 2 * 1024 * 1024) throw new Error('IMAGE_TOO_LARGE')
           form.append('images', blob, file.name)
         }
         const result = await recognizePantryImages(form)
         if (!result.ok) return void toast.error(result.error)
         setRows(result.items.map((item) => ({ item, checked: true })))
-      } catch {
-        toast.error(t('pantry.scanFailed'))
+      } catch (error) {
+        toast.error(
+          error instanceof Error && error.message === 'IMAGE_TOO_LARGE'
+            ? t('err.imageTooLarge')
+            : t('pantry.scanFailed'),
+        )
       }
     })
   }
