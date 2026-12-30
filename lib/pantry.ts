@@ -8,8 +8,27 @@ export const PANTRY_LOCATIONS = ['fridge', 'freezer', 'pantry'] as const
 export type PantryLocation = (typeof PANTRY_LOCATIONS)[number]
 
 /** 常用单位（点一下即可） */
-export const PANTRY_UNITS_ZH = ['个', '斤', '克', '盒', '袋', '瓶', '把', '根']
+export const PANTRY_UNITS_ZH = ['个', '棵', '块', '盒', '袋', '瓶', '把', '根', '斤', '克']
 export const PANTRY_UNITS_EN = ['pcs', 'g', 'kg', 'lb', 'box', 'bag', 'bottle', 'bunch']
+
+const countUnits = new Set(
+  `个 棵 颗 块 盒 瓶 袋 包 把 根 条 头 片 瓣 只 支 罐 张 碗 份 箱 枚 听 桶 捆 串 排 板 扎
+   pc pcs piece pieces box boxes bag bags bottle bottles bunch bunches head heads
+   clove cloves can cans pack packs slice slices stick sticks bar bars jar jars
+   carton cartons tub tubs`.split(/\s+/),
+)
+const traceUnits = new Set(
+  '滴 撮 少许 适量 勺 小勺 大勺 茶匙 汤匙 匙 tsp tbsp pinch drop drops'.split(' '),
+)
+
+export function isStepCountUnit(unit: string | null | undefined): boolean {
+  const key = unit?.trim().toLowerCase()
+  return !key || countUnits.has(key)
+}
+
+export function isTraceCookingUnit(unit: string | null | undefined): boolean {
+  return traceUnits.has(unit?.trim().toLowerCase() ?? '')
+}
 
 export type PantryInput = {
   name: string

@@ -696,6 +696,8 @@ export const en: Messages = {
   'shopping.buyAll': 'Mark bought & stock',
   'shopping.syncChecked': 'Stock bought items',
   'shopping.syncTitle': 'Add bought groceries to pantry',
+  'shopping.noQuantity': 'Leave blank to skip',
+  'shopping.invalidQuantity': 'Enter a number from 0 to 99999 or leave blank.',
   'shopping.syncDesc': 'Pick items to store in your pantry (staples skipped by default). Matching items merge automatically.',
   'shopping.syncConfirm': 'Add to pantry ({n})',
   'shopping.syncOnlyCheck': 'Mark bought only',

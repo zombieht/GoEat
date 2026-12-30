@@ -756,6 +756,88 @@ test('普通成员没有补开入口，英文图册输入和清空后保留无�
   assert.equal(await search.inputValue(), '')
 })
 
+test('冰箱首次加载编辑框保留列表，计件可加减，其余可改量或用完', async (t) => {
+  db.exec(`
+    INSERT INTO pantry_items(id,name,quantity,unit,location) VALUES
+      ('p-tofu','北豆腐',247,'克','fridge'),
+      ('p-cabbage','大白菜',1,'棵','fridge'),
+      ('p-egg','鸡蛋',3,'个','fridge'),
+      ('p-milk','牛奶',250,'毫升','fridge'),
+      ('p-vanilla','香草精',2,'滴','pantry');
+  `)
+  t.after(() => { db.exec("DELETE FROM pantry_items WHERE id LIKE 'p-%'") })
+  const page = await openPage(t, '/pantry')
+  const errors: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  page.on('pageerror', (error) => errors.push(error.message))
+  const row = (name: string) =>
+    page.getByRole('main').locator('.mf-row').filter({ has: page.getByText(name, { exact: true }) })
+  const title = page.getByRole('heading', { name: '家里库存' })
+  await title.waitFor()
+  await page.screenshot({ path: '/tmp/pantry-new-desktop.png', fullPage: true })
+  await page.setViewportSize({ width: 375, height: 920 })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.screenshot({ path: '/tmp/pantry-new-mobile.png' })
+
+  // 生产构建按内容生成文件名，通过表单专属字段定位异步模块。
+  const blocked = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  await page.route('**/_next/static/chunks/*.js*', async (route) => {
+    const response = await route.fetch()
+    if ((await response.text()).includes('pantry-qty')) {
+      blocked.resolve()
+      await release.promise
+    }
+    await route.fulfill({ response })
+  })
+  const dialog = page.getByRole('dialog', { name: '编辑食材' })
+  try {
+    await button(page, '北豆腐').click()
+    await Promise.race([
+      blocked.promise,
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('未拦截编辑表单')), 5000).unref()
+      }),
+    ])
+    for (let i = 0; i < 6; i++) {
+      await page.waitForTimeout(100)
+      assert.ok(await title.isVisible())
+      assert.ok(await row('北豆腐').isVisible())
+      assert.equal(await dialog.count(), 0)
+    }
+  } finally {
+    release.resolve()
+  }
+  await dialog.waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  for (const [name, amount] of [
+    ['北豆腐', '247 克'], ['牛奶', '250 毫升'], ['香草精', '2 滴'],
+    ['鸡蛋', '3 个'], ['大白菜', '1 棵'],
+  ]) {
+    const entry = row(name)
+    assert.equal((await entry.innerText()).split(amount).length, 2)
+    const count = name === '鸡蛋' || name === '大白菜'
+    for (const action of ['减少库存', '增加库存'])
+      assert.equal(await entry.getByRole('button', { name: name + ' ' + action }).count(), count ? 1 : 0)
+    assert.equal(await entry.getByRole('button', { name: '标记已用完' }).count(), count ? 0 : 1)
+    await entry.getByRole('button', { name: amount }).click()
+    await dialog.waitFor()
+    assert.equal(await dialog.locator('#pantry-name').inputValue(), name)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+  }
+  await button(page, '鸡蛋 减少库存').click()
+  await row('鸡蛋').getByText('2 个').waitFor()
+  await row('北豆腐').getByRole('button', { name: '标记已用完' }).click()
+  await row('北豆腐').getByText('已用完').waitFor()
+  await button(page, '添加食材').click()
+  await page.getByRole('dialog').waitFor()
+  assert.deepEqual(errors, [])
+})
+
 test('分批入库保留未买项，买齐后完成饭局只扣减一次', async (t) => {
   db.exec(`
     INSERT OR REPLACE INTO settings(key,value) VALUES('shoppingEnabled','1');
@@ -821,4 +903,37 @@ test('他端取消点菜后，重新点同一道菜不会恢复旧备注草稿',
   assert.equal(await dialog.count(), 0)
   await edit.click()
   assert.equal(await dialog.getByRole('textbox').inputValue(), '')
+})
+
+test('入库预览可修改自然单位建议，非法数量阻止提交，微量调料默认跳过', async (t) => {
+  db.exec(`
+    INSERT OR REPLACE INTO settings(key,value) VALUES('shoppingEnabled','1');
+    INSERT INTO meals(id,date,dining_time,meal_type,order_deadline,status)
+      VALUES('purchase','2030-01-03',unixepoch()+600,'lunch',unixepoch(),'cooking');
+    INSERT INTO dishes(id,name,instructions)
+      VALUES('purchaseDish','家常菜','食材：大白菜 300 克、北豆腐 250 克、牛奶 250 毫升、香草精 2 滴、五花肉 500 克');
+    INSERT INTO orders(id,meal_id,dish_id,user_id)
+      VALUES('purchaseOrder','purchase','purchaseDish','u');
+  `)
+  const page = await openPage(t, '/meals/purchase/shopping')
+  await page.setViewportSize({ width: 375, height: 920 })
+  await button(page, '买齐并入冰箱').click()
+  const dialog = page.getByRole('dialog')
+  const quantity = dialog.getByLabel('大白菜 数量')
+  assert.equal(await quantity.inputValue(), '1')
+  assert.equal(await dialog.getByLabel('大白菜 单位').inputValue(), '棵')
+  assert.equal(await dialog.getByLabel('香草精 数量').inputValue(), '')
+  assert.ok(await dialog.getByLabel('香草精 数量').isDisabled())
+  assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth))
+  await page.waitForTimeout(350)
+  await page.screenshot({ path: '/tmp/shopping-sync-mobile.png' })
+  const confirm = button(page, '确认入冰箱（4 样）')
+  await quantity.fill('-1')
+  await dialog.getByRole('alert').waitFor()
+  assert.ok(await confirm.isDisabled())
+  await quantity.fill('2')
+  await confirm.click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.deepEqual(db.prepare("SELECT quantity,unit FROM pantry_items WHERE name='大白菜'").get(),
+    { quantity: 2, unit: '棵' })
 })

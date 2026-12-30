@@ -16,7 +16,7 @@ export function inferPantryLocation(name: string): PantryLocation {
   )
     return 'freezer'
   if (
-    /大米|米$|面$|米粉|面粉|面条|挂面|油$|盐|糖|醋|酱|料酒|蚝油|淀粉|干货|香菇|木耳|燕麦|罐头|香料|胡椒|花椒|八角|桂皮|\b(rice|flour|salt|oil|sugar|pasta|oats)\b/i.test(
+    /香草精|泡打粉|小苏打|酵母|吉利丁|可可粉|抹茶粉|五香粉|十三香|孜然|辣椒粉|花椒粉|咖喱|蜂蜜|糖浆|大米|米$|面$|米粉|面粉|面条|挂面|油$|盐|糖|醋|酱|料酒|蚝油|淀粉|干货|香菇|木耳|燕麦|罐头|香料|胡椒|花椒|八角|桂皮|\b(rice|flour|salt|oil|sugar|pasta|oats)\b/i.test(
       name,
     )
   )

@@ -1,3 +1,4 @@
+import { isTraceCookingUnit } from './pantry'
 import { clovesPerHead, isStaple } from './shopping-rules'
 import type { PantryItem } from './db/schema'
 
@@ -10,6 +11,7 @@ type Order = {
   quantity: number
 }
 type Ingredient = {
+  trace?: boolean
   roundUp?: boolean
   name: string
   amount: number | null
@@ -202,7 +204,10 @@ function parseItem(raw: string): Ingredient | null {
   const [amount, unit] = match
     ? ([Number(match[2]), match[3]] as const)
     : ([null, ''] as const)
-  return { name: canonicalIngredient(name), amount, unit }
+  // 旧文本菜谱的微量用法仍按未知数量合并，保留历史清单键。
+  const suffix = !match && text.match(/(?:\d\s*([a-z\p{Script=Han}]+)|(少许|适量))[，。]?$/iu)
+  const trace = suffix && isTraceCookingUnit(suffix[1] ?? suffix[2])
+  return { name: canonicalIngredient(name), amount, unit, ...(trace && { trace: true }) }
 }
 
 // 只解析食材段落，避免计入烹饪步骤中的数字。
@@ -253,6 +258,7 @@ export function ingredients(text: string) {
         first.set(item.name, item)
         items.push(item)
       } else if (old.amount === null) {
+        if (item.amount !== null) delete old.trace
         Object.assign(old, item)
       } else if (section === 'ingredients' && item.amount !== null) {
         items.push(item)
@@ -298,6 +304,7 @@ export function shoppingList(
         amount: 0,
         sources: [] as string[],
       }
+      if (item.trace) group.trace = true
       // 同单位保留原方写法。混合单位采用共同计量单位，避免舍入后少买。
       if (group.displayUnit !== displayUnit) group.displayUnit = unit
       if (!group.sources.includes(dish.dishName))

@@ -85,6 +85,7 @@ export function PantryForm({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        aria-describedby={undefined}
         title={item ? t('pantry.edit') : t('pantry.add')}
         className="max-h-[90dvh] overflow-y-auto"
       >

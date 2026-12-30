@@ -40,6 +40,8 @@ const syncInput = z.object({
       z.object({
         key: z.string().min(1).max(150),
         location: z.enum(PANTRY_LOCATIONS),
+        quantity: z.number().min(0).max(99_999).nullable().optional(),
+        unit: z.string().trim().max(10).nullable().optional(),
       }),
     )
     .max(MAX_SYNC_ITEMS),
@@ -85,7 +87,7 @@ export async function syncShoppingToPantry(
 
   let result
   try {
-    // 获得写锁后重新生成草稿，数量和单位只取服务端数据。
+    // 获得写锁后重新生成草稿，名称始终取服务端数据。
     result = db.transaction(
       (tx) => {
         const current = shoppingPreview(mealId, mode)
@@ -95,10 +97,15 @@ export async function syncShoppingToPantry(
         if (keys.some((key) => !drafts.has(key))) return null
         const saved = completeShoppingAndSyncPantry(mealId, user.id, {
           checkKeys: current.checkKeys,
-          pantryItems: items.map(({ key, location }) => ({
-            ...drafts.get(key)!,
-            location,
-          })),
+          pantryItems: items.map(({ key, location, quantity, unit }) => {
+            const draft = drafts.get(key)!
+            return {
+              name: draft.name,
+              location,
+              quantity: quantity === undefined ? draft.quantity : quantity,
+              unit: unit === undefined ? draft.unit : unit,
+            }
+          }),
         })
         // 旧版菜谱项的键包含入库前的缺口，写入时转成与库存无关的键。
         for (const row of current.rows) {

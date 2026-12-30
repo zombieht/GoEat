@@ -4,11 +4,7 @@ import { useOptimistic, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import {
-  fmtQuantity,
-  PANTRY_LOCATIONS,
-  normalizePantryInput,
-} from '@/lib/pantry'
+import { PANTRY_LOCATIONS, normalizePantryInput } from '@/lib/pantry'
 import { Input } from '@/components/ui/input'
 import {
   CheckCheck,
@@ -293,6 +289,11 @@ async function copyText(text: string) {
   }
 }
 
+function invalidQuantity(value: string) {
+  const text = value.trim()
+  return !!text && (!/^(?:\d+\.?\d*|\.\d+)$/.test(text) || Number(text) > 99_999)
+}
+
 function prepareSync({
   version,
   mode,
@@ -305,10 +306,16 @@ function prepareSync({
     mode,
     limit,
     drafts: drafts.map((draft) => {
-      const parsed = normalizePantryInput(draft)
+      const parsed = normalizePantryInput({ ...draft, quantity: null })
       const selected = parsed.ok && draft.defaultSelected && count < limit
       if (selected) count++
-      return { ...draft, selected, error: parsed.ok ? null : parsed.error }
+      return {
+        ...draft,
+        quantity: String(draft.quantity ?? ''),
+        unit: draft.unit ?? '',
+        selected,
+        error: parsed.ok ? null : parsed.error,
+      }
     }),
   }
 }
@@ -330,6 +337,7 @@ function ShoppingShortcuts({
   const [fallbackText, setFallbackText] = useState('')
   const [loading, startLoad] = useTransition()
   const selected = sync?.drafts.filter((draft) => draft.selected) ?? []
+  const invalid = selected.some((draft) => invalidQuantity(draft.quantity))
   const buyAll = rows.some((row) => row.state !== 'checked')
 
   const hasChecked = rows.some((row) => row.state === 'checked' && !row.synced)
@@ -361,11 +369,16 @@ function ShoppingShortcuts({
   }
 
   function save(onlyCheck: boolean) {
-    if (!sync || saving) return
+    if (!sync || saving || (!onlyCheck && invalid)) return
     const { mode, version } = sync
     const items = onlyCheck
       ? []
-      : selected.map(({ key, location }) => ({ key, location }))
+      : selected.map(({ key, location, quantity, unit }) => ({
+          key,
+          location,
+          quantity: quantity.trim() ? Number(quantity) : null,
+          unit: unit.trim() || null,
+        }))
     startSave(async () => {
       try {
         const result = await syncShoppingToPantry(mealId, {
@@ -465,8 +478,11 @@ function ShoppingShortcuts({
             </p>
             <div className="min-h-0 divide-y divide-[rgba(var(--mf-shadow)/0.1)] overflow-y-auto">
               {sync.drafts.map((draft) => {
+                const showError = draft.selected && invalidQuantity(draft.quantity)
                 const update = (
-                  patch: Partial<Pick<typeof draft, 'selected' | 'location'>>,
+                  patch: Partial<
+                    Pick<typeof draft, 'selected' | 'location' | 'quantity' | 'unit'>
+                  >,
                 ) =>
                   setSync({
                     ...sync,
@@ -475,7 +491,7 @@ function ShoppingShortcuts({
                     ),
                   })
                 return (
-                  <div key={draft.key} className="flex items-center gap-2 py-1">
+                  <div key={draft.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-1.5">
                     <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
                       <input
                         type="checkbox"
@@ -498,9 +514,6 @@ function ShoppingShortcuts({
                           </span>
                         )}
                       </span>
-                      <span className="text-sm text-secondary">
-                        {fmtQuantity(draft.quantity, draft.unit)}
-                      </span>
                     </label>
                     <Button
                       variant="tonal"
@@ -520,6 +533,32 @@ function ShoppingShortcuts({
                     >
                       {t(`pantry.loc.${draft.location}`)}
                     </Button>
+                    <div className="col-span-2 flex gap-2 pb-1 pl-7 pr-1">
+                      <Input
+                        className="h-9 min-w-0 flex-1 px-3"
+                        aria-label={`${draft.name} ${t('pantry.quantity')}`}
+                        aria-invalid={showError}
+                        placeholder={t('shopping.noQuantity')}
+                        inputMode="decimal"
+                        disabled={saving || !draft.selected}
+                        value={draft.quantity}
+                        onChange={(event) => update({ quantity: event.target.value })}
+                      />
+                      <Input
+                        className="h-9 w-24 min-w-0 px-3"
+                        aria-label={`${draft.name} ${t('pantry.unit')}`}
+                        placeholder={t('pantry.unit')}
+                        maxLength={10}
+                        disabled={saving || !draft.selected}
+                        value={draft.unit}
+                        onChange={(event) => update({ unit: event.target.value })}
+                      />
+                    </div>
+                    {showError && (
+                      <p role="alert" className="col-span-2 pl-7 text-xs text-danger">
+                        {t('shopping.invalidQuantity')}
+                      </p>
+                    )}
                   </div>
                 )
               })}
@@ -527,7 +566,7 @@ function ShoppingShortcuts({
             <Button
               className="mt-4 shrink-0"
               loading={saving}
-              disabled={!selected.length}
+              disabled={!selected.length || invalid}
               onClick={() => save(false)}
             >
               {t('shopping.syncConfirm', { n: selected.length })}

@@ -32,9 +32,8 @@ test('按需加载弹窗时应在组件内处理等待状态，避免触发路�
     function visit(node: ts.Node) {
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && names.has(node.expression.text)) {
         const name = ts.isVariableDeclaration(node.parent) ? node.parent.name.getText() : ''
-        // RecipePoster 已有独立 Suspense，PantryForm 由库存分支同步修复。
+        // RecipePoster 已有独立 Suspense 边界。
         if (file === 'components/dishes/dish-details.tsx' && name === 'RecipePoster') return
-        if (file === 'components/pantry/pantry-board.tsx' && name === 'PantryForm') return
         if (!hasLocalFallback(node)) missing.push(`${file} ${name}`)
       }
       ts.forEachChild(node, visit)

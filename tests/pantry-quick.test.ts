@@ -343,3 +343,8 @@ test('默认分区推断不误将牛奶、牛油果、玉米或冰糖分到冷�
   assert.equal(inferPantryLocation('牛腩'), 'freezer')
   assert.equal(inferPantryLocation('五花肉'), 'freezer')
 })
+
+test('烘焙原料和调味精萃默认放常温', () => {
+  for (const name of ['香草精', '酵母', '吉利丁', '抹茶粉', '孜然', '蜂蜜'])
+    assert.equal(inferPantryLocation(name), 'pantry')
+})

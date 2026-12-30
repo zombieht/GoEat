@@ -413,5 +413,85 @@ test('旧版清单只标已买时，未入库的项目在库存变化后仍可�
   assert.equal(db.select().from(pantryItems).all().length, 0)
   db.insert(pantryItems).values([stock('土豆', 100, '克'), stock('萝卜', 50, '克')]).run()
   const bought = await prepareShoppingShortcuts('m', 'checked')
-  assert.deepEqual(bought?.drafts.map((row) => row.quantity).sort(), [150, 200])
+  assert.deepEqual(bought?.drafts.map(({ name, quantity, unit }) => [name, quantity, unit]), [
+    ['土豆', 2, '个'],
+    ['萝卜', 150, '克'],
+  ])
+})
+
+test('菜谱缺口按购买单位向上取整，保留称重食材和手动输入', () => {
+  const cases: [string, number, string, number, string][] = [
+    ['大白菜', 300, '克', 1, '棵'],
+    ['北豆腐', 250, '克', 1, '块'],
+    ['牛奶', 250, '毫升', 1, '盒'],
+    ['鲜牛奶', 1, 'L', 4, '盒'],
+    ['五花肉', 500, '克', 500, '克'],
+    ['南瓜', 2, '斤', 2, '斤'],
+    ['小白菜', 0.5, 'kg', 2, '把'],
+    ['嫩豆腐', 351, 'g', 2, '盒'],
+    ['大蒜', 11, '瓣', 2, '头'],
+    ['大蒜', 0.5, '头', 0.5, '头'],
+    ['生姜', 8, '片', 1, '块'],
+    ['香葱', 7, '根', 2, '把'],
+    ['大葱', 1, '斤', 3, '根'],
+    ['鸡蛋', 110, '克', 2, '个'],
+    ['洋葱', 2, '个', 2, '个'],
+  ]
+  for (const [name, displayNeed, displayUnit, quantity, unit] of cases) {
+    const draft = sync.shoppingRowToPantryDraft({ ...food, name, displayNeed, displayUnit })
+    assert.deepEqual([draft.quantity, draft.unit], [quantity, unit], name)
+  }
+  const manual = sync.shoppingRowToPantryDraft(manualItem('manual:a', '大白菜 300 克', 'open'))
+  assert.deepEqual([manual.quantity, manual.unit], [300, '克'])
+})
+
+test('香草精按滴用时默认不勾选，主动入库只记家里有', () => {
+  const draft = sync.shoppingRowToPantryDraft({
+    ...food, name: '香草精', displayNeed: 2, displayUnit: '滴',
+  })
+  assert.equal(draft.defaultSelected, false)
+  assert.equal(draft.quantity, null)
+  assert.equal(draft.unit, null)
+  assert.equal(draft.location, 'pantry')
+})
+
+test('入库接受编辑数量与单位，拒绝非法值、伪造名称和重复提交', async () => {
+  const { prepareShoppingShortcuts, syncShoppingToPantry } =
+    await import('../lib/actions/shopping')
+  db.insert(shoppingItems).values({ mealId: 'm', key: 'manual:a', label: '牛奶 2 盒' }).run()
+  const preview = await prepareShoppingShortcuts('m')
+  assert.ok(preview)
+  const item = { ...preview.drafts[0], name: '伪造', quantity: 1.25, unit: ' 升 ' }
+  const submit = (patch: Partial<typeof item>) =>
+    syncShoppingToPantry('m', { ...preview, items: [{ ...item, ...patch }] })
+  for (const patch of [{ quantity: -1 }, { quantity: 100000 }, { unit: '长'.repeat(11) }])
+    assert.deepEqual(await submit(patch), { ok: false, error: 'shoppingActionInvalid' })
+  assert.deepEqual(await submit({}), { ok: true, checked: 1, synced: 1 })
+  assert.deepEqual(await submit({}), { ok: false, error: 'shopping.stale' })
+  const row = db.select().from(pantryItems).get()!
+  assert.deepEqual([row.name, row.quantity, row.unit], ['牛奶', 1.25, '升'])
+})
+
+test('预览显式清空数量和单位时不回填草稿，省略字段时沿用草稿', async () => {
+  const { prepareShoppingShortcuts, syncShoppingToPantry } =
+    await import('../lib/actions/shopping')
+  db.insert(shoppingItems).values([
+    { mealId: 'm', key: 'manual:a', label: '牛奶 2 盒' },
+    { mealId: 'm', key: 'manual:b', label: '白菜 1 棵' },
+  ]).run()
+  const preview = await prepareShoppingShortcuts('m')
+  assert.ok(preview)
+  const result = await syncShoppingToPantry('m', {
+    ...preview,
+    items: [
+      { key: 'manual:a', location: 'fridge', quantity: null, unit: null },
+      { key: 'manual:b', location: 'fridge' },
+    ],
+  })
+  assert.ok(result.ok)
+  const rows = db.select().from(pantryItems).all()
+  assert.deepEqual(rows.map(({ name, quantity, unit }) => [name, quantity, unit]), [
+    ['牛奶', null, null],
+    ['白菜', 1, '棵'],
+  ])
 })

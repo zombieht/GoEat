@@ -33,13 +33,15 @@ import { useQuantities } from './use-quantities'
 import {
   expiryState,
   fmtQuantity,
+  isStepCountUnit,
   PANTRY_LOCATIONS,
   type PantryLocation,
 } from '@/lib/pantry'
 import type { PantryItem } from '@/lib/db/schema'
 
-const PantryForm = dynamic(() =>
-  import('./pantry-form').then((m) => m.PantryForm),
+const PantryForm = dynamic(
+  () => import('./pantry-form').then((m) => m.PantryForm),
+  { loading: () => null },
 )
 
 const LOC_ICON = {
@@ -123,15 +125,29 @@ const PantryRow = memo(function PantryRow({
   qty,
   edit,
   bump,
+  flush,
 }: {
   item: PantryItem
   today: string
   qty: number | null
   edit: (id: string) => void
+  flush: () => Promise<void>
   bump: (id: string, delta: -1 | 1) => void
 }) {
   const t = useT()
   const out = qty === 0
+  const status = out ? t('pantry.outOfStock') : qty === null ? t('pantry.someLeft') : null
+  const subtitle = [status, item.note].filter(Boolean).join(' · ')
+  const step = isStepCountUnit(item.unit)
+  const amount = (
+    <button
+      type="button"
+      onClick={() => edit(item.id)}
+      className={`mf-pressable h-8 max-w-[32vw] truncate whitespace-nowrap text-sm font-semibold tabular-nums text-accent ${step ? 'px-1.5' : 'rounded-full bg-tint px-3'}`}
+    >
+      {fmtQuantity(qty, item.unit)}
+    </button>
+  )
   return (
     <div className="mf-row">
       <button
@@ -145,43 +161,41 @@ const PantryRow = memo(function PantryRow({
           </span>
           <ExpiryBadge item={item} today={today} />
         </span>
-        <span className="mt-0.5 block truncate text-xs text-secondary">
-          {[
-            out
-              ? t('pantry.outOfStock')
-              : fmtQuantity(qty, item.unit) || t('pantry.someLeft'),
-            item.note,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
+        {subtitle && (
+          <span className="mt-0.5 block truncate text-xs text-secondary">
+            {subtitle}
+          </span>
+        )}
       </button>
       {qty === null ? (
-        <StockButton item={item} />
-      ) : (
+        <StockButton item={item} flush={flush} />
+      ) : step ? (
         <div className="flex shrink-0 items-center gap-1 rounded-full bg-tint p-0.5">
           <button
             type="button"
-            aria-label={t('pantry.decrease')}
+            aria-label={`${item.name} ${t('pantry.decrease')}`}
             disabled={qty <= 0}
             onClick={() => bump(item.id, -1)}
             className="mf-pressable flex h-8 w-8 items-center justify-center rounded-full text-accent active:bg-black/5 disabled:opacity-40"
           >
             <Minus className="h-4 w-4" strokeWidth={2.5} />
           </button>
-          <span className="min-w-[1.5rem] text-center text-sm font-semibold tabular-nums text-accent">
-            {qty}
-          </span>
+          {amount}
           <button
             type="button"
-            aria-label={t('pantry.increase')}
+            aria-label={`${item.name} ${t('pantry.increase')}`}
             onClick={() => bump(item.id, 1)}
             className="mf-pressable flex h-8 w-8 items-center justify-center rounded-full bg-accent-strong text-white active:opacity-85"
           >
             <Plus className="h-4 w-4" strokeWidth={2.5} />
           </button>
         </div>
-      )}
+      ) : !out ? (
+        <div className="flex shrink-0 items-center gap-2">
+          {amount}
+          <StockButton item={item} flush={flush} />
+        </div>
+      ) : null}
     </div>
   )
 })
@@ -345,6 +359,7 @@ export function PantryBoard({
                       qty={overrides.get(item.id) ?? item.quantity}
                       edit={edit}
                       bump={bump}
+                      flush={flush}
                     />
                   ))}
                 </List>
