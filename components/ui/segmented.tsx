@@ -44,6 +44,7 @@ export function Segmented<T extends string>({
           <button
             key={opt.value}
             type="button"
+            aria-pressed={active}
             onClick={() => onChange(opt.value)}
             className={cn(
               'relative z-10 flex-1 rounded-full px-3 py-2 text-sm font-medium transition-colors',

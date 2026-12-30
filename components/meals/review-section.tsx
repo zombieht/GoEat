@@ -26,7 +26,7 @@ export function ReviewSection({
   const mine = reviews.find((r) => r.userId === meId)
   const [rating, setRating] = useState(mine?.rating ?? 0)
   const [comment, setComment] = useState(mine?.comment ?? '')
-  const [msg, setMsg] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [pending, startTransition] = useTransition()
 
   const others = reviews.filter((r) => r.userId !== meId)
@@ -36,15 +36,19 @@ export function ReviewSection({
       : null
 
   const submit = () => {
-    setMsg('')
-    if (rating < 1) return setMsg(t('review.needStar'))
+    setMsg(null)
+    if (rating < 1) return setMsg({ ok: false, text: t('review.needStar') })
     startTransition(async () => {
-      const res = await submitReview(mealId, { rating, comment })
-      if (res.ok) {
-        setMsg(t('review.submitted'))
-        toast.success(t('review.submitted'))
-        router.refresh()
-      } else setMsg(res.error)
+      try {
+        const res = await submitReview(mealId, { rating, comment })
+        if (res.ok) {
+          setMsg({ ok: true, text: t('review.submitted') })
+          toast.success(t('review.submitted'))
+          router.refresh()
+        } else setMsg({ ok: false, text: res.error })
+      } catch {
+        setMsg({ ok: false, text: t('err.saveFailed') })
+      }
     })
   }
 
@@ -61,7 +65,7 @@ export function ReviewSection({
 
       {/* 我的评价 */}
       <div className="mf-raised p-4">
-        <div className="relative flex items-center justify-between">
+        <div className="relative flex flex-wrap items-center justify-between">
           <span className="text-sm text-secondary">
             {mine ? t('review.editMine') : t('review.mine')}
           </span>
@@ -78,7 +82,14 @@ export function ReviewSection({
           <Button size="sm" loading={pending} onClick={submit}>
             {mine ? t('review.update') : t('review.submit')}
           </Button>
-          {msg && <span className="text-sm text-accent">{msg}</span>}
+          {msg && (
+            <span
+              role={msg.ok ? 'status' : 'alert'}
+              className={msg.ok ? 'text-sm text-accent' : 'text-sm text-danger'}
+            >
+              {msg.text}
+            </span>
+          )}
         </div>
       </div>
 

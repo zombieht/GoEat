@@ -70,8 +70,8 @@ export async function MealCard({
           className="w-14 shrink-0 rounded-2xl sm:w-20"
         />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="truncate font-semibold tracking-title text-ink">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 truncate font-semibold tracking-title text-ink">
               {meal.title || t('meal.' + meal.mealType)}
             </span>
             <Badge tone={status.tone}>

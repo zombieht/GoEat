@@ -16,10 +16,13 @@
 
   /* 冷灰偏青的阴影色（RGB，给 rgba 用） */
   --mf-shadow: 56 71 60;
+  --mf-border: light-dark(rgb(56 71 60 / 0.1), rgb(255 255 255 / 0.11));
+  --mf-border-strong: light-dark(rgb(56 71 60 / 0.14), rgb(255 255 255 / 0.16));
 
   /* 青菜绿强调 */
   --mf-accent: light-dark(#19744c, #6fc488); /* 文字/图标用 */
   --mf-accent-strong: light-dark(#198253, #4ea96b); /* 按钮填充 */
+  --mf-accent-ink: light-dark(#ffffff, #0b1f14);
   --mf-accent-deep: light-dark(#106040, #3c9157); /* 渐变暗端 */
   --mf-accent-soft: 78 169 107; /* RGB，用于淡色底/热力图 */
   --mf-tint: light-dark(#e3f4e8, #1d2a21); /* 青菜绿淡色调面（tonal surface / 图标色块底） */
@@ -29,7 +32,8 @@
   --mf-secondary: light-dark(#5d6b60, #9aa89d); /* 次文字（≈60%） */
 
   /* 状态色 */
-  --mf-danger: #d9534f;
+  --mf-danger: light-dark(#d9534f, #f0716c);
+  --mf-danger-fill: light-dark(#bc3935, #f0716c);
   --mf-warn: #e0a13a;
   --mf-warn-ink: light-dark(#8a5c12, #f2c97d);
   --mf-warn-icon: light-dark(#b3791f, #eab354);
@@ -95,7 +99,7 @@ body {
   /* ── 扁平卡片（发丝描边，无阴影无高光）── */
   .mf-raised {
     background: var(--mf-surface);
-    border: 1px solid rgba(var(--mf-shadow) / 0.1);
+    border: 1px solid var(--mf-border);
     border-radius: var(--radius);
     position: relative;
   }
@@ -139,12 +143,21 @@ body {
     border-radius: 18px;
     box-shadow: inset 0 1px 2px rgba(var(--mf-shadow) / 0.18);
   }
+}
 
-  /* 主要按钮填充（青菜绿实色，扁平） */
-  .mf-accent-fill {
-    background: var(--mf-accent-strong);
-    color: #fff;
-  }
+/* 填充按钮统一前景色，覆盖工具类的固定白字。 */
+.bg-danger.text-white {
+  background: var(--mf-danger-fill);
+  color: var(--mf-accent-ink);
+}
+.bg-accent-strong.text-white {
+  color: var(--mf-accent-ink);
+}
+
+/* 主要按钮填充（青菜绿实色，扁平） */
+.mf-accent-fill {
+  background: var(--mf-accent-strong);
+  color: var(--mf-accent-ink);
 }
 
 /* ── Dialog / Sheet 动画（替代 tailwindcss-animate） ── */
@@ -264,7 +277,7 @@ body {
   display: flex;
   flex-direction: column;
   padding: 1.25rem 1.25rem calc(env(safe-area-inset-bottom) + 20px);
-  border: 1px solid rgba(var(--mf-shadow) / 0.1);
+  border: 1px solid var(--mf-border);
   border-bottom: 0;
   border-radius: 28px 28px 0 0;
   background: var(--mf-base);
@@ -281,7 +294,7 @@ body {
   }
   .mf-lite-root:not(.mf-bottom-sheet) .mf-lite-sheet {
     padding-bottom: 1.25rem;
-    border-bottom: 1px solid rgba(var(--mf-shadow) / 0.1);
+    border-bottom: 1px solid var(--mf-border);
     border-radius: 28px;
     animation: mf-dialog-in 0.16s ease-out;
   }
@@ -335,7 +348,7 @@ dialog.mf-lightbox::backdrop {
   /* iOS 内嵌分组列表：一个圆角容器，内部行用发丝线分隔 */
   .mf-list {
     background: var(--mf-surface);
-    border: 1px solid rgba(var(--mf-shadow) / 0.1);
+    border: 1px solid var(--mf-border);
     border-radius: 22px;
     overflow: hidden;
   }
@@ -361,7 +374,7 @@ dialog.mf-lightbox::backdrop {
   right: 0;
   left: var(--mf-sep-inset, 0px);
   height: 1px;
-  background: rgba(var(--mf-shadow) / 0.1);
+  background: var(--mf-border);
   pointer-events: none;
 }
 .mf-row-inset {
@@ -398,7 +411,7 @@ dialog.mf-lightbox::backdrop {
   /* 描边卡片（极简扁平，制造层次对比） */
   .mf-outline {
     background: var(--mf-surface);
-    border: 1px solid rgba(var(--mf-shadow) / 0.12);
+    border: 1px solid var(--mf-border-strong);
     border-radius: var(--radius);
   }
 }
@@ -475,7 +488,7 @@ dialog.mf-lightbox::backdrop {
   white-space: nowrap;
   background: var(--mf-surface);
   color: var(--mf-secondary);
-  border: 1px solid rgba(var(--mf-shadow) / 0.12);
+  border: 1px solid var(--mf-border-strong);
   transition:
     background-color 0.15s ease,
     color 0.15s ease;
@@ -483,7 +496,7 @@ dialog.mf-lightbox::backdrop {
 .mf-filter-chip[aria-pressed='true'] {
   background: var(--mf-accent-strong);
   border-color: transparent;
-  color: #fff;
+  color: var(--mf-accent-ink);
 }
 .mf-filter-chip .mf-count {
   font-size: 0.6875rem;

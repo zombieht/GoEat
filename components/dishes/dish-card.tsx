@@ -136,7 +136,7 @@ export const DishCard = React.forwardRef<
           />
         )}
         {coverStatus && (
-          <span className="absolute inset-x-3 bottom-3 text-center">
+          <span className="absolute inset-x-3 bottom-3 rounded-xl bg-surface/90 p-1.5 text-center">
             <CoverProgress
               status={coverStatus}
               startedAt={dish.coverStartedAt}

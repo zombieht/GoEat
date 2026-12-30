@@ -11,10 +11,15 @@ import {
   Undo2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useToast } from '@/components/ui/toast'
 import { useLocale, useT } from '@/components/i18n-provider'
-import { toggleCook, setMealStatus, deleteMeal } from '@/lib/actions/meals'
+import {
+  type ActionResult,
+  toggleCook,
+  setMealStatus,
+  deleteMeal,
+} from '@/lib/actions/meals'
 import { FinishMealDialog } from './finish-meal-dialog'
 import {
   finishMealWithConsume,
@@ -25,11 +30,22 @@ import type { Meal } from '@/lib/db/schema'
 
 function useRun() {
   const router = useRouter()
+  const toast = useToast()
+  const t = useT()
   const [pending, startTransition] = useTransition()
-  const run = (fn: () => Promise<unknown>) =>
+  const run = (fn: () => Promise<ActionResult>, onSuccess?: () => void) =>
     startTransition(async () => {
-      await fn()
-      router.refresh()
+      try {
+        const result = await fn()
+        if (!result.ok) {
+          toast.error(result.error)
+          return
+        }
+        onSuccess?.()
+        router.refresh()
+      } catch {
+        toast.error(t('err.saveFailed'))
+      }
     })
   return { pending, run, router }
 }
@@ -182,6 +198,10 @@ export function MealManage({
     canManage && (meal.status === 'ordering' || meal.status === 'cooking')
   const canReopen =
     canManage && (meal.status === 'cancelled' || Boolean(reopenTime))
+  const deleting = confirmAction === 'delete'
+  const actionLabel = t(
+    deleting ? 'controls.deleteMeal' : 'controls.cancelMeal',
+  )
   if (!canCancel && !canReopen && !canDelete) return null
 
   return (
@@ -193,18 +213,13 @@ export function MealManage({
             className="mf-tonal mf-pressable inline-flex min-h-11 w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl px-3 py-2 font-semibold text-accent"
             disabled={pending}
             onClick={() =>
-              run(async () => {
-                const result = await setMealStatus(
-                  meal.id,
-                  'ordering',
-                  meal.status,
-                )
-                if (!result.ok) toast.error(result.error)
-                else
+              run(
+                () => setMealStatus(meal.id, 'ordering', meal.status),
+                () =>
                   toast.success(
                     t(reopenTime ? 'controls.reopened' : 'controls.restored'),
-                  )
-              })
+                  ),
+              )
             }
           >
             <Undo2 className="h-4 w-4" />
@@ -242,61 +257,35 @@ export function MealManage({
         )}
       </div>
 
-      {confirmAction && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open && !pending) setConfirmAction(null)
-          }}
-        >
-          <DialogContent
-            bottomSheet
-            title={
-              confirmAction === 'delete'
-                ? t('controls.deleteMeal')
-                : t('controls.cancelMeal')
-            }
-          >
-            <p className="mb-4 text-sm text-secondary">
-              {confirmAction === 'delete'
-                ? t('controls.deleteConfirm')
-                : t('controls.cancelConfirm')}
-            </p>
-            <div className="grid gap-2">
-              <Button
-                variant="danger"
-                loading={pending}
-                onClick={() => {
-                  const action = confirmAction
-                  run(async () => {
-                    if (action === 'delete') {
-                      await deleteMeal(meal.id)
-                      setConfirmAction(null)
-                      toast.success(zh ? '饭局已删除' : 'Meal deleted')
-                      router.push('/meals')
-                    } else {
-                      await setMealStatus(meal.id, 'cancelled')
-                      setConfirmAction(null)
-                      toast.success(zh ? '饭局已取消' : 'Meal cancelled')
-                    }
-                  })
-                }}
-              >
-                {confirmAction === 'delete'
-                  ? t('controls.deleteMeal')
-                  : t('controls.cancelMeal')}
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={pending}
-                onClick={() => setConfirmAction(null)}
-              >
-                {t('common.cancel')}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
+      <ConfirmDialog
+        open={confirmAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmAction(null)
+        }}
+        title={actionLabel}
+        description={t(
+          deleting ? 'controls.deleteConfirm' : 'controls.cancelConfirm',
+        )}
+        confirmLabel={actionLabel}
+        loading={pending}
+        onConfirm={() =>
+          run(
+            () =>
+              deleting
+                ? deleteMeal(meal.id)
+                : setMealStatus(meal.id, 'cancelled'),
+            () => {
+              setConfirmAction(null)
+              if (deleting) {
+                toast.success(zh ? '饭局已删除' : 'Meal deleted')
+                router.push('/meals')
+              } else {
+                toast.success(zh ? '饭局已取消' : 'Meal cancelled')
+              }
+            },
+          )
+        }
+      />
     </>
   )
 }
