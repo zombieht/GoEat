@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useLocale, useT } from '@/components/i18n-provider'
+import { useHistoryDismiss } from '@/components/ui/use-history-dismiss'
 import { useTabMemory } from '@/components/tab-memory'
 import { DishDetails, type DetailDish } from './dish-details'
 import { cn } from '@/lib/utils'
@@ -64,6 +65,8 @@ export function LazyDish({
   useEffect(() => {
     onCloseRef.current = onClose
   }, [onClose])
+
+  useHistoryDismiss(true, () => onCloseRef.current())
 
   // O(1) 轻量模态交互：不改 body 样式、不触发 WebKit 全页 inert 遍历，
   // 无论底层加载了多少道菜，开关始终恒定毫秒级响应。

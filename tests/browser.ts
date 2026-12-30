@@ -105,6 +105,119 @@ async function dismiss(page: Page, trigger: Locator) {
   )
 }
 
+async function openDishFromHome(t: TestContext) {
+  const page = await openPage(t, '/home')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('nav a[href="/dishes"]:visible').first().click()
+  await page.waitForURL('**/dishes')
+  await page.locator('.dish-grid button img[src*="howtocook-"]').first().click()
+  await page.getByRole('dialog').waitFor()
+  return page
+}
+
+test('返回依次关闭图解、菜品详情，最后返回首页', async (t) => {
+  const page = await openDishFromHome(t)
+  const detail = page.locator('[role="dialog"]')
+  await detail.locator('img[src^="/recipes/"]').click()
+  const lightbox = page.locator('dialog[open]')
+  await lightbox.waitFor()
+  await page.goBack()
+  await lightbox.waitFor({ state: 'detached' })
+  assert.ok(await detail.isVisible())
+  assert.equal(page.url(), url + '/dishes')
+  await page.goBack()
+  await detail.waitFor({ state: 'detached' })
+  assert.equal(page.url(), url + '/dishes')
+  await page.goBack()
+  await page.waitForURL('**/home')
+})
+
+test('原生灯箱取消后，返回只关闭菜品详情', async (t) => {
+  const page = await openDishFromHome(t)
+  const detail = page.locator('[role="dialog"]')
+  const token = await page.evaluate(() => history.state.__goeatOverlay)
+  await detail.locator('img[src^="/recipes/"]').click()
+  await page.locator('dialog[open]').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('dialog[open]').waitFor({ state: 'detached' })
+  await page.waitForFunction((id) => history.state?.__goeatOverlay === id, token)
+  assert.ok(await detail.isVisible())
+  await page.goBack()
+  await detail.waitFor({ state: 'detached' })
+  assert.equal(page.url(), url + '/dishes')
+})
+
+test('返回先关闭裁剪器，再关闭编辑资料弹窗', async (t) => {
+  const page = await openPage(t, '/me')
+  await page.getByRole('button', { name: /Test/ }).first().click()
+  const profile = page.getByRole('dialog', { name: '编辑资料' })
+  await profile.locator('input[type=file]').setInputFiles('public/icon-192.png')
+  const crop = page.getByRole('dialog', { name: '裁剪头像' })
+  await crop.waitFor()
+  await page.goBack()
+  await crop.waitFor({ state: 'hidden' })
+  assert.ok(await profile.isVisible())
+  await page.goBack()
+  await profile.waitFor({ state: 'hidden' })
+  assert.equal(page.url(), url + '/me')
+})
+
+test('点击关闭菜品详情后只需返回一次就到首页', async (t) => {
+  const page = await openDishFromHome(t)
+  await button(page, '关闭').click()
+  await page.waitForFunction(() => !history.state?.__goeatOverlay)
+  await page.goBack()
+  await page.waitForURL('**/home')
+})
+
+test('返回关闭新建饭局，留在首页', async (t) => {
+  const page = await openPage(t, '/home')
+  await button(page, '新建饭局').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.waitFor()
+  await page.goBack()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(page.url(), url + '/home')
+})
+
+test('返回取消放弃草稿后，菜品表单仍有返回保护', async (t) => {
+  const page = await openPage(t, '/dishes')
+  await button(page, '添加').click()
+  await page.getByText('手动添加').click()
+  const name = page.locator('#dish-name')
+  await name.fill('保留草稿')
+  const discard = page.getByRole('button', { name: '放弃草稿', exact: true })
+  await page.goBack()
+  await discard.waitFor()
+  await page.goBack()
+  await discard.waitFor({ state: 'detached' })
+  assert.equal(await name.inputValue(), '保留草稿')
+  await page.goBack()
+  await discard.click()
+  await page.getByRole('dialog').first().waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => !history.state?.__goeatOverlay)
+  assert.equal(page.url(), url + '/dishes')
+})
+
+test('确认删除饭局后停留在饭局列表', async (t) => {
+  const id = randomUUID()
+  db.prepare(`INSERT INTO meals(id,date,dining_time,meal_type,order_deadline,status)
+    VALUES(?,date('now','+8 hours'),unixepoch()+3600,'breakfast',unixepoch()-60,'ordering')`).run(id)
+  const page = await openPage(t, '/meals/' + id)
+  await page.route(/\/meals\?_rsc=/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 450))
+    await route.continue()
+  })
+  await button(page, '删除饭局').click()
+  await page.getByRole('dialog').getByRole('button', { name: '删除饭局' }).click()
+  await page.waitForURL('**/meals')
+  await button(page, '新建饭局').click()
+  await page.getByRole('dialog').waitFor()
+  await page.goBack()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  assert.equal(page.url(), url + '/meals')
+})
+
 async function checkFirstPoster(t: TestContext, mode: 'grid' | 'list') {
   const page = await openPage(t, '/dishes')
   if (mode === 'list') {
@@ -783,6 +896,11 @@ test('购物清单跨饭局同步家庭常备品，仅本餐加入待购，勾�
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   )
+  await button(page, '管理 腐竹').click()
+  await button(page, '设为家庭常备品').waitFor()
+  await page.goBack()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  assert.equal(page.url(), url + '/meals/shop1/shopping')
   await button(page, '管理 腐竹').click()
   await button(page, '设为家庭常备品').click()
   await progress('0 / 2')

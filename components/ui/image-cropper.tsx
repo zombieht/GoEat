@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import Cropper from 'react-easy-crop'
 import 'react-easy-crop/react-easy-crop.css'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/components/i18n-provider'
+import { useHistoryDismiss } from '@/components/ui/use-history-dismiss'
 import { getCroppedBlob, type CropArea } from '@/lib/client/crop-image'
 
 /** 全屏图片裁剪器。aspect=1 为方形（圆形预览，用于头像）。 */
@@ -28,6 +29,16 @@ export function ImageCropper({
   const [pixels, setPixels] = useState<CropArea | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+
+  const busyRef = useRef(busy)
+  const onCancelRef = useRef(onCancel)
+  useEffect(() => {
+    busyRef.current = busy
+    onCancelRef.current = onCancel
+  }, [busy, onCancel])
+  useHistoryDismiss(true, () => {
+    if (!busyRef.current) onCancelRef.current()
+  })
 
   const onCropComplete = useCallback((_: unknown, areaPixels: CropArea) => {
     setPixels(areaPixels)

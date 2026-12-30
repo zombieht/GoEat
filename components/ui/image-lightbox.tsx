@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { useLocale, useT } from '@/components/i18n-provider'
+import { useHistoryDismiss } from '@/components/ui/use-history-dismiss'
 
 const MIN_SCALE = 1
 const MAX_SCALE = 3
@@ -57,6 +58,11 @@ export function ImageLightbox({
   const [scale, setScale] = useState(1)
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
   const scaleRef = useRef(1)
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+  useHistoryDismiss(true, () => onCloseRef.current())
 
   useEffect(() => {
     scaleRef.current = scale
