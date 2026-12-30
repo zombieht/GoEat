@@ -756,6 +756,105 @@ test('普通成员没有补开入口，英文图册输入和清空后保留无�
   assert.equal(await search.inputValue(), '')
 })
 
+test('冰箱批量清理保留正常库存，分区和全部清空需确认', async (t) => {
+  db.exec(`
+    INSERT INTO pantry_items(id,name,quantity,unit,location,expires_on) VALUES
+      ('clear-1','牛奶',1,'盒','fridge','2000-01-01'),
+      ('clear-2','虾仁',0,'袋','freezer',NULL),
+      ('clear-3','鸡蛋',2,'个','fridge',NULL),
+      ('clear-4','大米',1,'袋','pantry',NULL),
+      ('clear-5','馒头',1,'个','freezer',NULL);
+  `)
+  t.after(() => { db.exec("DELETE FROM pantry_items WHERE id LIKE 'clear-%'") })
+  const page = await openPage(t, '/pantry')
+  const errors: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 375, height: 812 })
+  const trigger = button(page, '清理库存')
+  const dialog = page.getByRole('dialog', { name: '清理库存' })
+  const rows = page.locator('main .mf-row')
+  const checkWidth = async () => {
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    assert.ok(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth))
+  }
+
+  // 延迟弹窗模块，验证等待期间库存列表不会被路由加载画面替换。
+  const blocked = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  await page.route('**/_next/static/chunks/*.js*', async (route) => {
+    const response = await route.fetch()
+    if ((await response.text()).includes('pantry.clearConfirmAll')) {
+      blocked.resolve()
+      await release.promise
+    }
+    await route.fulfill({ response })
+  })
+  // 保持步进请求在途，确保弹窗使用本地数量，清理必须等待请求完成。
+  const adjustment = Promise.withResolvers<void>()
+  t.after(() => adjustment.resolve())
+  await page.route('**/api/pantry/adjust', async (route) => {
+    await adjustment.promise
+    await route.continue()
+  })
+  await button(page, '馒头 减少库存').click()
+  try {
+    await trigger.click()
+    await Promise.race([
+      blocked.promise,
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('未拦截清理弹窗')), 5000).unref()
+      }),
+    ])
+    await page.waitForTimeout(350)
+    assert.ok(await rows.getByText('鸡蛋', { exact: true }).isVisible())
+    assert.equal(await dialog.count(), 0)
+  } finally {
+    release.resolve()
+  }
+  const stale = button(page, '清理已过期和已用完（3 样）')
+  await stale.waitFor()
+  await checkWidth()
+  await dialog.evaluate((node) => Promise.all(node.getAnimations().map((a) => a.finished)))
+  await page.screenshot({ path: '/tmp/pantry-clear-dialog-mobile.png' })
+  await stale.click()
+  adjustment.resolve()
+  await dialog.waitFor({ state: 'hidden' })
+  await rows.getByText('牛奶').waitFor({ state: 'detached' })
+  assert.equal(await rows.count(), 2)
+  for (const name of ['鸡蛋', '大米'])
+    assert.ok(await rows.getByText(name, { exact: true }).isVisible())
+
+  await trigger.click()
+  await dialog.waitFor()
+  assert.ok(await button(page, '冷冻 · 0').isDisabled())
+  assert.ok(await button(page, '暂无已过期或已用完的食材').isDisabled())
+  await button(page, '冷藏 · 1').click()
+  await button(page, '清空所选分区（1 样）').click()
+  await dialog.getByText('确认永久删除冷藏的库存（1 样）？').waitFor()
+  await checkWidth()
+  await page.locator('.mf-toast').waitFor({ state: 'hidden' })
+  await page.screenshot({ path: '/tmp/pantry-clear-confirm-mobile.png' })
+  await button(page, '返回').click()
+  assert.equal(await rows.count(), 2)
+  await button(page, '清空所选分区（1 样）').click()
+  await button(page, '确认删除（1 样）').click()
+  await dialog.waitFor({ state: 'hidden' })
+  await rows.getByText('鸡蛋').waitFor({ state: 'detached' })
+  assert.ok(await rows.getByText('大米').isVisible())
+
+  await trigger.click()
+  await button(page, '清空全部库存（共 1 样）').click()
+  await dialog.getByText('确认永久删除全部 1 样库存？').waitFor()
+  assert.equal(await rows.count(), 1)
+  await button(page, '确认删除（1 样）').click()
+  await page.getByText('冰箱还是空的').waitFor()
+  assert.equal(await trigger.count(), 0)
+  assert.deepEqual(errors, [])
+})
+
 test('冰箱首次加载编辑框保留列表，计件可加减，其余可改量或用完', async (t) => {
   db.exec(`
     INSERT INTO pantry_items(id,name,quantity,unit,location) VALUES

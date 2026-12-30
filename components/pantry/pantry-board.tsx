@@ -13,6 +13,7 @@ import { LiveSync } from '@/components/live-sync'
 import {
   AlarmClock,
   Check,
+  Ellipsis,
   Minus,
   Plus,
   Refrigerator,
@@ -41,6 +42,11 @@ import type { PantryItem } from '@/lib/db/schema'
 
 const PantryForm = dynamic(
   () => import('./pantry-form').then((m) => m.PantryForm),
+  { loading: () => null },
+)
+
+const PantryClearDialog = dynamic(
+  () => import('./pantry-clear-dialog').then((m) => m.PantryClearDialog),
   { loading: () => null },
 )
 
@@ -214,12 +220,11 @@ export function PantryBoard({
   const t = useT()
   const [editingId, setEditingId] = useState<string | null>(null)
   const [adding, setAdding] = useState<PantryLocation | null>(null)
+  const [clearing, setClearing] = useState(false)
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
-  const { overrides, bump, failed, saving, flush, revision } = useQuantities(
-    items,
-    version,
-  )
+  const { overrides, bump, failed, saving, flush, flushBeforeClear, revision } =
+    useQuantities(items, version)
 
   const edit = useCallback(
     (id: string) => {
@@ -296,7 +301,7 @@ export function PantryBoard({
       ) : (
         <>
           <div className="mb-4 flex items-center gap-2">
-            <div className="relative flex-1">
+            <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary/60" />
               <Input
                 value={query}
@@ -306,6 +311,15 @@ export function PantryBoard({
               />
             </div>
             {addButton}
+            <button
+              type="button"
+              aria-label={t('pantry.clearTitle')}
+              title={t('pantry.clearTitle')}
+              className="mf-outline flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-secondary"
+              onClick={() => setClearing(true)}
+            >
+              <Ellipsis className="h-[18px] w-[18px]" />
+            </button>
           </div>
 
           {urgent.length > 0 && !query && (
@@ -373,6 +387,18 @@ export function PantryBoard({
             </p>
           )}
         </>
+      )}
+
+      {clearing && (
+        <PantryClearDialog
+          items={items.map((item) => ({
+            ...item,
+            quantity: overrides.get(item.id) ?? item.quantity,
+          }))}
+          today={today}
+          flush={flushBeforeClear}
+          onClose={() => setClearing(false)}
+        />
       )}
 
       {(editing || adding) && (

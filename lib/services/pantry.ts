@@ -1,9 +1,9 @@
 import 'server-only'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, lt, or } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { pantryItems, type PantryItem } from '@/lib/db/schema'
 import { mergePantryInput } from '@/lib/pantry-quick'
-import type { PantryInput } from '@/lib/pantry'
+import { PANTRY_LOCATIONS, type PantryInput, type PantryLocation } from '@/lib/pantry'
 import { getSettings } from '@/lib/settings'
 import { canonicalIngredient } from '@/lib/shopping'
 import { clovesPerHead } from '@/lib/shopping-rules'
@@ -54,6 +54,39 @@ export function updatePantryItem(
 
 export function deletePantryItem(id: string): boolean {
   return db.delete(pantryItems).where(eq(pantryItems.id, id)).run().changes > 0
+}
+
+export type ClearPantryScope =
+  | { mode: 'stale' }
+  | { mode: 'locations'; locations: PantryLocation[] }
+  | { mode: 'all' }
+
+export function clearPantryItems(scope: ClearPantryScope, today: string): number {
+  return db.transaction(
+    (tx) => {
+      const remove = tx.delete(pantryItems)
+      switch (scope.mode) {
+        case 'stale': {
+          // 与 expiryState 一致，今天到期的食材仍可使用。
+          const { quantity, expiresOn } = pantryItems
+          const expired = and(isNotNull(expiresOn), lt(expiresOn, today))
+          return remove.where(or(eq(quantity, 0), expired)).run().changes
+        }
+        case 'locations': {
+          const locations = PANTRY_LOCATIONS.filter((loc) =>
+            scope.locations.includes(loc),
+          )
+          if (!locations.length) return 0
+          return remove
+            .where(inArray(pantryItems.location, locations))
+            .run().changes
+        }
+        case 'all':
+          return remove.run().changes
+      }
+    },
+    { behavior: 'immediate' },
+  )
 }
 
 // 以克、毫升或蒜瓣为基准，合并时保留原库存单位。

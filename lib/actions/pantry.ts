@@ -1,5 +1,6 @@
 'use server'
 
+import { z } from 'zod'
 import sharp from 'sharp'
 import { revalidatePath } from 'next/cache'
 import { getCurrentUser } from '@/lib/auth/user'
@@ -14,10 +15,11 @@ import {
   pantryVisionPrompt,
   parsePantryVisionOutput,
 } from '@/lib/pantry-vision'
-import { normalizePantryInput, type PantryInput } from '@/lib/pantry'
+import { normalizePantryInput, PANTRY_LOCATIONS, type PantryInput } from '@/lib/pantry'
 import {
   upsertPantryBatch,
   restockIfEmpty,
+  clearPantryItems,
   createPantryItem,
   deletePantryItem,
   updatePantryItem,
@@ -63,6 +65,28 @@ export async function removePantryItem(id: string): Promise<ActionResult> {
   deletePantryItem(id)
   refreshPantry()
   return { ok: true }
+}
+
+const clearScope = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('stale') }),
+  z.strictObject({
+    mode: z.literal('locations'),
+    locations: z.array(z.enum(PANTRY_LOCATIONS)).min(1),
+  }),
+  z.strictObject({ mode: z.literal('all') }),
+])
+
+export async function clearPantry(
+  input: unknown,
+): Promise<{ ok: true; deleted: number } | { ok: false; error: string }> {
+  const t = await getT()
+  if (!(await getCurrentUser()))
+    return { ok: false, error: t('err.loginRequired') }
+  const parsed = clearScope.safeParse(input)
+  if (!parsed.success) return { ok: false, error: t('pantry.clearInvalid') }
+  const deleted = clearPantryItems(parsed.data, todayLocal(getSettings().timezone))
+  refreshPantry()
+  return { ok: true, deleted }
 }
 
 function refreshPantry() {

@@ -25,8 +25,9 @@ export function useQuantities(items: PantryItem[], version: string) {
     setSaved({ version, values: new Map() })
   }
 
-  const [batch] = useState(() =>
-    createPantryBatch(async (changes) => {
+  const [batch] = useState(() => {
+    let failures = 0
+    const queue = createPantryBatch(async (changes) => {
       try {
         const response = await fetch('/api/pantry/adjust', {
           method: 'POST',
@@ -51,13 +52,23 @@ export function useQuantities(items: PantryItem[], version: string) {
           }
         })
       } catch {
+        failures++
         setFailed(true)
         router.refresh()
       } finally {
         setPending((current) => current.slice(changes.length))
       }
-    }),
-  )
+    })
+    return {
+      ...queue,
+      // 批处理会自行捕获网络错误，清理时不能忽略在途请求失败。
+      async flushBeforeClear() {
+        const before = failures
+        await queue.flush()
+        if (failures !== before) throw new Error('库存同步失败')
+      },
+    }
+  })
 
   useEffect(() => {
     const flush = () => {
@@ -105,6 +116,7 @@ export function useQuantities(items: PantryItem[], version: string) {
     failed,
     saving: pending.length > 0,
     flush: batch.flush,
+    flushBeforeClear: batch.flushBeforeClear,
     revision: saved.version,
   }
 }
