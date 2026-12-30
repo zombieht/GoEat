@@ -149,6 +149,8 @@ curl -X PATCH $BASE/meals/<mealId>/shopping \
 
 若家庭设置关闭了采购清单返回 `403 shoppingDisabled`；已取消的饭局返回 `409 mealCancelled`。`items` 中每条记录包含 `key`、`name`、`section`（`food` / `aromatics` / `manual` / `stocked` / `staples` / `hidden`）、`state`、`amount`、`need`、`unit`、`manual`、`stock` 等字段。
 
+已入冰箱的项目仍返回 `state: "checked"`。重复提交 `checked` 不会解除入库标记。取消勾选不会扣减库存。请使用最新清单返回的 `key`，不要自行拼接或跨版本复用。
+
 ### 今天吃点啥（智能推荐）
 
 ```bash
