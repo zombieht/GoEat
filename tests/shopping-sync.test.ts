@@ -357,6 +357,8 @@ test('两人分批入库时拒绝旧预览和重复行，已入库项重新勾�
   assert.deepEqual((await prepareShoppingShortcuts('m'))?.checkKeys, ['manual:b'])
   assert.equal(db.select().from(pantryItems).get()?.quantity, 2)
   await changeShopping('m', { action: 'open', key: 'manual:a' })
+  assert.equal(db.select().from(pantryItems).get()?.quantity, 2)
+  assert.equal((await prepareShoppingShortcuts('m', 'checked'))?.drafts.length, 0)
   await changeShopping('m', { action: 'checked', key: 'manual:a' })
   const fresh = await prepareShoppingShortcuts('m', 'checked')
   assert.ok(fresh)

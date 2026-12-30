@@ -25,6 +25,7 @@ export const zh: Messages = {
   'detail.note.lunch': '明天带饭',
   'detail.noteShared': '全家可见，开做通知也会包含备注。',
   'detail.noteClear': '清空',
+  'shopping.unsyncedHint': '已移回待购；冰箱库存不会自动扣减。',
   'shopping.synced': '已入冰箱',
   'shopping.stale': '清单或库存已变化，请重新打开入库预览。',
   'shopping.allHint': '确认后所有待购项都会标为已买，只有选中的食材会入冰箱。',

@@ -8,6 +8,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { useLocale, useT } from '@/components/i18n-provider'
+import { useToast } from '@/components/ui/toast'
 import type { changeShopping } from '@/lib/actions/shopping'
 import type { shoppingList } from '@/lib/shopping'
 import {
@@ -31,6 +32,7 @@ export function ShoppingRow({
 }) {
   const zh = useLocale() === 'zh'
   const t = useT()
+  const toast = useToast()
   const { key, name, state, staple, displayNeed, displayUnit } = item
   const section = shoppingSection(item)
   const stocked = section === 'stocked'
@@ -46,7 +48,6 @@ export function ShoppingRow({
       ? item.displayAmount + ' ' + displayUnit
       : hint || exact
   const details = [
-    item.synced && done && t('shopping.synced'),
     !stocked &&
       item.displayAmount !== displayNeed &&
       t('shopping.row.total', {
@@ -65,14 +66,22 @@ export function ShoppingRow({
     .join(' · ')
   const info = (
     <span className="min-w-0 flex-1 break-words">
-      <span
-        className={
-          'flex flex-wrap items-baseline justify-between gap-x-2 font-semibold ' +
-          (done ? 'text-secondary line-through' : '')
-        }
-      >
-        <span>{name}</span>
-        {amount && <span className="text-sm text-accent">{amount}</span>}
+      <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 font-semibold">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className={done ? 'text-secondary line-through' : undefined}>
+            {name}
+          </span>
+          {item.synced && done && (
+            <span className="inline-flex items-center rounded-full bg-tint px-2 py-0.5 text-[11px] font-medium text-accent">
+              {t('shopping.synced')}
+            </span>
+          )}
+        </span>
+        {amount && (
+          <span className={`text-sm text-accent${done ? ' line-through' : ''}`}>
+            {amount}
+          </span>
+        )}
       </span>
       {details && (
         <span className="mt-1 block text-xs leading-5 text-secondary">
@@ -92,7 +101,7 @@ export function ShoppingRow({
           role="checkbox"
           aria-checked={done}
           className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-70"
-          onClick={() =>
+          onClick={() => {
             run({
               key,
               action: done
@@ -101,7 +110,8 @@ export function ShoppingRow({
                   : 'auto'
                 : 'checked',
             })
-          }
+            if (item.synced && done) toast.info(t('shopping.unsyncedHint'))
+          }}
         >
           <span
             className={

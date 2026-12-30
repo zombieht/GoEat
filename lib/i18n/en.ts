@@ -24,6 +24,7 @@ export const en: Messages = {
   'detail.note.lunch': 'Pack for tomorrow',
   'detail.noteShared': 'Visible to the family and included in cooking notifications.',
   'detail.noteClear': 'Clear',
+  'shopping.unsyncedHint': 'Moved back to to-buy; pantry stock is not reduced automatically.',
   'shopping.synced': 'Added to pantry',
   'shopping.stale': 'List or stock changed. Reopen the preview.',
   'shopping.allHint': 'All remaining items will be marked bought. Only selected items go into the pantry.',

@@ -851,9 +851,9 @@ test('分批入库保留未买项，买齐后完成饭局只扣减一次', async
   const page = await openPage(t, '/meals/stock/shopping')
   await page.setViewportSize({ width: 375, height: 812 })
   await page.getByRole('checkbox', { name: /冬瓜/ }).click()
-  await button(page, '已买项入冰箱').click()
+  await button(page, '已买项入冰箱 (1)').click()
   const other = await openPage(t, '/meals/stock/shopping')
-  await button(other, '已买项入冰箱').click()
+  await button(other, '已买项入冰箱 (1)').click()
   await other.getByRole('dialog').getByText('冬瓜').waitFor()
   const dialog = page.getByRole('dialog')
   await dialog.getByText('冬瓜').waitFor()
@@ -873,7 +873,7 @@ test('分批入库保留未买项，买齐后完成饭局只扣减一次', async
   await dialog.waitFor({ state: 'hidden' })
   await page.reload()
   await page.getByRole('checkbox', { name: /芦笋.*已入冰箱/ }).waitFor()
-  assert.equal(await button(page, '已买项入冰箱').count(), 0)
+  assert.equal(await page.getByRole('button', { name: /^已买项入冰箱/ }).count(), 0)
   assert.equal(quantity(), 500)
   await page.goto('/meals/stock')
   await button(page, '这顿吃完了').click()
@@ -936,4 +936,54 @@ test('入库预览可修改自然单位建议，非法数量阻止提交，微�
   await dialog.waitFor({ state: 'hidden' })
   assert.deepEqual(db.prepare("SELECT quantity,unit FROM pantry_items WHERE name='大白菜'").get(),
     { quantity: 2, unit: '棵' })
+})
+
+test('香辛料分批入库默认选中，买齐禁用复制，移回待购提示库存不变', async (t) => {
+  db.exec(`
+    INSERT OR REPLACE INTO settings(key,value) VALUES('shoppingEnabled','1');
+    INSERT INTO meals(id,date,dining_time,meal_type,order_deadline,status)
+      VALUES('ginger','2030-01-03',unixepoch()+600,'lunch',unixepoch(),'cooking');
+    INSERT INTO dishes(id,name,instructions)
+      VALUES('gingerDish','姜丝炒肉','食材：生姜 8 片、里脊肉 300 克、青椒 2 个');
+    INSERT INTO orders(id,meal_id,dish_id,user_id)
+      VALUES('gingerOrder','ginger','gingerDish','u');
+  `)
+  const page = await openPage(t, '/meals/ginger/shopping')
+  await page.setViewportSize({ width: 375, height: 960 })
+  const dialog = page.getByRole('dialog')
+  const ginger = page.getByRole('checkbox', { name: /生姜/ })
+  await button(page, '买齐并入冰箱').click()
+  const choice = dialog.getByRole('checkbox', { name: '生姜' })
+  assert.equal(await choice.isChecked(), false)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  await ginger.click()
+  const syncOne = button(page, '已买项入冰箱 (1)')
+  await syncOne.click()
+  assert.ok(await choice.isChecked())
+  await button(page, '确认入冰箱（1 样）').click()
+  await dialog.waitFor({ state: 'hidden' })
+  const badge = ginger.getByText('已入冰箱', { exact: true })
+  await badge.waitFor()
+  assert.ok(await badge.evaluate((el) => {
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      if (getComputedStyle(node).textDecorationLine.includes('line-through')) return false
+    }
+    return parseFloat(getComputedStyle(el).borderRadius) > 0
+  }))
+  const stock = () => db.prepare("SELECT quantity,unit FROM pantry_items WHERE name='生姜'").get()
+  assert.deepEqual(stock(), { quantity: 1, unit: '块' })
+  await page.getByRole('checkbox', { name: /青椒/ }).click()
+  await syncOne.waitFor()
+  await page.locator('.mf-toast').waitFor({ state: 'hidden' })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.screenshot({ path: '/tmp/polish-shopping-mobile.png', fullPage: true })
+  await page.getByRole('checkbox', { name: /里脊肉/ }).click()
+  await page.getByRole('button', { name: '已买项入冰箱 (2)', disabled: false }).waitFor()
+  assert.ok(await button(page, '复制待购').isDisabled())
+  await ginger.click()
+  await page.locator('.mf-toast').getByText('已移回待购；冰箱库存不会自动扣减。').waitFor()
+  await badge.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: '复制待购', disabled: false }).waitFor()
+  assert.deepEqual(stock(), { quantity: 1, unit: '块' })
 })

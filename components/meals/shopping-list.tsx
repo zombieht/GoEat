@@ -307,7 +307,8 @@ function prepareSync({
     limit,
     drafts: drafts.map((draft) => {
       const parsed = normalizePantryInput({ ...draft, quantity: null })
-      const selected = parsed.ok && draft.defaultSelected && count < limit
+      const selected =
+        parsed.ok && (mode === 'checked' || draft.defaultSelected) && count < limit
       if (selected) count++
       return {
         ...draft,
@@ -339,8 +340,9 @@ function ShoppingShortcuts({
   const selected = sync?.drafts.filter((draft) => draft.selected) ?? []
   const invalid = selected.some((draft) => invalidQuantity(draft.quantity))
   const buyAll = rows.some((row) => row.state !== 'checked')
-
-  const hasChecked = rows.some((row) => row.state === 'checked' && !row.synced)
+  const checkedCount = rows.filter(
+    (row) => row.state === 'checked' && !row.synced,
+  ).length
 
   function prepare(action: 'copy' | 'all' | 'checked') {
     startLoad(async () => {
@@ -412,7 +414,7 @@ function ShoppingShortcuts({
       <Button
         variant="secondary"
         className="grow px-3"
-        disabled={pending || loading}
+        disabled={pending || loading || !buyAll}
         onClick={() => prepare('copy')}
       >
         <Copy size={17} />
@@ -433,7 +435,7 @@ function ShoppingShortcuts({
           />
         </DialogContent>
       </Dialog>
-      {hasChecked && (
+      {checkedCount > 0 && (
         <Button
           variant="secondary"
           className="grow px-3"
@@ -441,7 +443,7 @@ function ShoppingShortcuts({
           onClick={() => prepare('checked')}
         >
           <Refrigerator size={18} />
-          {t('shopping.syncChecked')}
+          {t('shopping.syncChecked')} ({checkedCount})
         </Button>
       )}
       {buyAll && (
