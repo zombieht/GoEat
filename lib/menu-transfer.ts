@@ -295,6 +295,24 @@ async function importDishes(
   }
   const seen = new Set<string>()
 
+  // 图片转码留在事务之外，缩短机械盘上的写锁占用时间。
+  const pending: (typeof dishes.$inferInsert)[] = []
+  async function flush() {
+    if (!pending.length) return
+    try {
+      db.transaction((tx) => {
+        for (const row of pending) tx.insert(dishes).values(row).run()
+      })
+      result.created += pending.length
+      pending.length = 0
+    } catch (error) {
+      for (const row of pending) {
+        if (row.imagePath) await deleteImage(row.imagePath)
+      }
+      throw error
+    }
+  }
+
   for (const d of list) {
     const key = d.name.toLowerCase()
     if (seen.has(key)) {
@@ -348,19 +366,18 @@ async function importDishes(
       continue
     }
 
-    db.insert(dishes)
-      .values({
-        name: d.name,
-        description: d.description,
-        instructions: d.instructions,
-        recipeCard: d.recipeCard,
-        tags: d.tags,
-        imagePath,
-        status: d.archived ? 'archived' : 'active',
-        createdBy: userId,
-      })
-      .run()
-    result.created++
+    pending.push({
+      name: d.name,
+      description: d.description,
+      instructions: d.instructions,
+      recipeCard: d.recipeCard,
+      tags: d.tags,
+      imagePath,
+      status: d.archived ? 'archived' : 'active',
+      createdBy: userId,
+    })
+    if (pending.length === 100) await flush()
   }
+  await flush()
   return result
 }

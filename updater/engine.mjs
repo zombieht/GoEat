@@ -90,20 +90,40 @@ export async function currentContainer(api) {
   return current.Id.startsWith(id) && eligible(current) ? current : null
 }
 
-export async function running(api) {
+async function findJob(api) {
   try {
-    const job = await api('GET', '/containers/' + helper + '/json')
-    return job.State.Running || job.State.Status === 'created'
+    return await api('GET', '/containers/' + helper + '/json')
   } catch (e) {
-    if (e.status === 404) return false
+    if (e.status === 404) return null
     throw e
   }
+}
+
+export async function running(api) {
+  return Boolean((await findJob(api))?.State.Running)
 }
 
 export async function launch(api, current, digest) {
   if (!eligible(current) || !digestPattern.test(digest))
     throw Error('Invalid target')
-  // A fixed name also acts as a daemon-wide lock during concurrent requests.
+  const previous = await findJob(api)
+  if (previous) {
+    if (
+      previous.State.Running ||
+      !['exited', 'dead', 'created'].includes(previous.State.Status)
+    ) {
+      throw Error('Update in progress')
+    }
+    // 只按已检查的 ID 清理，不强删可能已被并发启动的助手。
+    await api('DELETE', '/containers/' + previous.Id + '?v=1').catch(
+      (error) => {
+        if (error.status !== 404) throw error
+      },
+    )
+  }
+  const data = current.Mounts.find((mount) => mount.Destination === '/data')
+  const source = data.Type === 'volume' ? data.Name : data.Source
+  // 固定名称仍作为 Docker 守护进程范围内的互斥锁。
   const job = await api('POST', '/containers/create?name=' + helper, {
     Image: current.Image,
     Entrypoint: ['node', '/app/updater/run.mjs'],
@@ -112,6 +132,7 @@ export async function launch(api, current, digest) {
       AutoRemove: true,
       NetworkMode: 'none',
       Binds: [socket + ':' + socket],
+      Mounts: [{ Type: data.Type, Source: source, Target: '/data' }],
     },
   })
   try {

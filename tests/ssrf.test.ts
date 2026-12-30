@@ -78,3 +78,57 @@ test('assertSafeRemoteUrl blocks IPv4-compatible, NAT64 and site-local IPv6', ()
     assert.throws(() => assertSafeRemoteUrl(value), /UNSAFE_URL/, value)
   }
 })
+
+test('图片请求限制默认端口，重定向禁止降级并共享总超时', async (t) => {
+  const { createRequire, registerHooks } = await import('node:module')
+  const { EventEmitter } = await import('node:events')
+  const load = createRequire(import.meta.url)
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      return next(
+        specifier === 'server-only'
+          ? 'next/dist/compiled/server-only/empty.js'
+          : specifier,
+        context,
+      )
+    },
+  })
+  t.after(() => hooks.deregister())
+  const signals: AbortSignal[] = []
+  let location = 'http://8.8.8.8/image'
+  t.mock.method(
+    load('node:https'),
+    'request',
+    (
+      url: URL,
+      options: { signal: AbortSignal },
+      respond: (res: object) => void,
+    ) => {
+      signals.push(options.signal)
+      const request = new EventEmitter()
+      return Object.assign(request, {
+        end() {
+          respond({ statusCode: 302, headers: { location }, destroy() {} })
+        },
+      })
+    },
+  )
+  const { safeFetchResource } = load(
+    '../lib/recipe/fetch',
+  ) as typeof import('../lib/recipe/fetch')
+  for (const url of ['https://8.8.8.8:8443', 'http://8.8.8.8:443']) {
+    await assert.rejects(safeFetchResource(url), /UNSAFE_URL/)
+  }
+  assert.equal(signals.length, 0)
+  await assert.rejects(safeFetchResource('https://8.8.8.8:443'), /UNSAFE_URL/)
+  location = 'https://8.8.8.8:8080/image'
+  await assert.rejects(safeFetchResource('https://8.8.8.8'), /UNSAFE_URL/)
+  location = '/again'
+  signals.length = 0
+  await assert.rejects(
+    safeFetchResource('https://8.8.8.8'),
+    /TOO_MANY_REDIRECTS/,
+  )
+  assert.equal(signals.length, 6)
+  assert.equal(new Set(signals).size, 1)
+})

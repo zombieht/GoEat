@@ -1,3 +1,10 @@
+declare global {
+  var __goeatMigration:
+    | { status: 'ok' }
+    | { status: 'failed'; reason: string }
+    | undefined
+}
+
 /**
  * Next.js 启动钩子：
  * 1. 先应用数据库迁移（容器/本地启动即自动建表升级）
@@ -14,8 +21,13 @@ export async function register() {
   try {
     const { runMigrations } = await import('@/lib/db/run-migrations')
     runMigrations({ allowUnavailableAi: true })
+    globalThis.__goeatMigration = { status: 'ok' }
   } catch (e) {
     const code = (e as { code?: string })?.code
+    globalThis.__goeatMigration = {
+      status: 'failed',
+      reason: code ?? 'unknown',
+    }
     console.error('[migrate] 失败', e)
     if (code === 'SQLITE_CANTOPEN' || code === 'EACCES' || code === 'EROFS') {
       console.error(
@@ -46,8 +58,9 @@ export async function register() {
 
   try {
     // 升级时清理旧版本遗留的临时封面。
-    const { cleanupExpiredImportFiles } =
-      await import('@/lib/recipe/import-image-files')
+    const { cleanupExpiredImportFiles } = await import(
+      '@/lib/recipe/import-image-files'
+    )
     const { UPLOAD_DIR } = await import('@/lib/env')
     await cleanupExpiredImportFiles(UPLOAD_DIR, 30 * 60 * 1000)
   } catch (e) {

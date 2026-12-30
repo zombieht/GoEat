@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
 import { UPLOAD_DIR } from '@/lib/env'
 
@@ -26,7 +26,14 @@ export async function GET(
     return new Response('Not found', { status: 404 })
   }
   try {
-    const data = await readFile(resolved)
+    const base = (await realpath(UPLOAD_DIR)) + sep
+    const file = await realpath(resolved)
+    if (
+      !file.startsWith(base) ||
+      file.slice(base.length).split(sep, 1)[0].toLowerCase() === 'imports'
+    )
+      return new Response('Not found', { status: 404 })
+    const data = await readFile(file)
     const type =
       TYPES[extname(resolved).toLowerCase()] || 'application/octet-stream'
     return new Response(new Uint8Array(data), {

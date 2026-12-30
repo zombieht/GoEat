@@ -1,6 +1,6 @@
 // Only cache public assets. Never persist HTML from authenticated routes or API data.
-const CACHE = 'goeat-public-v2'
-const SHELL = ['/offline.html', '/icon-192.png', '/icon-512.png']
+const CACHE = 'goeat-public-v3'
+const SHELL = ['/offline.html', '/icon-192.png?v=b1', '/icon-512.png?v=b1']
 const RECIPE = /^\/recipes\/[a-f0-9]{16}\.webp$/
 const THUMB = /^\/thumbnails\/[a-f0-9]{16}-(112|384)\.webp$/
 
@@ -78,7 +78,8 @@ self.addEventListener('fetch', (event) => {
     req.headers.has('range')
   )
     return
-  if (!search && (RECIPE.test(pathname) || THUMB.test(pathname))) {
+  if (SHELL.includes(pathname + search) ||
+      (!search && (RECIPE.test(pathname) || THUMB.test(pathname)))) {
     const result = asset(req)
     event.respondWith(result.then(({ response }) => response))
     // Keep the worker alive without delaying display or failing on quota errors.

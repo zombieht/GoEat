@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '@/lib/db/client'
 import { notifyChannels } from '@/lib/db/schema'
-import { getCurrentUser } from '@/lib/auth/user'
+import { requireAdminUser } from './admin'
 import { setSettings, getSettings } from '@/lib/settings'
 import { getT } from '@/lib/i18n/server'
 import {
@@ -20,14 +20,6 @@ import { getNotifyConfig, NOTIFY_SETTING_KEYS } from '@/lib/notify/settings'
 import { fmtTime, nowSec, todayLocal } from '@/lib/time'
 
 export type ActionResult = { ok: true } | { ok: false; error: string }
-
-async function guard(): Promise<ActionResult> {
-  const t = await getT()
-  const me = await getCurrentUser()
-  if (!me) return { ok: false, error: t('err.loginRequired') }
-  if (!me.isAdmin) return { ok: false, error: t('err.adminRequired') }
-  return { ok: true }
-}
 
 const channelSchema = z.object({
   name: z.string().trim().min(1).max(20),
@@ -45,7 +37,7 @@ export async function saveNotifyChannel(
   id: string | null,
   input: ChannelInput,
 ): Promise<ActionResult> {
-  const g = await guard()
+  const g = await requireAdminUser()
   if (!g.ok) return g
   const t = await getT()
   const parsed = channelSchema.safeParse(input)
@@ -159,7 +151,7 @@ export async function saveNotifyChannel(
 }
 
 export async function deleteNotifyChannel(id: string): Promise<ActionResult> {
-  const g = await guard()
+  const g = await requireAdminUser()
   if (!g.ok) return g
   db.delete(notifyChannels).where(eq(notifyChannels.id, id)).run()
   revalidatePath('/admin')
@@ -173,7 +165,7 @@ export async function testNotifyChannel(input: {
   url: string
   allowPrivateNetwork?: boolean
 }): Promise<ActionResult> {
-  const g = await guard()
+  const g = await requireAdminUser()
   if (!g.ok) return g
   const t = await getT()
   if (!NOTIFY_CHANNEL_TYPES.includes(input.type))
@@ -250,7 +242,7 @@ const configSchema = z.object({
 export async function updateNotifyConfig(
   input: z.infer<typeof configSchema>,
 ): Promise<ActionResult> {
-  const g = await guard()
+  const g = await requireAdminUser()
   if (!g.ok) return g
   const t = await getT()
   const parsed = configSchema.safeParse(input)

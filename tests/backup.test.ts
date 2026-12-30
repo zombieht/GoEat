@@ -16,6 +16,12 @@ let buildBackupArchive: typeof import('../lib/backup').buildBackupArchive
 let dataDir = ''
 let currentSession = ''
 
+function backupRequest() {
+  return new Request('http://localhost/api/admin/backup', {
+    headers: { 'sec-fetch-site': 'same-origin' },
+  })
+}
+
 async function readStream(stream: ReadableStream<Uint8Array>): Promise<Buffer> {
   const reader = stream.getReader()
   const chunks: Buffer[] = []
@@ -40,14 +46,18 @@ before(async () => {
       )
     },
   })
-  const cookiesMock = mock.method(load('next/headers'), 'cookies', async () => ({
-    get: (name: string) =>
-      name === 'goeat_session' && currentSession
-        ? { value: currentSession }
-        : undefined,
-    set: () => {},
-    delete: () => {},
-  }))
+  const cookiesMock = mock.method(
+    load('next/headers'),
+    'cookies',
+    async () => ({
+      get: (name: string) =>
+        name === 'goeat_session' && currentSession
+          ? { value: currentSession }
+          : undefined,
+      set: () => {},
+      delete: () => {},
+    }),
+  )
 
   const { db } = await import('../lib/db/client')
   migrate(db, { migrationsFolder: 'drizzle' })
@@ -112,9 +122,7 @@ test('在线备份生成一致性 SQLite 快照与上传文件，排除 imports 
     .__backupTestTokens as { adminToken: string }
   currentSession = adminToken
 
-  const res = await backupRoute.GET(
-    new Request('http://localhost/api/admin/backup'),
-  )
+  const res = await backupRoute.GET(backupRequest())
   assert.equal(res.status, 200)
   assert.equal(res.headers.get('content-type'), 'application/zip')
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
@@ -122,33 +130,37 @@ test('在线备份生成一致性 SQLite 快照与上传文件，排除 imports 
   const zipBuf = await readStream(res.body!)
   const tmpExtract = await mkdtemp(join(tmpdir(), 'goeat-backup-verify-'))
   try {
-    await withArchive(new Blob([new Uint8Array(zipBuf)]), () => true, async (files) => {
-      const names = [...files.keys()]
-      assert.ok(names.includes('backup-manifest.json'))
-      assert.ok(names.includes('app.db'))
-      assert.ok(names.includes('uploads/dishes/dish.webp'))
-      assert.ok(!names.some((n) => n.includes('imports/')))
-      assert.ok(!names.some((n) => n.endsWith('.secret')))
+    await withArchive(
+      new Blob([new Uint8Array(zipBuf)]),
+      () => true,
+      async (files) => {
+        const names = [...files.keys()]
+        assert.ok(names.includes('backup-manifest.json'))
+        assert.ok(names.includes('app.db'))
+        assert.ok(names.includes('uploads/dishes/dish.webp'))
+        assert.ok(!names.some((n) => n.includes('imports/')))
+        assert.ok(!names.some((n) => n.endsWith('.secret')))
 
-      const manifest = JSON.parse(
-        (await files.get('backup-manifest.json')!()).toString('utf8'),
-      )
-      assert.equal(manifest.app, 'goeat')
-      assert.equal(manifest.includesSecrets, false)
+        const manifest = JSON.parse(
+          (await files.get('backup-manifest.json')!()).toString('utf8'),
+        )
+        assert.equal(manifest.app, 'goeat')
+        assert.equal(manifest.includesSecrets, false)
 
-      // 验证快照数据库能被 SQLite 正常打开并包含 WAL 最新写入的数据
-      const dbFile = join(tmpExtract, 'restored.db')
-      await writeFile(dbFile, await files.get('app.db')!())
-      const restored = new Database(dbFile, { readonly: true })
-      try {
-        const row = restored
-          .prepare('SELECT value FROM settings WHERE key = ?')
-          .get('familyName') as { value: string } | undefined
-        assert.equal(row?.value, '备份测试家')
-      } finally {
-        restored.close()
-      }
-    })
+        // 验证快照数据库能被 SQLite 正常打开并包含 WAL 最新写入的数据
+        const dbFile = join(tmpExtract, 'restored.db')
+        await writeFile(dbFile, await files.get('app.db')!())
+        const restored = new Database(dbFile, { readonly: true })
+        try {
+          const row = restored
+            .prepare('SELECT value FROM settings WHERE key = ?')
+            .get('familyName') as { value: string } | undefined
+          assert.equal(row?.value, '备份测试家')
+        } finally {
+          restored.close()
+        }
+      },
+    )
   } finally {
     await rm(tmpExtract, { recursive: true, force: true })
   }
@@ -159,15 +171,11 @@ test('备份接口拒绝未登录、非管理员、跨站与并发请求，取�
     .__backupTestTokens as { adminToken: string; memberToken: string }
 
   currentSession = ''
-  const unauth = await backupRoute.GET(
-    new Request('http://localhost/api/admin/backup'),
-  )
+  const unauth = await backupRoute.GET(backupRequest())
   assert.equal(unauth.status, 401)
 
   currentSession = memberToken
-  const nonAdmin = await backupRoute.GET(
-    new Request('http://localhost/api/admin/backup'),
-  )
+  const nonAdmin = await backupRoute.GET(backupRequest())
   assert.equal(nonAdmin.status, 403)
 
   currentSession = adminToken
@@ -179,13 +187,9 @@ test('备份接口拒绝未登录、非管理员、跨站与并发请求，取�
   assert.equal(crossSite.status, 403)
 
   // 启动一次备份但不读完，验证并发返回 429，取消流后锁释放
-  const first = await backupRoute.GET(
-    new Request('http://localhost/api/admin/backup'),
-  )
+  const first = await backupRoute.GET(backupRequest())
   assert.equal(first.status, 200)
-  const concurrent = await backupRoute.GET(
-    new Request('http://localhost/api/admin/backup'),
-  )
+  const concurrent = await backupRoute.GET(backupRequest())
   assert.equal(concurrent.status, 429)
 
   const reader = first.body!.getReader()
@@ -203,9 +207,7 @@ test('备份接口拒绝未登录、非管理员、跨站与并发请求，取�
   await r2.cancel()
   assert.equal(released, true)
 
-  const next = await backupRoute.GET(
-    new Request('http://localhost/api/admin/backup'),
-  )
+  const next = await backupRoute.GET(backupRequest())
   assert.equal(next.status, 200)
   await readStream(next.body!)
 
@@ -217,4 +219,46 @@ test('备份接口拒绝未登录、非管理员、跨站与并发请求，取�
     leftover.filter((n) => !n.startsWith('goeat-backup-test-')).length,
     0,
   )
+})
+
+test('导出和备份租约相互独立，过期流取消不会解锁新请求', async (t) => {
+  const { leasedExport } = await import('../lib/backup')
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const build = () => new ReadableStream<Uint8Array>()
+  const first = leasedExport('menu', build)!
+  const backup = leasedExport('backup', build)!
+  assert.equal(leasedExport('menu', build), null)
+  now += 300_000
+  const second = leasedExport('menu', build)!
+  await first.cancel()
+  assert.equal(leasedExport('menu', build), null)
+  await second.cancel()
+  await backup.cancel()
+  assert.throws(() =>
+    leasedExport('menu', () => {
+      throw Error('failed')
+    }),
+  )
+  await leasedExport('menu', build)!.cancel()
+})
+
+test('大快照逐块输出，单块不会随数据库大小增长', async () => {
+  const sqlite = new Database(':memory:')
+  try {
+    sqlite.exec(
+      'CREATE TABLE large(data BLOB); INSERT INTO large VALUES(zeroblob(2097152))',
+    )
+    const reader = buildBackupArchive({ sqlite }).getReader()
+    let total = 0
+    for (;;) {
+      const chunk = await reader.read()
+      if (chunk.done) break
+      assert.ok(chunk.value.byteLength <= 64 * 1024)
+      total += chunk.value.byteLength
+    }
+    assert.ok(total > 2 * 1024 * 1024)
+  } finally {
+    sqlite.close()
+  }
 })

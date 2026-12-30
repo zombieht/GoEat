@@ -33,8 +33,12 @@ function headerValue(value: string | string[] | undefined): string {
 
 async function requestOnce(
   url: URL,
+  signal: AbortSignal,
 ): Promise<{ redirect: URL } | { body: Buffer; contentType: string }> {
+  // URL 会自动去掉对应协议的默认端口。
+  if (url.port) throw new Error('UNSAFE_URL')
   const lookupFn = await createPinnedLookup(url)
+  signal.throwIfAborted()
   const transport = url.protocol === 'https:' ? https : http
   const { bytes, contentTypes } = LIMITS
 
@@ -46,7 +50,6 @@ async function requestOnce(
     ) => {
       if (settled) return
       settled = true
-      clearTimeout(totalTimer)
       if (error) reject(error)
       else resolve(result!)
     }
@@ -56,6 +59,7 @@ async function requestOnce(
       {
         method: 'GET',
         agent: false,
+        signal,
         lookup: lookupFn,
         headers: {
           Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif',
@@ -67,7 +71,7 @@ async function requestOnce(
         const status = response.statusCode ?? 0
         if (REDIRECTS.has(status)) {
           const location = headerValue(response.headers.location)
-          response.resume()
+          response.destroy()
           if (!location) return finish(new Error('BAD_REDIRECT'))
           try {
             return finish(undefined, { redirect: new URL(location, url) })
@@ -76,7 +80,7 @@ async function requestOnce(
           }
         }
         if (status < 200 || status >= 300) {
-          response.resume()
+          response.destroy()
           return finish(new Error('REMOTE_STATUS'))
         }
 
@@ -85,7 +89,7 @@ async function requestOnce(
           .trim()
           .toLowerCase()
         if (encoding && encoding !== 'identity') {
-          response.resume()
+          response.destroy()
           return finish(new Error('UNSUPPORTED_ENCODING'))
         }
 
@@ -94,14 +98,14 @@ async function requestOnce(
           .trim()
           .toLowerCase()
         if (!contentTypes.includes(contentType)) {
-          response.resume()
+          response.destroy()
           return finish(new Error('UNSUPPORTED_CONTENT_TYPE'))
         }
         const declaredLength = Number(
           headerValue(response.headers['content-length']),
         )
         if (Number.isFinite(declaredLength) && declaredLength > bytes) {
-          response.resume()
+          response.destroy()
           return finish(new Error('REMOTE_BODY_TOO_LARGE'))
         }
 
@@ -125,13 +129,6 @@ async function requestOnce(
       },
     )
     request.on('error', (error) => finish(error))
-    request.setTimeout(REQUEST_TIMEOUT_MS, () =>
-      request.destroy(new Error('REMOTE_TIMEOUT')),
-    )
-    const totalTimer = setTimeout(
-      () => request.destroy(new Error('REMOTE_TIMEOUT')),
-      REQUEST_TIMEOUT_MS,
-    )
     request.end()
   })
 }
@@ -139,11 +136,38 @@ async function requestOnce(
 export async function safeFetchResource(
   input: string | URL,
 ): Promise<RemoteResource> {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout>
+  // DNS 解析本身不可取消；超时后即使解析返回也不能再发起连接。
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error('REMOTE_TIMEOUT')
+      reject(error)
+      controller.abort(error)
+    }, REQUEST_TIMEOUT_MS)
+  })
+  try {
+    return await Promise.race([
+      followRedirects(input, controller.signal),
+      timeout,
+    ])
+  } finally {
+    clearTimeout(timer!)
+  }
+}
+
+async function followRedirects(
+  input: string | URL,
+  signal: AbortSignal,
+): Promise<RemoteResource> {
   let url = assertSafeRemoteUrl(input)
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-    const response = await requestOnce(url)
+    const response = await requestOnce(url, signal)
     if ('redirect' in response) {
       if (redirects === MAX_REDIRECTS) throw new Error('TOO_MANY_REDIRECTS')
+      if (url.protocol === 'https:' && response.redirect.protocol === 'http:') {
+        throw new Error('UNSAFE_URL')
+      }
       url = assertSafeRemoteUrl(response.redirect)
       continue
     }

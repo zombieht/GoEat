@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -101,7 +108,11 @@ test('上传文件拒绝越界、相邻目录与导入文件，正常图片禁�
     await mkdir(join(DATA_DIR, dir), { recursive: true })
     await writeFile(join(DATA_DIR, dir, 'photo.webp'), dir)
   }
+  await symlink(join(DATA_DIR, 'app.db'), join(UPLOAD_DIR, 'outside'))
+  await symlink(join(UPLOAD_DIR, 'imports'), join(UPLOAD_DIR, 'alias'))
   for (const path of [
+    ['outside'],
+    ['alias', 'photo.webp'],
     ['..', 'app.db'],
     ['..', 'uploads-backup', 'photo.webp'],
     [join(DATA_DIR, 'uploads-backup', 'photo.webp')],
@@ -156,5 +167,129 @@ test('两种 PWA 图标尺寸分别声明 any 和 maskable', async () => {
       .filter((icon) => icon.sizes === size)
       .map((icon) => icon.purpose)
     assert.deepEqual(purposes.sort(), ['any', 'maskable'])
+  }
+})
+
+test('迁移失败和核心表缺失都返回不含内部详情的 503', async () => {
+  const { GET } = await import('../app/api/health/route')
+  const { db } = await import('../lib/db/client')
+  assert.equal(db.$client.pragma('temp_store', { simple: true }), 2)
+  globalThis.__goeatMigration = { status: 'failed', reason: 'private' }
+  try {
+    const result = await GET()
+    assert.equal(result.status, 503)
+    assert.deepEqual(await result.json(), { ok: false })
+    globalThis.__goeatMigration = { status: 'ok' }
+    db.$client.exec('BEGIN; DROP TABLE orders')
+    assert.equal((await GET()).status, 503)
+  } finally {
+    if (db.$client.inTransaction) db.$client.exec('ROLLBACK')
+    globalThis.__goeatMigration = undefined
+  }
+  assert.equal((await GET()).status, 200)
+})
+
+test('同源边界拒绝兄弟子域、协议和端口不匹配，支持反代外部地址', async () => {
+  const { isSameOriginRequest } = await import('../lib/net/same-origin')
+  const check = (headers: Record<string, string>) =>
+    isSameOriginRequest(new Request(origin, { headers }))
+  for (const site of [
+    'same-origin',
+    'none',
+    'cross-site',
+    'same-site',
+    'unknown',
+  ]) {
+    assert.equal(
+      check({ 'sec-fetch-site': site }),
+      ['same-origin', 'none'].includes(site),
+    )
+  }
+  assert.ok(check({ host: 'goeat.test', origin }))
+  assert.ok(
+    check({ host: 'internal', origin, 'x-forwarded-host': 'goeat.test' }),
+  )
+  for (const value of [
+    'null',
+    'http://goeat.test',
+    origin + ':8080',
+    'https://sub.goeat.test',
+  ]) {
+    assert.equal(check({ host: 'goeat.test', origin: value }), false)
+  }
+  assert.equal(check({}), false)
+  const rule = (await nextConfig.headers!()).find(
+    ({ source }) => source === '/sw.js',
+  )
+  assert.deepEqual(rule?.headers, [
+    { key: 'Cache-Control', value: 'no-cache, must-revalidate' },
+  ])
+})
+
+test('禁用 URL 密钥后仍可用 Bearer，连续失败触发一分钟退避', async (t) => {
+  const { POST } = await import('../app/api/cron/tick/route')
+  const url = origin + '/api/cron/tick?secret=' + secret
+  process.env.CRON_ALLOW_QUERY_SECRET = '0'
+  t.after(() => {
+    delete process.env.CRON_ALLOW_QUERY_SECRET
+  })
+  const valid = new Request(url, {
+    headers: { Authorization: 'Bearer ' + secret },
+  })
+  assert.equal((await POST(new Request(url))).status, 403)
+  assert.equal((await POST(valid)).status, 200)
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  for (let i = 0; i < 10; i++)
+    assert.equal((await POST(new Request(url))).status, 403)
+  const limited = await POST(new Request(url))
+  assert.equal(limited.status, 429)
+  assert.equal(limited.headers.get('retry-after'), '60')
+  now += 60_000
+  assert.equal((await POST(valid)).status, 200)
+})
+
+test('生产连接收到退出信号后关闭，单独拷贝主库可读到最新 WAL 事务', async () => {
+  const { spawnSync } = await import('node:child_process')
+  const { copyFile } = await import('node:fs/promises')
+  const { default: Database } = await import('better-sqlite3')
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    const dir = await mkdtemp(join(tmpdir(), 'goeat-signal-'))
+    try {
+      const script = `
+        require('node:module').registerHooks({
+          resolve(name, context, next) {
+            return next(name === 'server-only' ? 'next/dist/compiled/server-only/empty.js' : name, context)
+          },
+        })
+        const { db } = require('./lib/db/client.ts')
+        const sqlite = globalThis.__sqlite
+        if (sqlite !== db.$client) process.exit(2)
+        sqlite.exec('PRAGMA wal_autocheckpoint=0; CREATE TABLE example(id INTEGER); INSERT INTO example VALUES(1)')
+        process.once('${signal}', () => process.exit(sqlite.open ? 3 : 0))
+        setInterval(() => {}, 1000)
+        process.kill(process.pid, '${signal}')
+      `
+      const child = spawnSync(
+        process.execPath,
+        ['--import', 'tsx', '-e', script],
+        {
+          env: { ...process.env, NODE_ENV: 'production', DATA_DIR: dir },
+          timeout: 10_000,
+          killSignal: 'SIGKILL',
+        },
+      )
+      assert.equal(child.status, 0, child.stderr.toString())
+      const file = join(dir, 'copy.db')
+      await copyFile(join(dir, 'app.db'), file)
+      const copy = new Database(file, { readonly: true })
+      try {
+        assert.deepEqual(copy.prepare('SELECT * FROM example').get(), { id: 1 })
+      } finally {
+        copy.close()
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   }
 })
