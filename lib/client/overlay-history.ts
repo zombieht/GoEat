@@ -178,6 +178,15 @@ export function createOverlayHistory(browser: Browser) {
 }
 
 let register: ReturnType<typeof createOverlayHistory> | undefined
+let clientNavigation = 0
+
+export function markClientNavigation() {
+  clientNavigation++
+}
+
+export function navigationVersion() {
+  return clientNavigation
+}
 
 export function pushOverlay(onDismiss: () => void, navigating: () => boolean) {
   register ??= createOverlayHistory(window)
