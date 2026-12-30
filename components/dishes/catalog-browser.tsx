@@ -9,7 +9,12 @@ import { useDishPreferences, useSavedDishIds } from './preferences'
 import { FREQUENT, PICKED, SAVED } from './dish-filter'
 import type { Catalog, DishPage, Filters } from '@/lib/catalog-page'
 
-function usePages(catalog: Catalog, filter: Filters, enabled = true) {
+function usePages(
+  catalog: Catalog,
+  filter: Filters,
+  enabled = true,
+  initialQuery = '',
+) {
   const memory = useTabMemory()
   const router = useRouter()
   const zh = useLocale() === 'zh'
@@ -33,8 +38,9 @@ function usePages(catalog: Catalog, filter: Filters, enabled = true) {
   const needed = enabled && (!exact || (offset === count && offset > 0))
   const failed = failure === key
   const switching = enabled && !exact && !failed
-  const data = exact ?? (enabled ? retained : undefined)
-  const delay = filter.query && offset === 0 ? 160 : 0
+  const data = exact ?? (enabled && !failed ? retained : undefined)
+  const delay =
+    filter.query && filter.query !== initialQuery && offset === 0 ? 160 : 0
   useEffect(() => {
     if (!needed || failed) return
     const controller = new AbortController()
@@ -102,7 +108,7 @@ function usePages(catalog: Catalog, filter: Filters, enabled = true) {
           setRequest({ key, offset: count })
         }}
       >
-        {zh ? '加载失败，重试' : 'Retry'}
+        {zh ? '加载失败，重试' : 'Loading failed. Retry'}
       </button>
     )
   } else if (enabled && (needed || count > 0)) {
@@ -114,12 +120,19 @@ function usePages(catalog: Catalog, filter: Filters, enabled = true) {
       >
         {needed && (
           <>
-            <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+            <Loader2
+              aria-hidden="true"
+              className="size-4 motion-safe:animate-spin"
+            />
             {zh ? '加载中…' : 'Loading…'}
           </>
         )}
         {!needed && !hasMore && (zh ? '已经到底啦' : 'End of list')}
-        {exact && <span>{count} / {exact.total}</span>}
+        {exact && (
+          <span>
+            {count} / {exact.total}
+          </span>
+        )}
       </div>
     )
   }
@@ -131,12 +144,18 @@ function usePages(catalog: Catalog, filter: Filters, enabled = true) {
   }
 }
 
-export function useCatalog(catalog: Catalog, picked?: Set<string>) {
+export function useCatalog(
+  catalog: Catalog,
+  picked?: Set<string>,
+  initialQuery = '',
+) {
   const memory = useTabMemory()
   const prefs = useDishPreferences()
-  const [query, setQuery] = useState(picked ? '' : memory.library.query)
+  const [query, setQuery] = useState(
+    picked ? '' : initialQuery || memory.library.query,
+  )
   const [tag, setTag] = useState<string | null>(
-    picked ? null : memory.library.tag,
+    picked || initialQuery ? null : memory.library.tag,
   )
   const savedIds = useSavedDishIds(tag === SAVED)
   // 在「已点」视图中取消勾选时保留原菜位，避免每次点击都重新请求接口并支持立即反悔。
@@ -165,7 +184,7 @@ export function useCatalog(catalog: Catalog, picked?: Set<string>) {
     filter.ranked = true
   } else if (tag === PICKED) filter.ids = pickedFreeze ?? [...(picked ?? [])]
   else if (tag) filter.tag = tag
-  const pages = usePages(catalog, filter)
+  const pages = usePages(catalog, filter, true, initialQuery)
   return { ...pages, query, setQuery, tag, setTag, tags: catalog.tags }
 }
 

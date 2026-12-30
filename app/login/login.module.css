@@ -5,7 +5,7 @@
   min-height: 460px;
   border-radius: 28px;
   background: var(--mf-surface);
-  border: 1px solid rgb(var(--mf-shadow) / 0.09);
+  border: 1px solid var(--mf-border);
   overflow: hidden;
   box-shadow: 0 12px 44px rgb(var(--mf-shadow) / 0.06);
 }
@@ -13,8 +13,8 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: #e0f4cf;
-  color: #17442d;
+  background: var(--mf-banner-bg);
+  color: var(--mf-banner-ink);
 }
 .welcome > div {
   margin-block: auto;
@@ -63,7 +63,7 @@
   min-width: 0;
   font-weight: 600;
   background: var(--mf-base);
-  border: 1px solid rgb(var(--mf-shadow) / 0.1);
+  border: 1px solid var(--mf-border);
   border-radius: 18px;
 }
 .members button:is(:hover, :focus-visible, :active) {

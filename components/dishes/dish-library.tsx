@@ -115,15 +115,17 @@ export function DishLibrary({
   meId,
   isAdmin,
   initialMode,
+  initialQuery,
 }: {
   catalog: Catalog
   meId: string
   isAdmin: boolean
   initialMode?: ViewMode
+  initialQuery?: string
 }) {
   const t = useT()
   const { query, setQuery, tag, setTag, tags, visible, more, empty, loading } =
-    useCatalog(catalog)
+    useCatalog(catalog, undefined, initialQuery)
   const archived = useArchived(catalog)
   const [mode, setMode] = useViewMode(
     'goeat.dishes.view',
@@ -184,6 +186,7 @@ export function DishLibrary({
         <div className="mt-7">
           <button
             type="button"
+            aria-expanded={archived.open}
             onClick={archived.toggle}
             className="mf-section mb-3 inline-flex items-center gap-1"
           >
@@ -228,6 +231,7 @@ export function DishLibrary({
               dish &&
               canManage(dish) && (
                 <button
+                  type="button"
                   className="mf-outline w-full py-3"
                   onClick={() => {
                     setSelected(null)

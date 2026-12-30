@@ -13,7 +13,8 @@ import {
   ArchiveRestore,
   ArrowLeft,
 } from 'lucide-react'
-import { DialogContent, DialogClose } from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { DialogContent } from '@/components/ui/dialog'
 import { Input, Textarea } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
@@ -69,6 +70,7 @@ export function DishFormModal({
       .then(setFeatures)
       .catch(() => setFeatures({ image: false, name: false, cover: false }))
   }, [])
+  const [discard, setDiscard] = useState<'back' | 'close' | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const deleteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -76,7 +78,7 @@ export function DishFormModal({
   const [editing, setEditing] = useState(mode === 'edit')
   const [draft, setDraft] = useState<GeneratedRecipe>()
   const [duplicate, setDuplicate] = useState('')
-  const editor = useRef<HTMLDivElement>(null)
+  const editor = useRef<HTMLFormElement>(null)
   useEffect(() => {
     if (editing && mode === 'create') editor.current?.focus()
   }, [editing, mode])
@@ -163,7 +165,17 @@ export function DishFormModal({
     setEditing(true)
   }
 
+  const run = (action: () => Promise<void>) =>
+    startTransition(async () => {
+      try {
+        await action()
+      } catch {
+        setError(t('err.saveFailed'))
+      }
+    })
+
   const submit = () => {
+    if (pending || compressing) return
     setError('')
     if (!name.trim()) return setError(t('err.dishNameRequired'))
     const form = new FormData()
@@ -193,7 +205,7 @@ export function DishFormModal({
     if (blob) form.set('image', blob, 'dish.jpg')
     else if (clearImage) form.set('clearImage', '1')
     if (duplicate === name.trim()) form.set('allowDuplicate', '1')
-    startTransition(async () => {
+    run(async () => {
       const res =
         mode === 'create'
           ? await createDish(form)
@@ -216,7 +228,7 @@ export function DishFormModal({
   }
 
   const runStatus = (status: 'active' | 'archived') =>
-    startTransition(async () => {
+    run(async () => {
       const res = await setDishStatus(dish!.id, status)
       if (!res.ok) {
         toast.error(res.error)
@@ -238,7 +250,7 @@ export function DishFormModal({
     }
     clearTimeout(deleteTimer.current)
     setConfirmDelete(false)
-    startTransition(async () => {
+    run(async () => {
       const res = await deleteDish(dish!.id)
       if (!res.ok) {
         toast.error(res.error)
@@ -269,35 +281,49 @@ export function DishFormModal({
     if (mountedRef.current) onOpenChange(false)
   }
 
+  const dirty =
+    mode === 'create' &&
+    editing &&
+    Boolean(name || description || blob || tags || instructions || card)
+  function requestExit(target: 'back' | 'close') {
+    if (pending || compressing) return
+    if (dirty) setDiscard(target)
+    else if (target === 'back') setEditing(false)
+    else close()
+  }
+
+  function guardClose(event: Event) {
+    event.preventDefault()
+    requestExit('close')
+  }
+
   return (
     <DialogContent
       title={
         mode === 'create' ? t('dishform.addTitle') : t('dishform.editTitle')
       }
-      className="max-h-[90dvh] overflow-y-auto"
+      onRequestClose={() => requestExit('close')}
+      onEscapeKeyDown={guardClose}
+      onPointerDownOutside={guardClose}
     >
       {!editing ? (
         <DishCreate features={features} onEdit={editDraft} />
       ) : (
-        <div ref={editor} tabIndex={-1} className="space-y-4 outline-none">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            submit()
+          }}
+          ref={editor}
+          tabIndex={-1}
+          className="space-y-4 outline-none"
+        >
           {mode === 'create' && (
             <button
               type="button"
               disabled={pending || compressing}
               className="flex items-center gap-2 text-sm font-semibold text-accent"
-              onClick={() => {
-                if (
-                  (name ||
-                    description ||
-                    blob ||
-                    tags ||
-                    instructions ||
-                    card) &&
-                  !window.confirm(t('dishform.discard'))
-                )
-                  return
-                setEditing(false)
-              }}
+              onClick={() => requestExit('back')}
             >
               <ArrowLeft className="size-4" />
               {t('dishform.back')}
@@ -502,7 +528,7 @@ export function DishFormModal({
             className="w-full"
             size="lg"
             loading={pending || compressing}
-            onClick={submit}
+            type="submit"
           >
             {duplicate
               ? t('dishform.keepBoth')
@@ -512,9 +538,10 @@ export function DishFormModal({
           </Button>
 
           {mode === 'edit' && (
-            <div className="flex gap-2 pt-1">
+            <div className="flex flex-wrap gap-2 pt-1">
               {dish!.status === 'active' ? (
                 <Button
+                  type="button"
                   variant="trough"
                   size="sm"
                   className="flex-1"
@@ -526,6 +553,7 @@ export function DishFormModal({
                 </Button>
               ) : (
                 <Button
+                  type="button"
                   variant="trough"
                   size="sm"
                   className="flex-1"
@@ -537,6 +565,7 @@ export function DishFormModal({
                 </Button>
               )}
               <Button
+                type="button"
                 variant="danger"
                 size="sm"
                 className="flex-1"
@@ -550,10 +579,22 @@ export function DishFormModal({
               </Button>
             </div>
           )}
-
-          <DialogClose className="sr-only">{t('common.cancel')}</DialogClose>
-        </div>
+        </form>
       )}
+      <ConfirmDialog
+        open={discard !== null}
+        onOpenChange={(open) => {
+          if (!open) setDiscard(null)
+        }}
+        title={locale === 'zh' ? '放弃草稿？' : 'Discard draft?'}
+        description={t('dishform.discard')}
+        confirmLabel={locale === 'zh' ? '放弃草稿' : 'Discard draft'}
+        onConfirm={() => {
+          setDiscard(null)
+          if (discard === 'back') setEditing(false)
+          else close()
+        }}
+      />
     </DialogContent>
   )
 }

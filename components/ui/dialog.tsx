@@ -15,41 +15,50 @@ export const DialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     title?: string
     bottomSheet?: boolean
+    onRequestClose?: () => void
   }
->(({ className, children, title, bottomSheet, ...props }, ref) => {
-  const t = useT()
-  return (
-    <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="mf-overlay fixed inset-0 z-50 bg-black/30" />
-      <DialogPrimitive.Content
-        ref={ref}
-        className={cn(
-          'mf-sheet fixed inset-x-0 bottom-0 z-50 mx-auto max-w-md rounded-t-[28px] border border-[rgba(var(--mf-shadow)/0.1)] bg-base p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] shadow-[0_-4px_16px_rgba(var(--mf-shadow)/0.14)]',
-          !bottomSheet &&
-            'sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-[28px]',
-          bottomSheet && 'mf-bottom-sheet',
-          className,
-        )}
-        {...props}
-      >
-        <div
-          aria-hidden="true"
-          className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-trough sm:hidden"
-        />
-        {title && (
-          <DialogPrimitive.Title className="mb-4 pr-10 text-lg font-semibold text-ink">
-            {title}
-          </DialogPrimitive.Title>
-        )}
-        {children}
-        <DialogPrimitive.Close
-          aria-label={t('common.close')}
-          className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-surface text-secondary hover:text-ink"
+>(
+  (
+    { className, children, title, bottomSheet, onRequestClose, ...props },
+    ref,
+  ) => {
+    const t = useT()
+    const Close = onRequestClose ? 'button' : DialogPrimitive.Close
+    return (
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="mf-overlay fixed inset-0 z-50 bg-black/30" />
+        <DialogPrimitive.Content
+          ref={ref}
+          className={cn(
+            'mf-sheet fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[90dvh] max-w-md overflow-y-auto overscroll-contain rounded-t-[28px] border border-[var(--mf-border)] bg-base p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] shadow-[0_-4px_16px_rgba(var(--mf-shadow)/0.14)]',
+            !bottomSheet &&
+              'sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-[28px]',
+            bottomSheet && 'mf-bottom-sheet',
+            className,
+          )}
+          {...props}
         >
-          <X aria-hidden="true" className="h-5 w-5" />
-        </DialogPrimitive.Close>
-      </DialogPrimitive.Content>
-    </DialogPrimitive.Portal>
-  )
-})
+          <div
+            aria-hidden="true"
+            className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-trough sm:hidden"
+          />
+          {title && (
+            <DialogPrimitive.Title className="mb-4 pr-10 text-lg font-semibold text-ink">
+              {title}
+            </DialogPrimitive.Title>
+          )}
+          {children}
+          <Close
+            type="button"
+            onClick={onRequestClose}
+            aria-label={t('common.close')}
+            className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-surface text-secondary hover:text-ink"
+          >
+            <X aria-hidden="true" className="h-5 w-5" />
+          </Close>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    )
+  },
+)
 DialogContent.displayName = 'DialogContent'

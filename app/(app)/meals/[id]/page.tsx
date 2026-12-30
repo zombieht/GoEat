@@ -78,7 +78,7 @@ export default async function MealDetailPage({
           deadline={reopenAt ? refreshAt : undefined}
         />
       )}
-      <div className="meal-toolbar mb-4 flex items-center justify-between">
+      <div className="meal-toolbar mb-4 flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/meals"
           className="-ml-1 inline-flex items-center text-secondary"
@@ -130,7 +130,7 @@ export default async function MealDetailPage({
           </div>
         </div>
 
-        <div className="mt-4 space-y-3 border-t border-[rgba(var(--mf-shadow)/0.1)] pt-3.5 text-sm">
+        <div className="mt-4 space-y-3 border-t border-[var(--mf-border)] pt-3.5 text-sm">
           <div className="meal-deadline flex items-center gap-2 text-secondary">
             <Timer className="h-4 w-4 shrink-0" />
             {meal.status === 'ordering'

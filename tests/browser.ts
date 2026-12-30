@@ -168,7 +168,10 @@ test('AI 关闭时仍可手动录入，移除链接入口', async (t) => {
   assert.equal(await dialog.getByText(/链接导入/).count(), 0)
   await dialog.getByText('手动添加').click()
   await page.locator('#dish-name').fill('浏览器手动菜')
-  await dialog.getByRole('button', { name: '添加', exact: true }).click()
+  await button(page, '关闭').click()
+  await button(page, '取消').click()
+  assert.equal(await page.locator('#dish-name').inputValue(), '浏览器手动菜')
+  await page.locator('#dish-name').press('Enter')
   await dialog.waitFor({ state: 'hidden' })
   assert.ok(
     db.prepare('SELECT id FROM dishes WHERE name=?').get('浏览器手动菜'),
@@ -569,6 +572,98 @@ test('贡献墙实时刷新时更新悬停格提示，离开后清除', async (t
   await page.mouse.move(0, 0)
   assert.equal(await canvas.getAttribute('title'), '')
 })
+
+async function checkWidth(page: Page, region: Locator) {
+  await region.waitFor()
+  assert.ok(
+    await region.evaluate((el) =>
+      document.documentElement.scrollWidth <= innerWidth &&
+      el.scrollWidth <= el.clientWidth &&
+      el.getBoundingClientRect().right <= innerWidth,
+    ),
+    '页面或组件出现横向溢出 ' + region,
+  )
+}
+
+test('家庭招牌菜跳转后自动填写搜索框并仅显示匹配菜品', async (t) => {
+  db.exec(`
+    INSERT INTO dishes(id,name) VALUES('signature','招牌豆花');
+    INSERT INTO meals(id,date,dining_time,meal_type,order_deadline,status)
+    VALUES('signatureMeal',date('now','+8 hours'),unixepoch(),'dinner',unixepoch(),'done');
+    INSERT INTO orders(id,meal_id,dish_id,user_id)
+    VALUES('signatureOrder','signatureMeal','signature','u');
+  `)
+  const page = await openPage(t, '/wall')
+  await page.getByRole('link', { name: /招牌豆花/ }).click()
+  await page.waitForURL('**/dishes?q=*')
+  assert.equal(new URL(page.url()).searchParams.get('q'), '招牌豆花')
+  assert.equal(await page.getByRole('searchbox').inputValue(), '招牌豆花')
+  const names = page.locator('.dish-grid h3')
+  await names.filter({ hasText: '招牌豆花' }).waitFor()
+  assert.deepEqual(await names.allTextContents(), ['招牌豆花'])
+  await page.route('**/api/dishes/page', (route) => route.fulfill({ status: 503 }))
+  await page.getByRole('searchbox').fill('其他菜')
+  await button(page, '加载失败，重试').waitFor()
+  assert.equal(await names.count(), 0)
+})
+
+for (const lang of ['zh', 'en']) {
+  test(`360px 饭局卡片、工具栏、新建和编辑弹窗无横向溢出（${lang}）`, async (t) => {
+    const zh = lang === 'zh'
+    const id = 'mobile-' + lang
+    db.prepare('INSERT INTO dishes(id,name) VALUES(?,?)').run(id, id)
+    db.prepare(`INSERT INTO meals(id,date,dining_time,meal_type,order_deadline,status)
+      VALUES(?,date('now','+8 hours'),unixepoch()+3600,'breakfast',unixepoch()-60,'ordering')`).run(id)
+    const page = await browser.newPage({
+      baseURL: url,
+      viewport: { width: 375, height: 812 },
+      colorScheme: 'dark',
+      locale: zh ? 'zh-CN' : 'en-US',
+      serviceWorkers: 'block',
+    })
+    t.after(() => page.close())
+    page.setDefaultTimeout(10000)
+    if (zh) {
+      await page.goto('/login')
+      await page.screenshot({ path: '/tmp/w1b-login-dark.png' })
+    }
+    await page.context().addCookies([
+      { name: 'goeat_session', value: session, url },
+      { name: 'lang', value: lang, url },
+    ])
+    const sync = page.waitForRequest(/\/api\/sync\?/)
+    await page.goto('/meals')
+    await sync
+    if (zh) await page.screenshot({ path: '/tmp/w1b-meals-dark.png' })
+    await page.setViewportSize({ width: 360, height: 812 })
+    const card = page.locator(`a[href="/meals/${id}"]:visible`)
+    await card.getByText(zh ? '点菜已截止' : 'Ordering closed').waitFor()
+    await checkWidth(page, card)
+    await button(page, zh ? '新建饭局' : 'New meal').click()
+    const dialog = page.getByRole('dialog')
+    await checkWidth(page, dialog)
+    if (!zh) {
+      await page.screenshot({ path: '/tmp/w1b-create-meal-mobile.png', animations: 'disabled' })
+    }
+    await page.setViewportSize({ width: 360, height: 400 })
+    assert.ok(await dialog.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+      return el.scrollTop > 0 && el.clientHeight <= innerHeight * 0.9
+    }))
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 360, height: 812 })
+    await card.click()
+    await checkWidth(page, page.locator('.meal-toolbar'))
+    await page.goto('/dishes?q=' + id)
+    await page.locator('.dish-grid h3').filter({ hasText: id }).click()
+    await button(page, zh ? '编辑菜品' : 'Edit dish').click()
+    await button(page, zh ? '图文菜谱' : 'Recipe card').click()
+    await dialog.getByLabel(zh ? '食材 1' : 'Ingredient 1', { exact: true }).waitFor()
+    await button(page, zh ? '删除' : 'Delete').click()
+    await button(page, zh ? '再点一次确认删除' : 'Tap again to delete').waitFor()
+    await checkWidth(page, dialog)
+  })
+}
 
 test('公开图册使用全屏灯箱缩放并支持键盘切换与关闭', async (t) => {
   const page = await browser.newPage({

@@ -205,8 +205,8 @@ export function OrderPicker({
   return (
     <div className="dish-browser">
       <div className="sticky top-0 z-20 -mx-4 mb-1 bg-base px-4 pb-2 pt-2 min-[960px]:mb-3 min-[960px]:pb-3">
-        <div className="mb-2 flex items-center justify-between text-sm min-[960px]:hidden">
-          <span className="font-semibold text-ink">
+        <div className="mb-2 flex items-center justify-between gap-2 text-sm min-[960px]:hidden">
+          <span className="min-w-0 truncate font-semibold text-ink">
             {t('meal.' + mealType)} · {t('home.closes', { time: deadlineTime })}
           </span>
           <span className="text-accent" role="status">
@@ -344,7 +344,7 @@ const OrderItem = memo(function OrderItem({
   const orderButton = (
     <button
       type="button"
-      className="order-add mf-pressable"
+      className="order-add pointer-events-auto mf-pressable"
       aria-label={t(picked ? 'picker.unpick' : 'picker.add') + ' ' + d.name}
       onClick={() => change(d.id, picked ? 0 : 1, d)}
     >
@@ -394,7 +394,9 @@ const OrderItem = memo(function OrderItem({
         </p>
       </button>
       <Favorite floating dish={d} />
-      {orderButton}
+      <div className="pointer-events-none absolute inset-x-0 top-0 aspect-[1.4]">
+        {orderButton}
+      </div>
     </div>
   )
 })

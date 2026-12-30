@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 import { Dices, Leaf, Minus, Plus, RefreshCw, Sparkles } from 'lucide-react'
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -52,6 +53,8 @@ export function RandomPick({
   recentDishIds: string[]
 }) {
   const t = useT()
+  const router = useRouter()
+  const ordering = useRef(false)
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')
@@ -183,18 +186,29 @@ export function RandomPick({
     run(next, mode, mode === 'smart' ? 500 : 220)
   }
 
-  const orderAll = () =>
+  const orderAll = () => {
+    if (ordering.current || pending || thinking || !result.length) return
+    ordering.current = true
+    setError('')
     startTransition(async () => {
-      const res = await addOrders(
-        mealId,
-        result.map((d) => d.id),
-      )
-      if (!res.ok) {
-        setError(res.error)
-        return
+      try {
+        const res = await addOrders(
+          mealId,
+          result.map((d) => d.id),
+        )
+        if (!res.ok) {
+          setError(res.error)
+          return
+        }
+        setOpen(false)
+        router.refresh()
+      } catch {
+        setError(t('err.saveFailed'))
+      } finally {
+        ordering.current = false
       }
-      setOpen(false)
     })
+  }
 
   if (catalog.first.total < 2) return null
   // 配方里的分类排前面，其余常用分类随后，「不限」最后
@@ -207,6 +221,7 @@ export function RandomPick({
     <Dialog
       open={open}
       onOpenChange={(v) => {
+        if (pending) return
         setOpen(v)
         if (!v) cancelThinking()
         if (v) {
@@ -248,6 +263,7 @@ export function RandomPick({
           <div className="mf-rail -mx-5 px-5">
             {rows.map((tag) => {
               const n = plan[tag] ?? 0
+              const label = tag === ANY ? t('random.any') : tag
               return (
                 <div
                   key={tag}
@@ -255,12 +271,10 @@ export function RandomPick({
                     n > 0 ? 'bg-tint text-accent' : 'bg-trough text-secondary'
                   }`}
                 >
-                  <span className="mr-0.5 font-medium">
-                    {tag === ANY ? t('random.any') : tag}
-                  </span>
+                  <span className="mr-0.5 font-medium">{label}</span>
                   <button
                     type="button"
-                    aria-label={t('random.fewerDishes')}
+                    aria-label={t('random.fewerDishes') + ' · ' + label}
                     onClick={() => setCount(tag, -1)}
                     className="flex h-7 w-7 items-center justify-center rounded-full active:bg-black/5"
                   >
@@ -271,7 +285,7 @@ export function RandomPick({
                   </span>
                   <button
                     type="button"
-                    aria-label={t('random.moreDishes')}
+                    aria-label={t('random.moreDishes') + ' · ' + label}
                     onClick={() => setCount(tag, 1)}
                     className="flex h-7 w-7 items-center justify-center rounded-full active:bg-black/5"
                   >
@@ -340,7 +354,7 @@ export function RandomPick({
             <Button
               variant="secondary"
               className="flex-1"
-              disabled={thinking}
+              disabled={thinking || pending}
               onClick={() => run()}
             >
               <RefreshCw className="h-4 w-4" />

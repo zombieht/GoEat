@@ -230,7 +230,12 @@ export default async function HomePage() {
             tomorrow={tomorrow}
             planTomorrow={planTomorrow}
           >
-            <Button variant={nextMeal ? 'ghost' : 'primary'} className="px-3">
+            <Button
+              variant={nextMeal ? 'ghost' : 'primary'}
+              className={
+                nextMeal ? 'px-3 text-inherit hover:text-inherit' : 'px-3'
+              }
+            >
               <Plus size={18} />
               {t(planTomorrow ? 'home.planTomorrow' : 'home.openMeal')}
             </Button>

@@ -81,10 +81,10 @@ export function RecipeEditor({
         {ingredients.map((item, i) => (
           <div
             key={i}
-            className="mt-2 grid grid-cols-[minmax(0,1fr)_24%_23%_2rem] gap-1"
+            className="mt-2 grid grid-cols-[1fr_1fr_2rem] sm:grid-cols-[minmax(0,1fr)_24%_23%_2rem] gap-1"
           >
             <Input
-              className="min-w-0 px-2"
+              className="col-span-full min-w-0 px-2 sm:col-span-1"
               value={item.name}
               maxLength={40}
               aria-label={(zh ? '食材 ' : 'Ingredient ') + (i + 1)}

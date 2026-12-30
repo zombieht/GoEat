@@ -47,27 +47,39 @@ export function CreateMealModal({
   const submit = () => {
     setError('')
     startTransition(async () => {
-      const res = await createMeal({
-        mealType,
-        date,
-        diningTime: dining,
-        deadline,
-      })
-      if (res.ok) {
-        onOpenChange(false)
-        if (res.id) router.push(`/meals/${res.id}`)
-        else router.refresh()
-      } else {
-        setError(res.error)
+      try {
+        const res = await createMeal({
+          mealType,
+          date,
+          diningTime: dining,
+          deadline,
+        })
+        if (res.ok) {
+          onOpenChange(false)
+          if (res.id) router.push(`/meals/${res.id}`)
+          else router.refresh()
+        } else {
+          setError(res.error)
+        }
+      } catch {
+        setError(t('err.saveFailed'))
       }
     })
   }
 
   return (
     <DialogContent title={t('create.title')}>
-      <div className="space-y-4">
-        <div>
-          <Label>{t('create.mealType')}</Label>
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!pending) submit()
+        }}
+      >
+        <fieldset className="min-w-0">
+          <legend className="mb-1.5 text-sm font-medium text-secondary">
+            {t('create.mealType')}
+          </legend>
           <Segmented<MealType>
             value={mealType}
             onChange={changeType}
@@ -78,11 +90,11 @@ export function CreateMealModal({
               { value: 'dinner', label: t('meal.dinner') },
             ]}
           />
-        </div>
+        </fieldset>
 
         <div>
-          <Label>{t('create.date')}</Label>
-          <div className="flex gap-2">
+          <Label htmlFor="meal-date">{t('create.date')}</Label>
+          <div className="grid grid-cols-2 gap-2">
             <Button
               type="button"
               variant={date === today ? 'primary' : 'trough'}
@@ -100,27 +112,32 @@ export function CreateMealModal({
               {t('create.tomorrow')}
             </Button>
             <Input
+              id="meal-date"
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="flex-1"
+              className="col-span-full min-w-0"
             />
           </div>
         </div>
 
-        <div className="flex gap-3">
-          <div className="flex-1">
-            <Label>{t('create.diningTime')}</Label>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="min-w-0">
+            <Label htmlFor="meal-dining">{t('create.diningTime')}</Label>
             <Input
               type="time"
+              id="meal-dining"
+              className="min-w-0 px-2"
               value={dining}
               onChange={(e) => setDining(e.target.value)}
             />
           </div>
-          <div className="flex-1">
-            <Label>{t('create.deadline')}</Label>
+          <div className="min-w-0">
+            <Label htmlFor="meal-deadline">{t('create.deadline')}</Label>
             <Input
               type="time"
+              id="meal-deadline"
+              className="min-w-0 px-2"
               value={deadline}
               onChange={(e) => setDeadline(e.target.value)}
             />
@@ -129,10 +146,10 @@ export function CreateMealModal({
 
         {error && <p className="text-sm text-danger">{error}</p>}
 
-        <Button className="w-full" size="lg" loading={pending} onClick={submit}>
+        <Button className="w-full" size="lg" loading={pending} type="submit">
           {t('create.submit')}
         </Button>
-      </div>
+      </form>
     </DialogContent>
   )
 }

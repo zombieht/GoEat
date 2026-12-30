@@ -9,7 +9,7 @@ a[href] {
 }
 .kitchen-header {
   background: var(--mf-surface);
-  border-bottom: 1px solid rgb(var(--mf-shadow) / 0.09);
+  border-bottom: 1px solid var(--mf-border);
 }
 .kitchen-header > div,
 .kitchen-content {
@@ -172,18 +172,15 @@ a[href] {
   right: 10px;
   bottom: 10px;
 }
-.dish-grid .order-add {
-  bottom: 52px;
-}
 .order-add {
   flex-shrink: 0;
   background: var(--mf-accent-strong);
-  color: white;
+  color: var(--mf-accent-ink);
   box-shadow: 0 2px 6px #0002;
 }
 .idea-add:hover {
   background: var(--mf-accent-strong);
-  color: white;
+  color: var(--mf-accent-ink);
 }
 :is(.idea-card, a.mf-raised, button.mf-raised):hover {
   border-color: var(--mf-accent);
@@ -200,7 +197,7 @@ a[href] {
     margin: 0;
     border: 0;
     padding: 0 0 0 24px;
-    border-left: 1px solid var(--mf-trough);
+    border-left: 1px solid var(--mf-border);
   }
   .order-layout {
     display: grid;
@@ -239,7 +236,7 @@ a[href] {
     max-height: 68vh;
     overflow-y: auto;
     gap: 3px;
-    border: 1px solid rgb(var(--mf-shadow) / 0.09);
+    border: 1px solid var(--mf-border);
     scrollbar-width: thin;
   }
   .dish-browser .mf-rail::-webkit-scrollbar {
@@ -316,7 +313,7 @@ a[href] {
   }
   .dish-grid .order-add {
     right: 6px;
-    bottom: 48px;
+    bottom: 6px;
   }
   .kitchen-content:has(.order-jump) {
     padding-bottom: calc(176px + env(safe-area-inset-bottom));

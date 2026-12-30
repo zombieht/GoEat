@@ -141,7 +141,7 @@ export function ShoppingList({
           })}
         </p>
         <progress
-          className="mt-3 block h-1.5 w-full accent-emerald-700"
+          className="mt-3 block h-1.5 w-full accent-accent"
           value={checked}
           max={shown.length || 1}
           aria-label={t('shopping.title')}
@@ -152,7 +152,7 @@ export function ShoppingList({
         {t('shopping.note')}
       </p>
       {missing.length > 0 && (
-        <p className="mb-3 text-sm text-warn">
+        <p className="mb-3 text-sm text-[var(--mf-warn-ink)]">
           {t('shopping.missing', { items: missing.join(' / ') })}
         </p>
       )}
@@ -208,7 +208,7 @@ export function ShoppingList({
                     {rows.length}
                   </span>
                 </h2>
-                <div className="divide-y divide-[rgba(var(--mf-shadow)/0.1)]">
+                <div className="divide-y divide-[var(--mf-border)]">
                   {rows
                     .toSorted(
                       (a, b) =>
@@ -239,7 +239,7 @@ export function ShoppingList({
                     {t('shopping.staplesHint')}
                   </p>
                 )}
-                <div className="divide-y divide-[rgba(var(--mf-shadow)/0.1)]">
+                <div className="divide-y divide-[var(--mf-border)]">
                   {rows.map(renderRow)}
                 </div>
               </details>
@@ -478,7 +478,7 @@ function ShoppingShortcuts({
               {sync.drafts.length > sync.limit &&
                 ` (${selected.length}/${sync.limit})`}
             </p>
-            <div className="min-h-0 divide-y divide-[rgba(var(--mf-shadow)/0.1)] overflow-y-auto">
+            <div className="min-h-0 divide-y divide-[var(--mf-border)] overflow-y-auto">
               {sync.drafts.map((draft) => {
                 const showError = draft.selected && invalidQuantity(draft.quantity)
                 const update = (
@@ -497,7 +497,7 @@ function ShoppingShortcuts({
                     <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
                       <input
                         type="checkbox"
-                        className="size-5 shrink-0 accent-emerald-700"
+                        className="size-5 shrink-0 accent-accent"
                         checked={draft.selected}
                         disabled={
                           saving ||

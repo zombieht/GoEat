@@ -7,7 +7,7 @@ import { RestoreTab } from '@/components/tab-memory'
 import { LiveSync } from '@/components/live-sync'
 import { pageRevision } from '@/lib/sync-server'
 import Link from 'next/link'
-import { Plus, ChefHat, Refrigerator } from 'lucide-react'
+import { Plus, ChefHat } from 'lucide-react'
 import { requireUser } from '@/lib/auth/user'
 import { getT, getLocale } from '@/lib/i18n/server'
 import { PageHeader } from '@/components/page-header'
@@ -19,7 +19,13 @@ import { MenuTransfer } from '@/components/dishes/menu-transfer'
 
 export const dynamic = 'force-dynamic'
 
-export default async function DishesPage() {
+export default async function DishesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string | string[] }>
+}) {
+  const { q } = await searchParams
+  const initialQuery = (Array.isArray(q) ? q[0] : q)?.trim() || ''
   const me = await requireUser()
   const version = pageRevision('dishes')
   const t = await getT()
@@ -39,14 +45,6 @@ export default async function DishesPage() {
         subtitle={t('dishes.count', { n: activeCount })}
         action={
           <div className="flex items-center gap-2">
-            <Link
-              href="/pantry"
-              aria-label={t('pantry.title')}
-              title={t('pantry.title')}
-              className="mf-outline flex h-9 w-9 items-center justify-center rounded-full text-secondary"
-            >
-              <Refrigerator className="h-[18px] w-[18px]" />
-            </Link>
             <MenuTransfer dishCount={count} />
             <DishForm mode="create" suggestedTags={suggestedTags}>
               <Button size="sm">
@@ -82,6 +80,8 @@ export default async function DishesPage() {
       ) : (
         <DishPreferences initial={dishPreferences(me.id)}>
           <DishLibrary
+            key={initialQuery}
+            initialQuery={initialQuery}
             catalog={catalog}
             meId={me.id}
             isAdmin={me.isAdmin}

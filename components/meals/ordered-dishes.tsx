@@ -152,7 +152,7 @@ export function OrderedDishes({
                 className={`grid size-10 shrink-0 place-items-center rounded-full ${
                   g.myNote
                     ? 'bg-accent/10 text-accent hover:bg-accent/15'
-                    : 'text-secondary hover:bg-surface hover:text-accent'
+                    : 'text-secondary hover:bg-trough hover:text-accent'
                 }`}
                 aria-pressed={Boolean(g.myNote)}
                 aria-label={t('detail.note', { name: g.name })}
