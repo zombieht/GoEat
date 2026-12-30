@@ -105,6 +105,58 @@ async function dismiss(page: Page, trigger: Locator) {
   )
 }
 
+async function checkFirstPoster(t: TestContext, mode: 'grid' | 'list') {
+  const page = await openPage(t, '/dishes')
+  if (mode === 'list') {
+    await page.context().addCookies([{ name: 'goeat_dishes_view', value: mode, url }])
+    await page.reload()
+  } else {
+    await page.setViewportSize({ width: 390, height: 844 })
+  }
+  const container = mode === 'grid' ? '.dish-grid' : '.mf-row-dish'
+  const cover = page.locator(container + ' button img[src*="howtocook-"]').first()
+  const src = await cover.evaluate(async (img: HTMLImageElement) => {
+    await img.decode()
+    return img.currentSrc
+  })
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(/\/(thumbnails\/\w+-poster|recipes\/\w+)\.webp$/, async (route) => {
+    await pending
+    await route.continue()
+  })
+  const dialog = page.getByRole('dialog')
+  try {
+    await cover.click()
+    await dialog.waitFor()
+    await dialog.evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((animation) => animation.finished))
+    })
+    const preview = dialog.locator('img[alt=""]').first()
+    assert.equal(await preview.evaluate((img: HTMLImageElement) =>
+      img.naturalWidth > 0 && img.currentSrc === img.src && img.checkVisibility()
+        ? img.currentSrc
+        : null,
+    ), src)
+  } finally {
+    release()
+  }
+  await page.waitForFunction(() => {
+    const image = document.querySelector<HTMLImageElement>('[role="dialog"] img[src^="/recipes/"]')
+    return image && image.naturalWidth > 0 && getComputedStyle(image).opacity === '1'
+  })
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+}
+
+for (const mode of ['grid', 'list'] as const) {
+  test(`菜品库首次打开图解先显示卡片封面，再显示长图（${mode}）`, (t) =>
+    checkFirstPoster(t, mode),
+  )
+}
+
 test('AI 关闭时仍可手动录入，移除链接入口', async (t) => {
   const page = await openPage(t, '/dishes')
   await button(page, '添加').click()
@@ -333,12 +385,12 @@ test('AI 设置独立保存文本和生图供应商，切换地址时清空输�
   await page.setViewportSize({ width: 375, height: 800 })
   const text = page.getByRole('form', { name: '文本模型' })
   const image = page.getByRole('form', { name: '生图模型' })
-  await page.locator('summary').filter({ hasText: '文本模型' }).click()
+  await page.locator('summary:visible').filter({ hasText: '文本模型' }).click()
   await text.getByRole('switch', { name: '启用文本模型' }).click()
   await text.getByLabel('API Key').fill('fake-text-secret')
   await text.getByRole('button', { name: '保存设置' }).click()
   await text.getByText('已保存', { exact: true }).waitFor()
-  await page.locator('summary').filter({ hasText: '生图模型' }).click()
+  await page.locator('summary:visible').filter({ hasText: '生图模型' }).click()
   assert.equal(await image.getByLabel('服务商').inputValue(), 'gemini')
   await image.getByRole('switch', { name: '自动生成封面' }).click()
   await image.getByLabel('API Key').fill('fake-image-secret')
@@ -381,7 +433,7 @@ test('AI 设置独立保存文本和生图供应商，切换地址时清空输�
   )
   await page.reload()
   assert.doesNotMatch(await page.content(), /fake-(text|image)-secret/)
-  await page.locator('summary').filter({ hasText: '文本模型' }).click()
+  await page.locator('summary:visible').filter({ hasText: '文本模型' }).click()
   await text.getByLabel('API Key').fill('unsubmitted')
   await text.getByLabel('服务商').selectOption('compatible')
   assert.equal(await text.getByLabel('API Key').inputValue(), '')
@@ -563,7 +615,7 @@ test('购物清单跨饭局同步家庭常备品，仅本餐加入待购，勾�
   await page.setViewportSize({ width: 375, height: 812 })
   const other = await openPage(t, '/meals/shop2/shopping')
   const progress = (value: string) =>
-    page.getByText('已买 ' + value + ' 项').waitFor()
+    page.getByText('已买 ' + value + ' 项').filter({ visible: true }).waitFor()
   await progress('0 / 3')
   await page.getByText('约 2 头').waitFor()
   await page.getByText('500 克').waitFor()
@@ -603,7 +655,7 @@ test('手机首页直达点菜，别名搜索可跨分类，截止后可重新�
   `)
   const page = await openPage(t, '/home')
   await page.setViewportSize({ width: 390, height: 844 })
-  const entry = page.locator('.family-banner a[href^="/meals/ux"]')
+  const entry = page.locator('.family-banner a[href^="/meals/ux"]:visible')
   await entry.waitFor()
   await entry.click()
   const search = page.getByRole('searchbox', { name: '搜索菜名、食材或标签' })

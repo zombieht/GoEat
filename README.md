@@ -237,7 +237,7 @@ npm start
 打开 [家庭厨房](http://localhost:5173/) 或 [图解菜谱](http://localhost:5173/cookbook)。如需让同一可信内网的手机访问，请停止本机服务，改用 `npx next start -H 0.0.0.0 -p 5173`。
 
 - **开发与测试**　运行 `npm run dev` 开发，运行 `npm test` 执行自动化测试。提交前运行 `npm run lint -- --max-warnings=0` 和 `npx tsc --noEmit`，分别检查代码规则和类型。生产构建会预生成 `public/thumbnails/` 中的预览图，无需备份这个目录。
-- **浏览器回归测试**　安装 Google Chrome，运行 `npm run build` 后执行 `npm run test:browser`。测试使用临时数据目录和随机本机端口，结束后自动清理。覆盖三种菜品录入方式、菜单上传、键盘焦点、头像保存、贡献墙实时刷新和购物清单常备品跨饭局同步。模型服务和菜单上传响应由测试模拟，无需外部模型密钥。缓存失效测试随 `npm test` 运行。生产构建后可用 `npm run test:cover-restart` 验证强制停服、自动恢复及故障重试，使用临时数据库和本地模拟模型，约需一分钟。
+- **浏览器回归测试**　安装 Google Chrome，运行 `npm run build` 后执行 `npm run test:browser`。测试使用临时数据目录和随机本机端口，结束后自动清理。覆盖菜品库网格和列表首次打开图解时的慢加载过渡、三种菜品录入方式、菜单上传、键盘焦点、头像保存、贡献墙实时刷新和购物清单常备品跨饭局同步。模型服务和菜单上传响应由测试模拟，无需外部模型密钥。缓存失效测试随 `npm test` 运行。生产构建后可用 `npm run test:cover-restart` 验证强制停服、自动恢复及故障重试，使用临时数据库和本地模拟模型，约需一分钟。
 - **开发中新增数据库字段**　热更新不会重新执行启动迁移。若开发服务器运行期间新增了 `drizzle/` 迁移，先备份数据，再重启开发服务器，或在相同的 `DATA_DIR` 下执行 `npm run db:migrate`。
 - **本地构建镜像**　在源码目录的 `docker-compose.yml` 中注释 `image:`，取消 `build: .` 的注释，然后运行 `docker compose up -d --build`。
 - **健康检查与成员密码重置**　容器内建 `/api/health` 轻量探活端点（无需登录，仅校验 SQLite 可读并返回版本号），可直接接入 Uptime Kuma 等 NAS 监控面板。家庭成员忘记 6 位 PIN 时，管理员可在「家庭管理 → 家庭成员」中为其重置密码，无需删号即可恢复访问，且旧设备会话会立即失效。

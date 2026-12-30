@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils'
 import type { Dish } from '@/lib/db/schema'
 
 type LibraryDish = DishPreview
+type SelectedDish = LibraryDish & { coverSrc?: string }
 
 const LibraryItem = memo(function LibraryItem({
   dish,
@@ -32,7 +33,7 @@ const LibraryItem = memo(function LibraryItem({
   dimmed: boolean
   priority: boolean
   eager: boolean
-  select: (dish: LibraryDish) => void
+  select: (dish: SelectedDish) => void
 }) {
   // 只为本次看见过等待状态的菜品播放完成动画。
   const pending =
@@ -49,7 +50,11 @@ const LibraryItem = memo(function LibraryItem({
     return () => window.clearTimeout(timer)
   }, [finishing])
   const coverStatus = finishing ? 'complete' : dish.coverStatus
-  const onClick = () => select(dish)
+  const onClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    // 复用浏览器已选中的 srcset 档位，避免首开详情再请求另一张封面。
+    const cover = event.currentTarget.querySelector('img')
+    select(cover?.naturalWidth ? { ...dish, coverSrc: cover.currentSrc } : dish)
+  }
   const favorite = !dimmed && <Favorite floating={grid} dish={dish} />
   return grid ? (
     <div className="relative min-w-0">
@@ -85,7 +90,7 @@ const LibraryItems = memo(function LibraryItems({
   list: LibraryDish[]
   dimmed?: boolean
   grid: boolean
-  select: (dish: LibraryDish) => void
+  select: (dish: SelectedDish) => void
 }) {
   const items = list.map((dish, index) => (
     <LibraryItem
@@ -131,7 +136,7 @@ export function DishLibrary({
   )
 
   // 整页只挂一个编辑表单 / 详情弹窗（菜多时每道菜一个实例会很卡）
-  const [selected, setSelected] = useState<LibraryDish | null>(null)
+  const [selected, setSelected] = useState<SelectedDish | null>(null)
 
   const suggestedTags = useMemo(() => tags.map((x) => x.tag), [tags])
 

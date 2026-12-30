@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { ZoomIn } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -11,14 +11,34 @@ import type { Dish } from '@/lib/db/schema'
 const RecipePoster = dynamic(() =>
   import('./recipe-poster').then((m) => m.RecipePoster),
 )
-const ImageLightbox = dynamic(() =>
-  import('@/components/ui/image-lightbox').then((m) => m.ImageLightbox),
+const ImageLightbox = dynamic(
+  () => import('@/components/ui/image-lightbox').then((m) => m.ImageLightbox),
+  { loading: () => null },
 )
 
 export type DetailDish = Pick<
   Dish,
   'name' | 'description' | 'instructions' | 'imagePath' | 'tags' | 'recipeCard'
 >
+
+function PosterPreview({ coverSrc }: { coverSrc?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute inset-0 space-y-4 bg-surface p-4"
+    >
+      {coverSrc ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={coverSrc} alt="" className="aspect-[4/3] w-full rounded-xl object-cover" />
+      ) : (
+        <span className="block aspect-[4/3] rounded-xl bg-trough" />
+      )}
+      <span className="block h-5 w-1/2 rounded-full bg-trough" />
+      <span className="block h-3 rounded-full bg-trough" />
+      <span className="block h-3 w-4/5 rounded-full bg-trough" />
+    </span>
+  )
+}
 
 /**
  * 渐进式图解长图：
@@ -27,10 +47,12 @@ export type DetailDish = Pick<
  */
 function ProgressivePoster({
   posterKey,
+  coverSrc,
   alt,
   onOpen,
 }: {
   posterKey: string
+  coverSrc?: string
   alt: string
   onOpen: (src: string) => void
 }) {
@@ -40,6 +62,7 @@ function ProgressivePoster({
     process.env.NODE_ENV === 'production'
       ? '/thumbnails/' + posterKey + '-poster.webp'
       : fullSrc
+  const [posterVisible, setPosterVisible] = useState(false)
   const [readySrc, setReadySrc] = useState<string | null>(null)
 
   useEffect(() => {
@@ -83,14 +106,25 @@ function ProgressivePoster({
       aria-label={(zh ? '全屏放大查看 ' : 'Zoom ') + alt}
       className="group relative block aspect-[770/1376] w-full overflow-hidden rounded-2xl bg-trough text-left"
     >
+      {!posterVisible && <PosterPreview coverSrc={coverSrc} />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={activeSrc}
+        fetchPriority="high"
+        onLoad={async ({ currentTarget }) => {
+          const src = currentTarget.currentSrc
+          // WebKit 可能在异步解码完成前触发 load。
+          await currentTarget.decode?.().catch(() => {})
+          if (currentTarget.currentSrc === src && currentTarget.naturalWidth) {
+            setPosterVisible(true)
+          }
+        }}
         alt={alt}
         width={770}
         height={1376}
         decoding="async"
         className="h-full w-full rounded-2xl object-cover"
+        style={{ opacity: posterVisible ? 1 : 0 }}
       />
       <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-xs font-medium text-white transition-colors group-hover:bg-black/80">
         <ZoomIn className="h-3.5 w-3.5" />
@@ -102,9 +136,11 @@ function ProgressivePoster({
 
 export function DishDetails({
   dish,
+  coverSrc,
   loadingDetails = false,
 }: {
   dish: DetailDish
+  coverSrc?: string
   /** 仅当使用列表预览直出、完整做法仍在后台加载时为 true */
   loadingDetails?: boolean
 }) {
@@ -121,15 +157,24 @@ export function DishDetails({
         <ProgressivePoster
           key={key}
           posterKey={key}
+          coverSrc={coverSrc}
           alt={dish.name}
           onOpen={setLightboxSrc}
         />
       ) : dish.recipeCard ? (
-        <RecipePoster
-          name={dish.name}
-          card={dish.recipeCard}
-          imagePath={dish.imagePath}
-        />
+        <Suspense
+          fallback={
+            <div className="relative aspect-[770/1376] overflow-hidden rounded-2xl">
+              <PosterPreview coverSrc={coverSrc} />
+            </div>
+          }
+        >
+          <RecipePoster
+            name={dish.name}
+            card={dish.recipeCard}
+            imagePath={dish.imagePath}
+          />
+        </Suspense>
       ) : uploadSrc ? (
         <button
           type="button"
@@ -137,13 +182,17 @@ export function DishDetails({
           aria-label={(zh ? '全屏放大查看 ' : 'Zoom ') + dish.name}
           className="group relative block w-full overflow-hidden rounded-2xl text-left"
         >
+          {coverSrc && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={coverSrc} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          )}
           <DishThumb
             name={dish.name}
             imagePath={dish.imagePath}
             tags={dish.tags}
             priority
             sizes="(max-width: 480px) 100vw, 448px"
-            className="aspect-[4/3] rounded-2xl"
+            className={coverSrc ? 'aspect-[4/3] bg-transparent' : 'aspect-[4/3] rounded-2xl'}
             emojiClassName="text-[52px]"
           />
           <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-xs font-medium text-white">

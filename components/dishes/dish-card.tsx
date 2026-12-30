@@ -170,7 +170,7 @@ export function DishRow({
   dimmed?: boolean
   priority?: boolean
   eager?: boolean
-  onClick?: () => void
+  onClick?: React.MouseEventHandler<HTMLButtonElement>
   trailing?: React.ReactNode
   /** 覆盖默认副标题（默认：标签，或简介） */
   subtitle?: string

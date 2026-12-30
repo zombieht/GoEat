@@ -17,6 +17,7 @@ export type DishDetailPreview = {
   description?: string | null
   imagePath?: string | null
   tags?: string[] | null
+  coverSrc?: string
   hasInstructions?: boolean
 }
 
@@ -183,7 +184,11 @@ export function LazyDish({
         {displayDish ? (
           <>
             <div className="min-h-0 overflow-y-auto overscroll-contain">
-              <DishDetails dish={displayDish} loadingDetails={loadingExtra} />
+              <DishDetails
+                dish={displayDish}
+                coverSrc={preview?.coverSrc}
+                loadingDetails={loadingExtra}
+              />
               {failed && !dish && (
                 <button
                   type="button"
