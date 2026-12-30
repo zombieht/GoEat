@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/logo.webp" width="96" height="96" alt="干饭厨子" />
+<img src="../public/logo.webp" width="96" height="96" alt="干饭厨子" />
 
 # 🍳 干饭厨子 · GanCook
 
@@ -9,10 +9,10 @@
 [![Docker](https://img.shields.io/badge/Docker-一键部署-2496ED?logo=docker&logoColor=white)](#-快速开始)
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
 [![SQLite](https://img.shields.io/badge/SQLite-单文件-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-green)](../LICENSE)
 [![Telegram](https://img.shields.io/badge/Telegram-讨论组-26A5E4?logo=telegram&logoColor=white)](https://t.me/GanCookProj)
 
-中文 · [English](README.en.md)
+中文 · [English](https://github.com/Gloridust/GanCook/blob/03bd9b5cc1562f120c26abb53f62bec3ae64460a/README.en.md)
 
 💬 交流 / 反馈 / 许愿 → Telegram 讨论组 [@GanCookProj](https://t.me/GanCookProj)
 
@@ -36,7 +36,7 @@
 - 🎲 **今天吃点啥** —— 选好「一荤一素一汤」，随机配一桌，最近吃过的少推荐，一键全点；切到**智能**模式还会结合节气时令、家里库存（快过期的优先）来配，配了 LLM 就让 AI 挑并说明理由。
 - 🧊 **家里库存** —— 记下冰箱 / 冷冻 / 常温里还有啥、保质期到哪天，快过期的首页提醒；掌勺人点开「大家点了什么」里的菜就能看做法和库存里用得上的食材。
 - 🔔 **消息推送** —— 开局、快截止、点菜结束（附菜单）推送到企业微信 / 飞书 / 钉钉群、Bark 或通用 Webhook，老人不用开网页也知道买什么菜。
-- 🔌 **开放 API** —— 生成令牌后可用 REST 接口加菜、开饭局、点菜、记库存、要推荐，方便接入 AI 助手、快捷指令和自动化（见 [API 文档](doc/API.md)）。
+- 🔌 **开放 API** —— 生成令牌后可用 REST 接口加菜、开饭局、点菜、记库存、要推荐，方便接入 AI 助手、快捷指令和自动化（见 [API 文档](API.md)）。
 - 📦 **菜单导入导出** —— 整个菜单连图片打包成 zip 分享给亲友；也能直接导入一包照片（文件名就是菜名）或一份 txt 菜名清单。
 - 🍳 **添加菜品** —— 手动填写，或通过截图识别、菜名生成可编辑菜谱。
 - 🌱 **贡献墙** —— GitHub 风格热力图，谁做饭最勤、谁最会点菜，绿格子一目了然。
@@ -50,43 +50,43 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="doc/img/login.webp" alt="选头像登录" /><br/>
+      <img src="img/login.webp" alt="选头像登录" /><br/>
       <b>👆 选头像登录</b><br/><sub>共享设备免打字，点头像 + 6 位密码</sub>
     </td>
     <td align="center" width="33%">
-      <img src="doc/img/home.webp" alt="临近的饭局" /><br/>
+      <img src="img/home.webp" alt="临近的饭局" /><br/>
       <b>🏠 临近的饭局</b><br/><sub>谁掌勺、等不等你点菜，一眼看清</sub>
     </td>
     <td align="center" width="33%">
-      <img src="doc/img/meal.webp" alt="点菜 + 认领做饭" /><br/>
+      <img src="img/meal.webp" alt="点菜 + 认领做饭" /><br/>
       <b>🍽️ 点菜 · 认领做饭</b><br/><sub>搜索 / 分类筛选，还能点份数</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
-      <img src="doc/img/random.webp" alt="今天吃点啥" /><br/>
+      <img src="img/random.webp" alt="今天吃点啥" /><br/>
       <b>🎲 今天吃点啥</b><br/><sub>一荤一素一汤，随机配一桌</sub>
     </td>
     <td align="center" width="33%">
-      <img src="doc/img/dishes.webp" alt="菜品库" /><br/>
+      <img src="img/dishes.webp" alt="菜品库" /><br/>
       <b>📖 菜品库</b><br/><sub>标签分类，菜再多也好找</sub>
     </td>
     <td align="center" width="33%">
-      <img src="doc/img/review.webp" alt="谁点了什么 + 餐后打分" /><br/>
+      <img src="img/review.webp" alt="谁点了什么 + 餐后打分" /><br/>
       <b>⭐ 大家点了什么 · 打分</b><br/><sub>掌勺的要做清单，吃完互相评价</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
-      <img src="doc/img/meals.webp" alt="历史饭局" /><br/>
+      <img src="img/meals.webp" alt="历史饭局" /><br/>
       <b>🗓️ 历史饭局</b><br/><sub>吃过什么、谁做的、几分</sub>
     </td>
     <td align="center" width="33%">
-      <img src="doc/img/wall.webp" alt="贡献墙" /><br/>
+      <img src="img/wall.webp" alt="贡献墙" /><br/>
       <b>🌱 贡献墙</b><br/><sub>谁在为这个家默默下厨，绿格子见证</sub>
     </td>
     <td align="center" width="33%">
-      <img src="doc/img/admin.webp" alt="自动饭局规则" /><br/>
+      <img src="img/admin.webp" alt="自动饭局规则" /><br/>
       <b>⏰ 自动饭局（像设闹钟）</b><br/><sub>到点自动开局、截止、流转</sub>
     </td>
   </tr>
@@ -166,7 +166,7 @@ location / {
 7. **记库存 & 推送** —— 「菜品」右上角冰箱图标（或「我的 → 家里库存」）记下家里的食材；
    管理员在「家庭管理 → 消息推送」添加企业微信 / 飞书 / 钉钉群机器人或 Bark，点「测试」确认能收到。
 8. **看贡献墙** —— 「贡献」页用绿格子记录每个人做饭/点菜的活跃度。
-9. **开放 API（可选）** —— 「我的 → 开放 API」生成令牌，让 AI 或脚本帮你加菜谱，用法见 [doc/API.md](doc/API.md)。
+9. **开放 API（可选）** —— 「我的 → 开放 API」生成令牌，让 AI 或脚本帮你加菜谱，用法见 [doc/API.md](API.md)。
 10. **切换语言** —— 登录页或「我的 → 语言」可在中文 / English 间切换。
 
 > 想换语言或备份？语言在「我的」里随时切；备份只要复制 `data` 目录。
@@ -227,8 +227,8 @@ npm run dev                  # http://localhost:3000
 
 ## 🤝 贡献
 
-欢迎 Issue / PR！开发约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+欢迎 Issue / PR！开发约定见 [CONTRIBUTING.md](https://github.com/Gloridust/GanCook/blob/03bd9b5cc1562f120c26abb53f62bec3ae64460a/CONTRIBUTING.md)。
 
 ## 📄 License
 
-[MIT](LICENSE) · Made with ❤️ for family dinners
+[MIT](../LICENSE) · Made with ❤️ for family dinners
