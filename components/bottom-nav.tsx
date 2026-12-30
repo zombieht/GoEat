@@ -81,9 +81,9 @@ export function BottomNav({
           href="/home"
           onNavigate={() => remember('/home')}
           prefetch={pathname === '/home' ? false : true}
-          className="flex items-center gap-2.5 text-2xl font-black text-accent"
+          className="flex items-center gap-2 text-2xl font-black text-accent"
         >
-          <BrandMark size={36} />
+          <BrandMark size={40} />
           {t('app.name')}
         </Link>
         <nav>
