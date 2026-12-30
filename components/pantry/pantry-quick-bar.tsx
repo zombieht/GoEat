@@ -5,7 +5,6 @@ import { Camera, Loader2 } from 'lucide-react'
 import { useT } from '@/components/i18n-provider'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { Textarea } from '@/components/ui/input'
 import { List } from '@/components/ui/list'
 import { useToast } from '@/components/ui/toast'
 import {
@@ -92,16 +91,16 @@ export function PantryQuickBar({
   return (
     <div className="mb-4">
       <form
-        className="flex items-start gap-2"
+        className="mf-inset rounded-[20px] p-2.5 transition-shadow focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent sm:p-3"
         onSubmit={(event) => {
           event.preventDefault()
           submit()
         }}
       >
-        <Textarea
-          rows={1}
+        <textarea
+          rows={2}
           maxLength={8192}
-          className="max-h-32 min-h-11 min-w-0 flex-1 resize-none py-2.5 [field-sizing:content]"
+          className="block max-h-32 min-h-[44px] w-full resize-none bg-transparent px-1.5 py-1 text-base leading-6 text-ink placeholder:text-secondary/70 focus:outline-none sm:text-[15px] [field-sizing:content]"
           placeholder={t('pantry.quickPh')}
           aria-label={t('pantry.quickPh')}
           value={text}
@@ -118,21 +117,30 @@ export function PantryQuickBar({
             }
           }}
         />
-        <Button type="submit" loading={saving && !open}>
-          {t('pantry.quickAdd')}
-        </Button>
-        {visionEnabled && (
+        <div className="mt-2 flex items-center justify-between gap-2 border-t border-[rgba(var(--mf-shadow)/0.08)] pt-2">
+          {visionEnabled && (
+            <Button
+              type="button"
+              variant="tonal"
+              size="sm"
+              className="rounded-full px-3"
+              aria-label={t('pantry.scanBtn')}
+              disabled={saving}
+              onClick={() => setOpen(true)}
+            >
+              <Camera className="h-4 w-4" />
+              {t('pantry.scanBtn')}
+            </Button>
+          )}
           <Button
-            type="button"
-            variant="tonal"
-            size="icon"
-            aria-label={t('pantry.scanBtn')}
-            disabled={saving}
-            onClick={() => setOpen(true)}
+            type="submit"
+            size="sm"
+            className="ml-auto rounded-full px-4"
+            loading={saving && !open}
           >
-            <Camera className="h-5 w-5" />
+            {t('pantry.quickAdd')}
           </Button>
-        )}
+        </div>
       </form>
       <p className="mt-1.5 px-1 text-xs text-secondary">
         {t('pantry.quickHint')}

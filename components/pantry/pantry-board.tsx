@@ -283,7 +283,7 @@ export function PantryBoard({
           <span className="shrink-0 text-sm font-medium text-secondary">
             {t('pantry.restockTitle')}
           </span>
-          <div className="flex gap-2 overflow-x-auto py-1">
+          <div className="mf-rail min-w-0 flex-1 py-1">
             {empty.map((item) => (
               <StockButton key={item.id} item={item} restock flush={flush} />
             ))}

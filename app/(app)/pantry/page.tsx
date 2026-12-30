@@ -1,8 +1,6 @@
 import { RestoreTab } from '@/components/tab-memory'
 import { cachedView } from '@/lib/view-cache'
 import { pageRevision } from '@/lib/sync-server'
-import Link from 'next/link'
-import { ChevronLeft } from 'lucide-react'
 import { requireUser } from '@/lib/auth/user'
 import { getStoredLlmConfig } from '@/lib/llm/settings'
 import { getSettings } from '@/lib/settings'
@@ -26,15 +24,6 @@ export default async function PantryPage() {
   return (
     <>
       <RestoreTab />
-      <div className="mb-4">
-        <Link
-          href="/dishes"
-          className="-ml-1 inline-flex items-center text-secondary"
-        >
-          <ChevronLeft className="h-5 w-5" />
-          {t('nav.dishes')}
-        </Link>
-      </div>
       <PageHeader
         title={t('pantry.title')}
         subtitle={

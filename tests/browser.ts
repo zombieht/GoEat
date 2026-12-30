@@ -756,6 +756,58 @@ test('普通成员没有补开入口，英文图册输入和清空后保留无�
   assert.equal(await search.inputValue(), '')
 })
 
+test('冰箱快录栏在窄屏保持满宽，多项补货仅在栏内横滑', async (t) => {
+  db.exec(`
+    INSERT INTO settings(key,value) VALUES
+      ('llm.enabled','1'),('llm.visionEnabled','1');
+  `)
+  t.after(() => {
+    db.exec(`
+      DELETE FROM settings WHERE key IN ('llm.enabled','llm.visionEnabled');
+      DELETE FROM pantry_items WHERE id LIKE 'layout-%';
+    `)
+  })
+  const page = await openPage(t, '/pantry')
+  const input = page.getByRole('textbox', { name: /一句话快录/ })
+  const fitsViewport = () =>
+    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+  await page.getByText('冰箱还是空的').waitFor()
+  for (const width of [360, 375]) {
+    await page.setViewportSize({ width, height: 812 })
+    const field = await input.boundingBox()
+    const scan = await button(page, '拍照识菜').boundingBox()
+    const add = await button(page, '入库').boundingBox()
+    assert.ok(field && scan && add)
+    assert.ok(field.width >= width - 80 && field.height <= 56)
+    assert.ok(field.y + field.height <= scan.y && scan.y === add.y)
+    assert.ok(scan.x + scan.width < add.x)
+    assert.ok(await fitsViewport())
+  }
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await page.screenshot({ path: `/tmp/pantry-empty-${colorScheme}.png` })
+  }
+  await input.fill('鸡蛋\n'.repeat(8))
+  assert.equal(await input.evaluate((el) => el.clientHeight), 128)
+
+  db.exec(`
+    INSERT INTO pantry_items(id,name,quantity,unit,location) VALUES
+      ('layout-1','鸡蛋',8,'个','fridge'),
+      ('layout-2','牛奶',2,'盒','fridge'),
+      ('layout-3','虾仁',1,'袋','freezer'),
+      ('layout-4','西红柿',0,'个','fridge'),
+      ('layout-5','胡萝卜',0,'根','fridge'),
+      ('layout-6','大白菜',0,'棵','fridge'),
+      ('layout-7','土豆',0,'个','pantry'),
+      ('layout-8','青椒',0,'个','fridge');
+  `)
+  await page.reload()
+  const rail = page.locator('.mf-rail').filter({ hasText: '西红柿' })
+  assert.ok(await rail.evaluate((el) => el.scrollWidth > el.clientWidth))
+  assert.ok(await fitsViewport())
+  await page.screenshot({ path: '/tmp/pantry-restock-dark.png' })
+})
+
 test('冰箱批量清理保留正常库存，分区和全部清空需确认', async (t) => {
   db.exec(`
     INSERT INTO pantry_items(id,name,quantity,unit,location,expires_on) VALUES
