@@ -1,11 +1,7 @@
 'use client'
 
-import { useState, useTransition } from 'react'
-import {
-  Dialog,
-  DialogContent,
-  DialogClose,
-} from '@/components/ui/dialog'
+import { useEffect, useRef, useState, useTransition } from 'react'
+import { Dialog, DialogContent, DialogClose } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { PinPad } from '@/components/auth/pin-pad'
 import { useToast } from '@/components/ui/toast'
@@ -29,6 +25,11 @@ export function ChangePassword({
   const t = useT()
   const toast = useToast()
 
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  )
+  useEffect(() => () => clearTimeout(closeTimer.current), [open])
+
   const reset = () => {
     setStep('old')
     setOldPin('')
@@ -41,6 +42,7 @@ export function ChangePassword({
     <Dialog
       open={open}
       onOpenChange={(o) => {
+        if (pending) return
         onOpenChange(o)
         if (!o) reset()
       }}
@@ -52,35 +54,46 @@ export function ChangePassword({
           </p>
           {step === 'old' ? (
             <PinPad
+              disabled={pending || (!!msg && !error)}
               value={oldPin}
               onChange={setOldPin}
               error={error}
               onComplete={() => {
+                setMsg('')
                 setError(false)
                 setStep('new')
               }}
             />
           ) : (
             <PinPad
+              disabled={pending || (!!msg && !error)}
               value={newPin}
               onChange={setNewPin}
               error={error}
               onComplete={(v) => {
+                if (pending) return
                 setMsg('')
                 startTransition(async () => {
-                  const res = await changePassword({ oldPin, newPin: v })
-                  if (res.ok) {
-                    setMsg(t('changepw.updated'))
-                    toast.success(t('changepw.updated'))
-                    setError(false)
-                    setTimeout(() => onOpenChange(false), 800)
-                  } else {
-                    setError(true)
+                  try {
+                    const res = await changePassword({ oldPin, newPin: v })
+                    if (res.ok) {
+                      setMsg(t('changepw.updated'))
+                      toast.success(t('changepw.updated'))
+                      setError(false)
+                      closeTimer.current = setTimeout(() => {
+                        reset()
+                        onOpenChange(false)
+                      }, 800)
+                      return
+                    }
                     setMsg(res.error)
-                    setStep('old')
-                    setOldPin('')
-                    setNewPin('')
+                  } catch {
+                    setMsg(t('home.failed'))
                   }
+                  setError(true)
+                  setStep('old')
+                  setOldPin('')
+                  setNewPin('')
                 })
               }}
             />
@@ -95,7 +108,12 @@ export function ChangePassword({
             )}
           </div>
           <DialogClose asChild>
-            <Button variant="ghost" size="sm" className="mt-1">
+            <Button
+              disabled={pending}
+              variant="ghost"
+              size="sm"
+              className="mt-1"
+            >
               {t('changepw.cancel')}
             </Button>
           </DialogClose>

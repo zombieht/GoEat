@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Segmented } from '@/components/ui/segmented'
@@ -40,35 +41,47 @@ function ScheduleRow({ s }: { s: MealSchedule }) {
     String(s.deadlineLeadMinutes),
   )
   const [weekdays, setWeekdays] = useState<number[]>(s.weekdays)
-  const [msg, setMsg] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [pending, startTransition] = useTransition()
 
+  const [confirming, setConfirming] = useState(false)
   const toggleDay = (d: number) =>
     setWeekdays((w) =>
       w.includes(d) ? w.filter((x) => x !== d) : [...w, d].sort(),
     )
 
   const save = () => {
-    setMsg('')
+    setMsg(null)
     startTransition(async () => {
-      const res = await updateSchedule(s.id, {
-        name,
-        mealType,
-        enabled,
-        diningTime,
-        createLeadHours: Number(createLead) || 0,
-        deadlineLeadMinutes: Number(deadlineLead) || 0,
-        weekdays,
-      })
-      setMsg(res.ok ? t('common.saved') : res.error)
+      try {
+        const res = await updateSchedule(s.id, {
+          name,
+          mealType,
+          enabled,
+          diningTime,
+          createLeadHours: Number(createLead) || 0,
+          deadlineLeadMinutes: Number(deadlineLead) || 0,
+          weekdays,
+        })
+        setMsg({ ok: res.ok, text: res.ok ? t('common.saved') : res.error })
+      } catch {
+        setMsg({ ok: false, text: t('home.failed') })
+      }
     })
   }
 
   const remove = () => {
-    if (!confirm(t('schedule.deleteConfirm'))) return
+    setMsg(null)
     startTransition(async () => {
-      await deleteSchedule(s.id)
-      router.refresh()
+      try {
+        const res = await deleteSchedule(s.id)
+        if (!res.ok) return setMsg({ ok: false, text: res.error })
+        router.refresh()
+      } catch {
+        setMsg({ ok: false, text: t('home.failed') })
+      } finally {
+        setConfirming(false)
+      }
     })
   }
 
@@ -77,12 +90,18 @@ function ScheduleRow({ s }: { s: MealSchedule }) {
       <div className="relative flex items-center gap-2">
         <span className="text-xl">{MEAL_EMOJI[mealType]}</span>
         <Input
+          id={`schedule-name-${s.id}`}
+          aria-label={t('pantry.name')}
           value={name}
           maxLength={20}
           onChange={(e) => setName(e.target.value)}
-          className="h-9 flex-1 font-semibold"
+          className="h-9 min-w-0 flex-1 font-semibold"
         />
-        <Switch checked={enabled} onChange={setEnabled} />
+        <Switch
+          label={t('notify.enabled') + ' · ' + (name || s.name)}
+          checked={enabled}
+          onChange={setEnabled}
+        />
       </div>
 
       <div
@@ -102,18 +121,26 @@ function ScheduleRow({ s }: { s: MealSchedule }) {
           ]}
         />
         <div className="flex items-center gap-2 text-sm">
-          <span className="w-20 text-secondary">{t('schedule.diningTime')}</span>
+          <span className="w-20 shrink-0 text-secondary">
+            {t('schedule.diningTime')}
+          </span>
           <Input
             type="time"
+            id={`schedule-diningTime-${s.id}`}
+            aria-label={t('schedule.diningTime')}
             value={diningTime}
             onChange={(e) => setDiningTime(e.target.value)}
-            className="h-9 flex-1"
+            className="h-9 min-w-0 flex-1"
           />
         </div>
         <div className="flex items-center gap-2 text-sm">
-          <span className="w-20 text-secondary">{t('schedule.openLead')}</span>
+          <span className="w-20 shrink-0 text-secondary">
+            {t('schedule.openLead')}
+          </span>
           <Input
             type="number"
+            id={`schedule-openLead-${s.id}`}
+            aria-label={t('schedule.openLead')}
             value={createLead}
             onChange={(e) => setCreateLead(e.target.value)}
             className="h-9 w-20"
@@ -121,9 +148,13 @@ function ScheduleRow({ s }: { s: MealSchedule }) {
           <span className="text-secondary">{t('schedule.hoursBefore')}</span>
         </div>
         <div className="flex items-center gap-2 text-sm">
-          <span className="w-20 text-secondary">{t('schedule.deadline')}</span>
+          <span className="w-20 shrink-0 text-secondary">
+            {t('schedule.deadline')}
+          </span>
           <Input
             type="number"
+            id={`schedule-deadline-${s.id}`}
+            aria-label={t('schedule.deadline')}
             value={deadlineLead}
             onChange={(e) => setDeadlineLead(e.target.value)}
             className="h-9 w-20"
@@ -136,6 +167,7 @@ function ScheduleRow({ s }: { s: MealSchedule }) {
             return (
               <button
                 key={d}
+                aria-pressed={on}
                 type="button"
                 onClick={() => toggleDay(d)}
                 className={cn(
@@ -155,15 +187,32 @@ function ScheduleRow({ s }: { s: MealSchedule }) {
           {t('common.save')}
         </Button>
         <button
-          onClick={remove}
+          type="button"
+          onClick={() => setConfirming(true)}
           disabled={pending}
           className="ml-auto flex items-center gap-1 text-sm text-danger disabled:opacity-50"
         >
           <Trash2 className="h-4 w-4" />
           {t('common.delete')}
         </button>
-        {msg && <span className="text-sm text-accent">{msg}</span>}
       </div>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('common.delete')}
+        description={t('schedule.deleteConfirm') + ' · ' + s.name}
+        confirmLabel={t('common.delete')}
+        loading={pending}
+        onConfirm={remove}
+      />
+      {msg && (
+        <span
+          role={msg.ok ? 'status' : 'alert'}
+          className={msg.ok ? 'text-sm text-accent' : 'text-sm text-danger'}
+        >
+          {msg.text}
+        </span>
+      )}
     </div>
   )
 }
@@ -173,10 +222,17 @@ export function ScheduleEditor({ schedules }: { schedules: MealSchedule[] }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
 
+  const [error, setError] = useState('')
   const add = () =>
     startTransition(async () => {
-      await createSchedule()
-      router.refresh()
+      setError('')
+      try {
+        const res = await createSchedule()
+        if (!res.ok) return setError(res.error)
+        router.refresh()
+      } catch {
+        setError(t('home.failed'))
+      }
     })
 
   return (
@@ -193,6 +249,11 @@ export function ScheduleEditor({ schedules }: { schedules: MealSchedule[] }) {
         <Plus className="h-4 w-4" />
         {t('schedule.add')}
       </Button>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

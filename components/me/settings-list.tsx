@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { unstable_rethrow } from 'next/navigation'
+import { useToast } from '@/components/ui/toast'
 import dynamic from 'next/dynamic'
 import { Languages, KeyRound, Settings, LogOut, Plug } from 'lucide-react'
 import { List, Row } from '@/components/ui/list'
@@ -17,7 +19,8 @@ const ChangePassword = dynamic(
 export function SettingsList({ isAdmin }: { isAdmin: boolean }) {
   const t = useT()
   const [pwOpen, setPwOpen] = useState(false)
-  const [, startTransition] = useTransition()
+  const toast = useToast()
+  const [pending, startTransition] = useTransition()
 
   return (
     <>
@@ -63,16 +66,28 @@ export function SettingsList({ isAdmin }: { isAdmin: boolean }) {
             prefetch
           />
         )}
-        <Row
-          leading={
-            <IconChip tone="danger">
-              <LogOut />
-            </IconChip>
-          }
-          title={<span className="text-danger">{t('me.logout')}</span>}
-          onClick={() => startTransition(() => void logout())}
-          chevron={false}
-        />
+        <fieldset className="contents" disabled={pending}>
+          <Row
+            leading={
+              <IconChip tone="danger">
+                <LogOut />
+              </IconChip>
+            }
+            title={<span className="text-danger">{t('me.logout')}</span>}
+            onClick={() => {
+              if (pending) return
+              startTransition(async () => {
+                try {
+                  await logout()
+                } catch (error) {
+                  unstable_rethrow(error)
+                  toast.error(t('home.failed'))
+                }
+              })
+            }}
+            chevron={false}
+          />
+        </fieldset>
       </List>
 
       {pwOpen && <ChangePassword open onOpenChange={setPwOpen} />}

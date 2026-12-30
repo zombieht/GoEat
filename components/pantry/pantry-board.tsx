@@ -20,6 +20,7 @@ import {
   Search,
   Snowflake,
   Warehouse,
+  X,
 } from 'lucide-react'
 import { List } from '@/components/ui/list'
 import { Badge } from '@/components/ui/badge'
@@ -61,10 +62,10 @@ function ExpiryBadge({ item, today }: { item: PantryItem; today: string }) {
   const { state, days } = expiryState(item.expiresOn, today)
   if (state === 'none') return null
   if (state === 'expired')
-    return <Badge tone="danger">{t('pantry.expired')}</Badge>
+    return <Badge className="shrink-0" tone="danger">{t('pantry.expired')}</Badge>
   if (state === 'soon')
     return (
-      <Badge tone="warn">
+      <Badge className="shrink-0" tone="warn">
         {days === 0
           ? t('pantry.expiresToday')
           : t('pantry.expiresIn', { n: days! })}
@@ -290,7 +291,7 @@ export function PantryBoard({
           </div>
         </div>
       )}
-      {failed && <p role="alert">{t('home.failed')}</p>}
+      {failed && <p role="alert" className="mb-3 text-sm text-danger">{t('home.failed')}</p>}
       {items.length === 0 ? (
         <EmptyState
           icon={<Refrigerator />}
@@ -304,11 +305,23 @@ export function PantryBoard({
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary/60" />
               <Input
+                type="search"
+                aria-label={t('pantry.search')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('pantry.search')}
-                className="pl-10"
+                className="pl-10 pr-10 [&::-webkit-search-cancel-button]:hidden"
               />
+              {query && (
+                <button
+                  type="button"
+                  aria-label={t('filter.clear')}
+                  className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center text-secondary"
+                  onClick={() => setQuery('')}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
             </div>
             {addButton}
             <button

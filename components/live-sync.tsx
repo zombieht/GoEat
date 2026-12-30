@@ -16,6 +16,11 @@ export function LiveSync({
   onChange?: () => void
 }) {
   const router = useRouter()
+  const callback = useRef(onChange)
+  useEffect(() => {
+    callback.current = onChange
+  }, [onChange])
+
   const current = useRef(version)
   useEffect(() => {
     current.current = version
@@ -36,7 +41,7 @@ export function LiveSync({
       // 本机 Server Action 可能已携带最新页面，避免重复刷新。
       refresh = setTimeout(() => {
         if (current.current !== next) {
-          if (onChange) onChange()
+          if (callback.current) callback.current()
           else router.refresh()
         }
       }, 180)
@@ -102,7 +107,7 @@ export function LiveSync({
       document.removeEventListener('visibilitychange', connect)
       window.removeEventListener('online', connect)
     }
-  }, [router, view, onChange])
+  }, [router, view])
 
   useEffect(() => {
     if (!deadline) return

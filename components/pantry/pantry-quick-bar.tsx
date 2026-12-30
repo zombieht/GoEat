@@ -30,12 +30,13 @@ export function PantryQuickBar({
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<Candidate[]>([])
+  const [scanError, setScanError] = useState('')
   const [scanning, scan] = useTransition()
   const [saving, save] = useTransition()
   const selected = rows.filter((row) => row.checked).map((row) => row.item)
 
   function submit(items?: PantryInput[]) {
-    if (saving) return
+    if (saving || (!items && !text.trim())) return
     save(async () => {
       try {
         await flush()
@@ -64,6 +65,8 @@ export function PantryQuickBar({
     if (files.length > 4) return void toast.error(t('pantry.scanPick'))
     if (files.some((file) => file.size > 25 * 1024 * 1024))
       return void toast.error(t('err.imageTooLarge'))
+    setRows([])
+    setScanError('')
     scan(async () => {
       try {
         const form = new FormData()
@@ -76,10 +79,11 @@ export function PantryQuickBar({
           form.append('images', blob, file.name)
         }
         const result = await recognizePantryImages(form)
-        if (!result.ok) return void toast.error(result.error)
+        if (!result.ok) return setScanError(result.error)
+        if (!result.items.length) return setScanError(t('pantry.scanEmpty'))
         setRows(result.items.map((item) => ({ item, checked: true })))
       } catch (error) {
-        toast.error(
+        setScanError(
           error instanceof Error && error.message === 'IMAGE_TOO_LARGE'
             ? t('err.imageTooLarge')
             : t('pantry.scanFailed'),
@@ -136,6 +140,7 @@ export function PantryQuickBar({
             type="submit"
             size="sm"
             className="ml-auto rounded-full px-4"
+            disabled={!text.trim() || saving}
             loading={saving && !open}
           >
             {t('pantry.quickAdd')}
@@ -150,7 +155,10 @@ export function PantryQuickBar({
         onOpenChange={(next) => {
           if (scanning || saving) return
           setOpen(next)
-          if (!next) setRows([])
+          if (!next) {
+            setRows([])
+            setScanError('')
+          }
         }}
       >
         <DialogContent
@@ -182,6 +190,9 @@ export function PantryQuickBar({
             )}
             {t(scanning ? 'pantry.scanRunning' : 'pantry.scanPick')}
           </Button>
+          {scanError && (
+            <p role="alert" className="mt-3 text-sm text-danger">{scanError}</p>
+          )}
           {rows.length > 0 && (
             <div className="mt-4 space-y-4">
               <List>

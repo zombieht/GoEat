@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Download, RefreshCw } from 'lucide-react'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/components/i18n-provider'
 import { checkUpdate, runUpdate } from '@/lib/actions/update'
@@ -14,8 +15,9 @@ export function UpdatePanel({ current }: { current: string }) {
   const [target, setTarget] = useState('')
   const [failed, setFailed] = useState(false)
 
+  const [confirming, setConfirming] = useState(false)
   async function request(digest?: string) {
-    if (digest && !window.confirm(t('update.confirm'))) return
+    if (pending) return
     setPending(true)
     setFailed(false)
     try {
@@ -25,6 +27,7 @@ export function UpdatePanel({ current }: { current: string }) {
     } catch {
       setFailed(true)
     } finally {
+      setConfirming(false)
       setPending(false)
     }
   }
@@ -103,11 +106,21 @@ export function UpdatePanel({ current }: { current: string }) {
               <Button
                 className="w-full"
                 disabled={pending}
-                onClick={() => request(check.latest)}
+                onClick={() => setConfirming(true)}
               >
                 <Download className="h-4 w-4" />
                 {t('update.now')}
               </Button>
+              <ConfirmDialog
+                open={confirming}
+                onOpenChange={setConfirming}
+                title={t('update.now')}
+                description={t('update.confirm')}
+                confirmLabel={t('update.now')}
+                variant="primary"
+                loading={pending}
+                onConfirm={() => request(check.latest)}
+              />
             </>
           ) : (
             <p className="text-accent">{t('update.upToDate')}</p>

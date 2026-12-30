@@ -13,17 +13,20 @@ export function PinPad({
   onChange,
   onComplete,
   length = 6,
+  disabled = false,
   error,
 }: {
   value: string
   onChange: (v: string) => void
   onComplete?: (v: string) => void
   length?: number
+  disabled?: boolean
   error?: boolean
 }) {
   const t = useT()
   const press = useCallback(
     (k: string) => {
+      if (disabled) return
       if (k === 'del') {
         onChange(value.slice(0, -1))
         return
@@ -33,10 +36,11 @@ export function PinPad({
       onChange(next)
       if (next.length === length) onComplete?.(next)
     },
-    [value, length, onChange, onComplete],
+    [disabled, value, length, onChange, onComplete],
   )
 
   useEffect(() => {
+    if (disabled) return
     function onKeyDown(event: KeyboardEvent) {
       if (event.ctrlKey || event.metaKey || event.altKey) return
       const target = event.target as HTMLElement | null
@@ -59,7 +63,7 @@ export function PinPad({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [press])
+  }, [disabled, press])
 
   return (
     <div className="pin-pad flex flex-col items-center gap-7">
@@ -92,6 +96,7 @@ export function PinPad({
             <button
               key={i}
               type="button"
+              disabled={disabled}
               aria-label={k === 'del' ? t('common.backspace') : undefined}
               onClick={() => press(k)}
               className={cn(

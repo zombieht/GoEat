@@ -685,11 +685,75 @@ test('公开图册使用全屏灯箱缩放并支持键盘切换与关闭', async
   await lightbox.waitFor({ state: 'hidden' })
 })
 
+test('注册漏填口令时保留密码，补填后提交期间禁用数字键盘', async (t) => {
+  db.exec("INSERT INTO settings(key,value) VALUES('joinCode','family')")
+  t.after(() => {
+    db.exec("DELETE FROM settings WHERE key='joinCode'; DELETE FROM users WHERE name='注册测试'")
+  })
+  const page = await browser.newPage({ baseURL: url, locale: 'zh-CN', serviceWorkers: 'block' })
+  t.after(() => page.close())
+  page.setDefaultTimeout(10000)
+  let submissions = 0
+  const release = Promise.withResolvers<void>()
+  await page.route('**/login', async (route) => {
+    if (route.request().method() === 'POST') {
+      submissions++
+      await release.promise
+    }
+    await route.continue()
+  })
+  try {
+    await page.goto('/login')
+    await button(page, '注册').click()
+    await page.getByLabel('昵称').fill('注册测试')
+    for (const key of '123456') await button(page, key).click()
+    await page.getByText('注册口令不正确').waitFor()
+    assert.equal(submissions, 0)
+    const code = page.locator('#register-join-code')
+    await code.fill('family')
+    await code.press('Enter')
+    await page.locator('.pin-pad button:disabled').first().waitFor()
+    assert.equal(await page.locator('.pin-pad button:enabled').count(), 0)
+  } finally {
+    release.resolve()
+  }
+  await page.waitForURL('**/home')
+  assert.equal(submissions, 1)
+})
+
+test('令牌支持回车创建，复制失败提示手动操作，吊销需在抽屉确认', async (t) => {
+  const page = await openPage(t, '/me')
+  await page.getByRole('link', { name: '开放 API' }).click()
+  const name = page.getByRole('textbox', { name: '令牌名称' })
+  await name.fill('浏览器测试')
+  await name.press('Enter')
+  const revoke = button(page, '吊销')
+  await revoke.waitFor()
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined })
+    document.execCommand = () => false
+  })
+  await button(page, '复制').click()
+  await page.getByRole('region', { name: '消息提示' }).getByText('复制失败，请手动复制').waitFor()
+  assert.equal(await page.locator('textarea').count(), 0)
+  await revoke.click()
+  const dialog = page.getByRole('dialog', { name: '吊销' })
+  await dialog.getByText(/吊销「浏览器测试」/).waitFor()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await revoke.click()
+  await dialog.getByRole('button', { name: '吊销' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await revoke.waitFor({ state: 'hidden' })
+  await page.reload()
+  assert.equal(await revoke.count(), 0)
+})
+
 test('编辑资料保存后弹出全局 Toast 提示并支持手动关闭', async (t) => {
   const page = await openPage(t, '/me')
   await page.getByRole('button', { name: /Test/ }).first().click()
   const profile = page.getByRole('dialog', { name: '编辑资料' })
-  await profile.getByRole('button', { name: '保存' }).click()
+  await profile.getByLabel('昵称').press('Enter')
   await profile.waitFor({ state: 'hidden' })
   const region = page.getByRole('region', { name: '消息提示' })
   await region.getByText('已保存').waitFor()
@@ -703,7 +767,7 @@ test('购物清单跨饭局同步家庭常备品，仅本餐加入待购，勾�
       VALUES('shop1','2030-01-01',unixepoch(),'lunch',unixepoch(),'done'),
             ('shop2','2030-01-02',unixepoch(),'lunch',unixepoch(),'done');
     INSERT INTO dishes(id,name,instructions)
-      VALUES('shopping-dish','炒菜','食材：土豆 500 克、大蒜二十瓣、盐少许、豆瓣酱 1 勺');
+      VALUES('shopping-dish','炒菜','食材：土豆 500 克、大蒜二十瓣、盐少许、腐竹 1 根');
     INSERT INTO orders(id,meal_id,dish_id,user_id)
       VALUES('so1','shop1','shopping-dish','u'), ('so2','shop2','shopping-dish','u')`)
   const page = await openPage(t, '/meals/shop1/shopping')
@@ -719,7 +783,7 @@ test('购物清单跨饭局同步家庭常备品，仅本餐加入待购，勾�
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   )
-  await button(page, '管理 豆瓣酱').click()
+  await button(page, '管理 腐竹').click()
   await button(page, '设为家庭常备品').click()
   await progress('0 / 2')
   await other.getByText('已买 0 / 2 项').filter({ visible: true }).waitFor()
@@ -730,7 +794,7 @@ test('购物清单跨饭局同步家庭常备品，仅本餐加入待购，勾�
   await progress('1 / 3')
   await page
     .locator('[aria-busy="false"]')
-    .filter({ hasText: '豆瓣酱' })
+    .filter({ hasText: '腐竹' })
     .first()
     .waitFor()
   await page.reload()
@@ -738,7 +802,7 @@ test('购物清单跨饭局同步家庭常备品，仅本餐加入待购，勾�
   await other.reload()
   await other.getByText('已买 0 / 2 项').filter({ visible: true }).waitFor()
   await other.locator('summary:visible').filter({ hasText: '常备品' }).click()
-  await button(other, '管理 豆瓣酱').click()
+  await button(other, '管理 腐竹').click()
   await button(other, '取消家庭常备品').click()
   await progress('1 / 4')
 })
@@ -1057,8 +1121,26 @@ test('冰箱首次加载编辑框保留列表，计件可加减，其余可改�
     release.resolve()
   }
   await dialog.waitFor()
+  const quantity = dialog.locator('#pantry-qty')
+  await quantity.fill('1.2')
+  await quantity.press('End')
+  await quantity.press('.')
+  assert.equal(await quantity.inputValue(), '1.2')
+  await dialog.getByRole('button', { name: '删除' }).click()
+  const deletion = page.getByRole('dialog', { name: '删除' })
+  await deletion.getByText('从库存里删除「北豆腐」？').waitFor()
+  await deletion.getByRole('button', { name: '取消' }).click()
+  await deletion.waitFor({ state: 'hidden' })
+  assert.equal(await quantity.inputValue(), '1.2')
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
+  assert.ok(await button(page, '入库').isDisabled())
+  const search = page.getByRole('searchbox', { name: '搜索食材' })
+  await search.fill('北豆腐')
+  await row('牛奶').waitFor({ state: 'hidden' })
+  await button(page, '清空搜索').click()
+  assert.equal(await search.inputValue(), '')
+  await row('牛奶').waitFor()
   for (const [name, amount] of [
     ['北豆腐', '247 克'], ['牛奶', '250 毫升'], ['香草精', '2 滴'],
     ['鸡蛋', '3 个'], ['大白菜', '1 棵'],

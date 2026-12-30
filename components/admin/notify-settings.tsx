@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Bell, BellOff, Plus, Send, Trash2 } from 'lucide-react'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -82,6 +83,8 @@ function ChannelDialog({
   const [testing, startTesting] = useTransition()
   const [deleting, startDeleting] = useTransition()
 
+  const [confirming, setConfirming] = useState(false)
+  const busy = saving || testing || deleting
   const canSubmit = Boolean(url.trim()) || Boolean(channel?.urlConfigured)
 
   const toggleEvent = (e: NotifyEvent) =>
@@ -91,53 +94,68 @@ function ChannelDialog({
 
   const save = () =>
     startSaving(async () => {
-      const res = await saveNotifyChannel(channel?.id ?? null, {
-        name: name.trim() || t(`notify.type.${type}`),
-        type,
-        url,
-        allowPrivateNetwork,
-        enabled,
-        events,
-      })
-      if (res.ok) {
-        onClose()
-        router.refresh()
-      } else {
-        setMsg({ ok: false, text: res.error })
+      setMsg(null)
+      try {
+        const res = await saveNotifyChannel(channel?.id ?? null, {
+          name: name.trim() || t(`notify.type.${type}`),
+          type,
+          url,
+          allowPrivateNetwork,
+          enabled,
+          events,
+        })
+        if (res.ok) {
+          onClose()
+          router.refresh()
+        } else {
+          setMsg({ ok: false, text: res.error })
+        }
+      } catch {
+        setMsg({ ok: false, text: t('home.failed') })
       }
     })
 
   const test = () =>
     startTesting(async () => {
       setMsg(null)
-      const res = await testNotifyChannel({
-        id: channel?.id ?? null,
-        type,
-        url,
-        allowPrivateNetwork,
-      })
-      setMsg(
-        res.ok
-          ? { ok: true, text: t('notify.testSent') }
-          : { ok: false, text: res.error },
-      )
-      if (channel?.id && !url.trim()) router.refresh()
+      try {
+        const res = await testNotifyChannel({
+          id: channel?.id ?? null,
+          type,
+          url,
+          allowPrivateNetwork,
+        })
+        setMsg(
+          res.ok
+            ? { ok: true, text: t('notify.testSent') }
+            : { ok: false, text: res.error },
+        )
+        if (channel?.id && !url.trim()) router.refresh()
+      } catch {
+        setMsg({ ok: false, text: t('home.failed') })
+      }
     })
 
   const remove = () =>
     startDeleting(async () => {
       if (!channel) return
-      const res = await deleteNotifyChannel(channel.id)
-      if (res.ok) {
-        onClose()
-        router.refresh()
-      } else {
-        setMsg({ ok: false, text: res.error })
+      try {
+        const res = await deleteNotifyChannel(channel.id)
+        if (res.ok) {
+          onClose()
+          router.refresh()
+        } else {
+          setMsg({ ok: false, text: res.error })
+        }
+      } catch {
+        setMsg({ ok: false, text: t('home.failed') })
+      } finally {
+        setConfirming(false)
       }
     })
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent
         title={channel ? t('notify.editChannel') : t('notify.addChannel')}
         className="max-h-[90dvh] overflow-y-auto"
@@ -240,7 +258,7 @@ function ChannelDialog({
 
           {msg && (
             <p
-              role="status"
+              role={msg.ok ? 'status' : 'alert'}
               className={`text-sm ${msg.ok ? 'text-accent' : 'text-danger'}`}
             >
               {msg.text}
@@ -254,7 +272,8 @@ function ChannelDialog({
                 size="icon"
                 aria-label={t('common.delete')}
                 loading={deleting}
-                onClick={remove}
+                disabled={busy}
+                onClick={() => setConfirming(true)}
               >
                 <Trash2 className="h-4 w-4" />
               </Button>
@@ -262,7 +281,7 @@ function ChannelDialog({
             <Button
               variant="secondary"
               loading={testing}
-              disabled={!canSubmit}
+              disabled={busy || !canSubmit}
               onClick={test}
             >
               <Send className="h-4 w-4" />
@@ -271,7 +290,7 @@ function ChannelDialog({
             <Button
               className="flex-1"
               loading={saving}
-              disabled={!canSubmit}
+              disabled={busy || !canSubmit}
               onClick={save}
             >
               {t('common.save')}
@@ -279,6 +298,17 @@ function ChannelDialog({
           </div>
         </div>
       </DialogContent>
+      {channel && (
+        <ConfirmDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={t('common.delete')}
+          description={t('common.delete') + ' · ' + channel.name}
+          confirmLabel={t('common.delete')}
+          loading={deleting}
+          onConfirm={remove}
+        />
+      )}
     </Dialog>
   )
 }
@@ -297,18 +327,22 @@ export function NotifySettings({
   const [baseUrl, setBaseUrl] = useState(config.baseUrl)
   const [minutes, setMinutes] = useState(String(config.deadlineMinutes))
   const [locale, setLocale] = useState(config.locale)
-  const [msg, setMsg] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [saving, startSaving] = useTransition()
 
   const saveConfig = () =>
     startSaving(async () => {
-      setMsg('')
-      const res = await updateNotifyConfig({
-        baseUrl,
-        deadlineMinutes: Math.round(Number(minutes) || 30),
-        locale,
-      })
-      setMsg(res.ok ? t('common.saved') : res.error)
+      setMsg(null)
+      try {
+        const res = await updateNotifyConfig({
+          baseUrl,
+          deadlineMinutes: Math.round(Number(minutes) || 30),
+          locale,
+        })
+        setMsg({ ok: res.ok, text: res.ok ? t('common.saved') : res.error })
+      } catch {
+        setMsg({ ok: false, text: t('home.failed') })
+      }
     })
 
   return (
@@ -401,7 +435,14 @@ export function NotifySettings({
           <Button loading={saving} onClick={saveConfig}>
             {t('admin.saveSettings')}
           </Button>
-          {msg && <span className="text-sm text-accent">{msg}</span>}
+          {msg && (
+            <span
+              role={msg.ok ? 'status' : 'alert'}
+              className={msg.ok ? 'text-sm text-accent' : 'text-sm text-danger'}
+            >
+              {msg.text}
+            </span>
+          )}
         </div>
       </div>
 

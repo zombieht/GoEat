@@ -11,7 +11,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react'
-import { useT } from '@/components/i18n-provider'
+import { useLocale, useT } from '@/components/i18n-provider'
 
 const MIN_SCALE = 1
 const MAX_SCALE = 3
@@ -49,6 +49,8 @@ export function ImageLightbox({
   onClose: () => void
 }) {
   const t = useT()
+  const locale = useLocale()
+  const [failed, setFailed] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const pinchRef = useRef<{ distance: number; scale: number } | null>(null)
@@ -64,6 +66,7 @@ export function ImageLightbox({
   const [prevSrc, setPrevSrc] = useState(src)
   if (prevSrc !== src) {
     setPrevSrc(src)
+    setFailed(false)
     setScale(1)
   }
   useEffect(() => {
@@ -160,7 +163,7 @@ export function ImageLightbox({
     }
   }, [zoomBy])
 
-  const loading = loadedSrc !== src
+  const loading = !failed && loadedSrc !== src
   const displayTitle = title ?? alt
   const showNav = Boolean(onPrev || onNext)
 
@@ -260,19 +263,30 @@ export function ImageLightbox({
                 : `calc(min(100%, 780px) * ${scale})`,
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={src}
-            alt={alt}
-            onLoad={() => setLoadedSrc(src)}
-            onError={() => setLoadedSrc(src)}
-            onDoubleClick={toggleZoom}
-            draggable={false}
-            className={
-              'block h-auto w-full select-none rounded-xl shadow-2xl transition-[width] duration-150 ' +
-              (scale > 1.05 ? 'cursor-zoom-out' : 'cursor-zoom-in')
-            }
-          />
+          {failed ? (
+            <p
+              role="status"
+              className="py-16 text-center text-sm text-white/75"
+            >
+              {locale === 'zh'
+                ? '暂时无法加载图片，请稍后再试'
+                : 'Image unavailable. Please try again later.'}
+            </p>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={src}
+              alt={alt}
+              onLoad={() => setLoadedSrc(src)}
+              onError={() => setFailed(true)}
+              onDoubleClick={toggleZoom}
+              draggable={false}
+              className={
+                'block h-auto w-full select-none rounded-xl shadow-2xl transition-[width] duration-150 ' +
+                (scale > 1.05 ? 'cursor-zoom-out' : 'cursor-zoom-in')
+              }
+            />
+          )}
         </div>
       </div>
 

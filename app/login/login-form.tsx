@@ -1,9 +1,11 @@
 'use client'
 
+import { unstable_rethrow } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import styles from './login.module.css'
 import { ChevronRight, House, ArrowLeftRight } from 'lucide-react'
 import { Segmented } from '@/components/ui/segmented'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Avatar } from '@/components/ui/avatar'
@@ -50,14 +52,24 @@ export function LoginForm({
 
   const submit = (finalPin: string) => {
     if (pending) return
+    if (mode === 'register') {
+      if (!name.trim()) return setError(t('login.errName'))
+      if (hasJoinCode && !joinCode.trim()) return setError(t('err.badJoinCode'))
+    }
     setError('')
     startTransition(async () => {
-      const res =
-        mode === 'login'
-          ? await login({ name: selected!.name, pin: finalPin })
-          : await register({ name, pin: finalPin, joinCode })
-      if (res && !res.ok) {
-        setError(res.error)
+      try {
+        const res =
+          mode === 'login'
+            ? await login({ name: selected!.name, pin: finalPin })
+            : await register({ name, pin: finalPin, joinCode })
+        if (res && !res.ok) {
+          setError(res.error)
+          setPin('')
+        }
+      } catch (error) {
+        unstable_rethrow(error)
+        setError(t('home.failed'))
         setPin('')
       }
     })
@@ -153,6 +165,7 @@ export function LoginForm({
               </div>
               <h2 className={styles.title}>{t('login.enterPin')}</h2>
               <PinPad
+                disabled={pending}
                 value={pin}
                 onChange={setPin}
                 onComplete={submit}
@@ -166,7 +179,10 @@ export function LoginForm({
           <form
             className="w-full"
             noValidate
-            onSubmit={(e) => e.preventDefault()}
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (pin.length === 6) submit(pin)
+            }}
           >
             <div className="mb-4 w-full space-y-3">
               <div>
@@ -179,6 +195,7 @@ export function LoginForm({
                   autoCapitalize="none"
                   spellCheck={false}
                   enterKeyHint={hasJoinCode ? 'next' : 'done'}
+                  disabled={pending}
                   required
                   aria-invalid={!!error || undefined}
                   aria-describedby={error ? 'login-status' : undefined}
@@ -203,6 +220,7 @@ export function LoginForm({
                     autoCapitalize="none"
                     spellCheck={false}
                     enterKeyHint="done"
+                    disabled={pending}
                     required
                     value={joinCode}
                     onChange={(e) => {
@@ -215,18 +233,17 @@ export function LoginForm({
             </div>
             <h2 className={styles.title}>{t('login.subRegister')}</h2>
             <PinPad
+              disabled={pending}
               value={pin}
               onChange={setPin}
-              onComplete={(v) => {
-                if (!name.trim()) {
-                  setError(t('login.errName'))
-                  setPin('')
-                  return
-                }
-                submit(v)
-              }}
+              onComplete={submit}
               error={!!error}
             />
+            {pin.length === 6 && !pending && (
+              <Button className="mt-3 w-full" type="submit">
+                {t('login.register')}
+              </Button>
+            )}
           </form>
         )}
 

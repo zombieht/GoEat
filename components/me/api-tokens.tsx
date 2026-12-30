@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, Copy, KeyRound, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -11,7 +12,7 @@ import { List, Row } from '@/components/ui/list'
 import { IconChip } from '@/components/ui/icon-chip'
 import { Segmented } from '@/components/ui/segmented'
 import { useToast } from '@/components/ui/toast'
-import { useT } from '@/components/i18n-provider'
+import { useLocale, useT } from '@/components/i18n-provider'
 import { createApiToken, deleteApiToken } from '@/lib/actions/api-tokens'
 import type { ApiTokenScope } from '@/lib/api/tokens'
 
@@ -31,20 +32,44 @@ const EXPIRY_OPTIONS: Array<number | null> = [null, 7, 30, 90, 365]
 function CopyButton({ text }: { text: string }) {
   const t = useT()
   const toast = useToast()
+  const locale = useLocale()
   const [done, setDone] = useState(false)
   return (
     <Button
+      type="button"
       size="sm"
       variant="secondary"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text)
-          setDone(true)
-          toast.success(t('api.copied'))
-          setTimeout(() => setDone(false), 1500)
         } catch {
-          // 非 HTTPS 下剪贴板不可用：用户可手动长按复制
+          // 局域网 HTTP 页面可能没有 Clipboard API。
+          const field = document.createElement('textarea')
+          const previous = document.activeElement
+          try {
+            field.value = text
+            field.readOnly = true
+            field.className = 'fixed left-0 top-0 opacity-0'
+            document.body.appendChild(field)
+            field.select()
+            if (!document.execCommand('copy')) throw new Error()
+          } catch {
+            setDone(false)
+            toast.error(
+              locale === 'zh'
+                ? '复制失败，请手动复制'
+                : 'Copy failed. Please copy manually.',
+            )
+            return
+          } finally {
+            field.remove()
+            if (previous instanceof HTMLElement)
+              previous.focus({ preventScroll: true })
+          }
         }
+        setDone(true)
+        toast.success(t('api.copied'))
+        setTimeout(() => setDone(false), 1500)
       }}
     >
       {done ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -69,38 +94,66 @@ export function ApiTokens({
   const [fresh, setFresh] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [creating, startCreating] = useTransition()
-  const [, startDeleting] = useTransition()
+  const [target, setTarget] = useState<TokenRow | null>(null)
+  const [deleting, startDeleting] = useTransition()
 
   const create = () =>
     startCreating(async () => {
       setError('')
-      const res = await createApiToken(name || t('api.defaultName'), {
-        scope,
-        expiresInDays,
-      })
-      if (res.ok) {
-        setFresh(res.token)
-        setName('')
-        router.refresh()
-      } else {
-        setError(res.error)
+      try {
+        const res = await createApiToken(name || t('api.defaultName'), {
+          scope,
+          expiresInDays,
+        })
+        if (res.ok) {
+          setFresh(res.token)
+          setName('')
+          router.refresh()
+        } else {
+          setError(res.error)
+        }
+      } catch {
+        setError(t('home.failed'))
       }
     })
 
+  const revoke = () => {
+    if (!target || deleting) return
+    startDeleting(async () => {
+      try {
+        const res = await deleteApiToken(target.id)
+        if (!res.ok) return void toast.error(res.error)
+        if (fresh?.startsWith(target.prefix)) setFresh(null)
+        toast.success(t('api.revoked'))
+        router.refresh()
+      } catch {
+        toast.error(t('home.failed'))
+      } finally {
+        setTarget(null)
+      }
+    })
+  }
   const example = `curl -H "Authorization: Bearer ${fresh ?? 'ge_…'}" ${origin}/api/v1/dishes`
 
   return (
     <div className="space-y-5">
-      <div className="mf-raised space-y-3 p-4">
+      <form
+        className="mf-raised space-y-3 p-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!creating && !deleting) create()
+        }}
+      >
         <div className="flex gap-2">
           <Input
+            className="min-w-0 flex-1"
             value={name}
             maxLength={30}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('api.namePh')}
             aria-label={t('api.name')}
           />
-          <Button loading={creating} onClick={create}>
+          <Button loading={creating} disabled={deleting} type="submit">
             {t('api.create')}
           </Button>
         </div>
@@ -142,7 +195,11 @@ export function ApiTokens({
           </div>
         </div>
 
-        {error && <p className="text-sm text-danger">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
         {fresh && (
           <div className="space-y-2 rounded-2xl bg-tint p-3">
             <p className="text-sm font-semibold text-accent">
@@ -154,8 +211,18 @@ export function ApiTokens({
             <CopyButton text={fresh} />
           </div>
         )}
-      </div>
-
+      </form>
+      {target && (
+        <ConfirmDialog
+          open
+          onOpenChange={() => setTarget(null)}
+          title={t('api.revoke')}
+          description={t('api.revokeConfirm', { name: target.name })}
+          confirmLabel={t('api.revoke')}
+          loading={deleting}
+          onConfirm={revoke}
+        />
+      )}
       {tokens.length > 0 && (
         <List>
           {tokens.map((tk) => (
@@ -172,12 +239,12 @@ export function ApiTokens({
                   <span>{tk.name}</span>
                   <Badge tone={tk.scope === 'read' ? 'neutral' : 'accent'}>
                     {t(
-                      tk.scope === 'read'
-                        ? 'api.scopeRead'
-                        : 'api.scopeWrite',
+                      tk.scope === 'read' ? 'api.scopeRead' : 'api.scopeWrite',
                     )}
                   </Badge>
-                  {tk.expired && <Badge tone="danger">{t('api.expired')}</Badge>}
+                  {tk.expired && (
+                    <Badge tone="danger">{t('api.expired')}</Badge>
+                  )}
                 </span>
               }
               subtitle={[
@@ -195,14 +262,8 @@ export function ApiTokens({
                 <button
                   type="button"
                   aria-label={t('api.revoke')}
-                  onClick={() => {
-                    if (confirm(t('api.revokeConfirm', { name: tk.name })))
-                      startDeleting(async () => {
-                        await deleteApiToken(tk.id)
-                        toast.success(t('api.revoked'))
-                        router.refresh()
-                      })
-                  }}
+                  disabled={creating || deleting}
+                  onClick={() => setTarget(tk)}
                   className="flex h-9 w-9 items-center justify-center rounded-full text-danger active:bg-danger/10"
                 >
                   <Trash2 className="h-4 w-4" />

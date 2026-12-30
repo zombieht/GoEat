@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -77,6 +78,7 @@ export function MembersManager({
   const [pending, startTransition] = useTransition()
   const [target, setTarget] = useState<Member | null>(null)
 
+  const [removal, setRemoval] = useState<Member | null>(null)
   const run = (action: () => Promise<ActionResult>, success: string) =>
     startTransition(async () => {
       try {
@@ -85,6 +87,7 @@ export function MembersManager({
           toast.error(result.error)
           return
         }
+        setRemoval(null)
         setTarget(null)
         toast.success(success)
         router.refresh()
@@ -110,7 +113,11 @@ export function MembersManager({
             title={
               <span className="flex items-center gap-2">
                 <span className="truncate">{m.name}</span>
-                {m.isAdmin && <Badge tone="accent">{t('me.admin')}</Badge>}
+                {m.isAdmin && (
+                  <Badge className="shrink-0" tone="accent">
+                    {t('me.admin')}
+                  </Badge>
+                )}
                 {m.id === meId && (
                   <span className="text-xs font-normal text-secondary">
                     {t('members.me')}
@@ -148,16 +155,7 @@ export function MembersManager({
                     name={m.name}
                     disabled={pending}
                     danger
-                    onClick={() => {
-                      if (
-                        confirm(t('members.removeConfirm', { name: m.name }))
-                      ) {
-                        run(
-                          () => removeMember(m.id),
-                          t('members.removed', { name: m.name }),
-                        )
-                      }
-                    }}
+                    onClick={() => setRemoval(m)}
                   />
                 </span>
               )
@@ -165,6 +163,22 @@ export function MembersManager({
           />
         ))}
       </List>
+      {removal && (
+        <ConfirmDialog
+          open
+          onOpenChange={() => setRemoval(null)}
+          title={t('members.remove')}
+          description={t('members.removeConfirm', { name: removal.name })}
+          confirmLabel={t('members.remove')}
+          loading={pending}
+          onConfirm={() =>
+            run(
+              () => removeMember(removal.id),
+              t('members.removed', { name: removal.name }),
+            )
+          }
+        />
+      )}
       <Dialog
         open={!!target}
         onOpenChange={(open) => {

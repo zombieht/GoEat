@@ -20,30 +20,34 @@ export function FamilySettings({
   registrationOpen: boolean
   joinCode: string
 }) {
-  const [shoppingEnabled,setShoppingEnabled] = useState(initShopping)
+  const [shoppingEnabled, setShoppingEnabled] = useState(initShopping)
   const [familyName, setFamilyName] = useState(initName)
   const [registrationOpen, setRegistrationOpen] = useState(initOpen)
   const [joinCode, setJoinCode] = useState(initCode)
-  const [msg, setMsg] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [pending, startTransition] = useTransition()
   const t = useT()
   const toast = useToast()
 
   const save = () => {
-    setMsg('')
+    setMsg(null)
     startTransition(async () => {
-      const res = await updateFamilySettings({
-        familyName,
-        shoppingEnabled,
-        registrationOpen,
-        joinCode,
-      })
-      if (res.ok) {
-        setMsg(t('common.saved'))
-        toast.success(t('common.saved'))
-      } else {
-        setMsg(res.error)
-        toast.error(res.error)
+      try {
+        const res = await updateFamilySettings({
+          familyName,
+          shoppingEnabled,
+          registrationOpen,
+          joinCode,
+        })
+        if (res.ok) {
+          setMsg({ ok: true, text: t('common.saved') })
+          toast.success(t('common.saved'))
+        } else {
+          setMsg({ ok: false, text: res.error })
+          toast.error(res.error)
+        }
+      } catch {
+        setMsg({ ok: false, text: t('home.failed') })
       }
     })
   }
@@ -66,7 +70,11 @@ export function FamilySettings({
             {t('admin.allowRegDesc')}
           </p>
         </div>
-        <Switch checked={registrationOpen} onChange={setRegistrationOpen} />
+        <Switch
+          label={t('admin.allowReg')}
+          checked={registrationOpen}
+          onChange={setRegistrationOpen}
+        />
       </div>
 
       <div>
@@ -83,13 +91,24 @@ export function FamilySettings({
           <p className="text-[15px] text-ink">{t('shopping.title')}</p>
           <p className="text-xs text-secondary">{t('shopping.description')}</p>
         </div>
-        <Switch label={t('shopping.title')} checked={shoppingEnabled} onChange={setShoppingEnabled} />
+        <Switch
+          label={t('shopping.title')}
+          checked={shoppingEnabled}
+          onChange={setShoppingEnabled}
+        />
       </div>
       <div className="flex items-center gap-3">
         <Button loading={pending} onClick={save}>
           {t('admin.saveSettings')}
         </Button>
-        {msg && <span className="text-sm text-accent">{msg}</span>}
+        {msg && (
+          <span
+            role={msg.ok ? 'status' : 'alert'}
+            className={msg.ok ? 'text-sm text-accent' : 'text-sm text-danger'}
+          >
+            {msg.text}
+          </span>
+        )}
       </div>
     </div>
   )

@@ -97,19 +97,24 @@ export function EditProfile({
   }
 
   const submit = () => {
+    if (pending) return
     setError('')
     if (!name.trim()) return setError(t('err.nameRequired'))
     const form = new FormData()
     form.set('name', name)
     if (blob) form.set('avatar', blob, 'avatar.jpg')
     startTransition(async () => {
-      const res = await updateProfile(form)
-      if (res.ok) {
-        resetDraft()
-        setOpen(false)
-        toast.success(t('common.saved'))
-        router.refresh()
-      } else setError(res.error)
+      try {
+        const res = await updateProfile(form)
+        if (res.ok) {
+          resetDraft()
+          setOpen(false)
+          toast.success(t('common.saved'))
+          router.refresh()
+        } else setError(res.error)
+      } catch {
+        setError(t('err.saveFailed'))
+      }
     })
   }
 
@@ -118,16 +123,24 @@ export function EditProfile({
       <Dialog
         open={open}
         onOpenChange={(o) => {
+          if (pending) return
           setOpen(o)
           resetDraft()
         }}
       >
         <DialogTrigger asChild>{children}</DialogTrigger>
         <DialogContent title={t('profile.title')}>
-          <div className="flex flex-col items-center gap-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              submit()
+            }}
+            className="flex flex-col items-center gap-4"
+          >
             {/* 头像（点击更换） */}
             <button
               type="button"
+              disabled={pending}
               onClick={() => fileRef.current?.click()}
               className="relative h-24 w-24"
             >
@@ -157,6 +170,7 @@ export function EditProfile({
             <div className="w-full">
               <Label htmlFor="profile-name">{t('login.nickname')}</Label>
               <Input
+                disabled={pending}
                 id="profile-name"
                 value={name}
                 maxLength={12}
@@ -164,18 +178,24 @@ export function EditProfile({
               />
             </div>
 
-            {error && <p className="text-sm text-danger">{error}</p>}
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            )}
 
             <Button
               className="w-full"
               size="lg"
               loading={pending}
-              onClick={submit}
+              type="submit"
             >
               {t('common.save')}
             </Button>
-            <DialogClose className="sr-only">{t('common.cancel')}</DialogClose>
-          </div>
+            <DialogClose disabled={pending} type="button" className="sr-only">
+              {t('common.cancel')}
+            </DialogClose>
+          </form>
         </DialogContent>
       </Dialog>
 

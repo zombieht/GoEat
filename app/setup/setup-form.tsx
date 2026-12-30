@@ -1,5 +1,6 @@
 'use client'
 
+import { unstable_rethrow } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -25,11 +26,18 @@ export function SetupForm() {
   }
 
   const submit = (finalPin: string) => {
+    if (pending) return
     setError('')
     startTransition(async () => {
-      const res = await setupAdmin({ familyName, name, pin: finalPin })
-      if (res && !res.ok) {
-        setError(res.error)
+      try {
+        const res = await setupAdmin({ familyName, name, pin: finalPin })
+        if (res && !res.ok) {
+          setError(res.error)
+          setPin('')
+        }
+      } catch (error) {
+        unstable_rethrow(error)
+        setError(t('home.failed'))
         setPin('')
       }
     })
@@ -103,6 +111,7 @@ export function SetupForm() {
       ) : (
         <>
           <PinPad
+            disabled={pending}
             value={pin}
             onChange={setPin}
             onComplete={submit}
@@ -110,6 +119,7 @@ export function SetupForm() {
           />
           <button
             type="button"
+            disabled={pending}
             className="mt-5 text-sm text-secondary"
             onClick={() => {
               setStep('info')

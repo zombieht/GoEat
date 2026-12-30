@@ -32,7 +32,7 @@ const RecipeTile = memo(function RecipeTile({
   select: (index: number) => void
 }) {
   return (
-    <button className="text-left" onClick={() => select(index)}>
+    <button type="button" className="text-left" onClick={() => select(index)}>
       <Image
         src={
           process.env.NODE_ENV === 'production'
@@ -61,13 +61,15 @@ export function Gallery({ entries }: { entries: Entry[] }) {
   const recipe = filtered[index]
   return (
     <main className="mx-auto max-w-6xl px-5 py-6">
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex items-center justify-between gap-2">
         <Link href="/" className="flex items-center font-semibold text-accent">
           <ChevronLeft />
           {zh ? '家庭厨房' : 'Kitchen'}
         </Link>
         <h1 className="text-xl font-bold">{zh ? '图解菜谱' : 'Recipe book'}</h1>
         <a
+          target="_blank"
+          rel="noopener noreferrer"
           href="https://king-jingxiang.github.io/HowToCook/"
           className="text-sm text-secondary"
         >
