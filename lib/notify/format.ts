@@ -17,7 +17,7 @@ export type NotifyMeal = {
   minutesLeft?: number
 }
 
-export type NotifyDish = { name: string; total: 1; people: string[] }
+export type NotifyDish = { name: string; total: 1; people: string[]; labels?: string[] }
 
 export type NotifyContext = {
   locale: NotifyLocale
@@ -45,7 +45,8 @@ function mealName(ctx: NotifyContext): string {
 
 function dishLines(ctx: NotifyContext): string[] {
   return ctx.dishes.map((d) => {
-    const who = d.people.length ? `（${d.people.join(ctx.locale === 'zh' ? '、' : ', ')}）` : ''
+    const people = d.labels ?? d.people
+    const who = people.length ? `（${people.join(ctx.locale === 'zh' ? '、' : ', ')}）` : ''
     return `· ${d.name}${who}`
   })
 }
@@ -155,7 +156,7 @@ export function buildRequest(
         family: ctx.familyName,
         meal: ctx.meal,
         cook: ctx.cookName,
-        dishes: ctx.dishes,
+        dishes: ctx.dishes.map(({ name, total, people }) => ({ name, total, people })),
       }
   }
   return { url, body: JSON.stringify(body), headers }

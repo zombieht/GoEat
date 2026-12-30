@@ -3,7 +3,7 @@
 import { useOptimistic, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import {
   fmtQuantity,
   PANTRY_LOCATIONS,
@@ -293,13 +293,15 @@ async function copyText(text: string) {
 }
 
 function prepareSync({
-  checkKeys,
+  version,
+  mode,
   drafts,
   limit,
 }: NonNullable<Awaited<ReturnType<typeof prepareShoppingShortcuts>>>) {
   let count = 0
   return {
-    checkKeys,
+    version,
+    mode,
     limit,
     drafts: drafts.map((draft) => {
       const parsed = normalizePantryInput(draft)
@@ -329,10 +331,15 @@ function ShoppingShortcuts({
   const selected = sync?.drafts.filter((draft) => draft.selected) ?? []
   const buyAll = rows.some((row) => row.state !== 'checked')
 
-  function prepare(action: 'copy' | 'stock') {
+  const hasChecked = rows.some((row) => row.state === 'checked' && !row.synced)
+
+  function prepare(action: 'copy' | 'all' | 'checked') {
     startLoad(async () => {
       try {
-        const data = await prepareShoppingShortcuts(mealId)
+        const data = await prepareShoppingShortcuts(
+          mealId,
+          action === 'checked' ? 'checked' : 'all',
+        )
         if (!data) {
           toast.error(t('shopping.saveFailed'))
         } else if (action === 'copy') {
@@ -354,20 +361,23 @@ function ShoppingShortcuts({
 
   function save(onlyCheck: boolean) {
     if (!sync || saving) return
-    const { checkKeys } = sync
+    const { mode, version } = sync
     const items = onlyCheck
       ? []
-      : selected.map(({ name, quantity, unit, location }) => ({
-          name,
-          quantity,
-          unit,
-          location,
-        }))
+      : selected.map(({ key, location }) => ({ key, location }))
     startSave(async () => {
       try {
-        const result = await syncShoppingToPantry(mealId, { checkKeys, items })
+        const result = await syncShoppingToPantry(mealId, {
+          mode,
+          version,
+          items,
+        })
         if (!result.ok) {
-          toast.error(t('shopping.saveFailed'))
+          if (result.error === 'shopping.stale') {
+            setSync(null)
+            router.refresh()
+            toast.error(t('shopping.stale'))
+          } else toast.error(t('shopping.saveFailed'))
           return
         }
         setSync(null)
@@ -409,22 +419,33 @@ function ShoppingShortcuts({
           />
         </DialogContent>
       </Dialog>
+      {hasChecked && (
+        <Button
+          variant="secondary"
+          className="grow px-3"
+          disabled={pending || loading || saving}
+          onClick={() => prepare('checked')}
+        >
+          <Refrigerator size={18} />
+          {t('shopping.syncChecked')}
+        </Button>
+      )}
+      {buyAll && (
+        <Button
+          className="grow px-3"
+          disabled={pending || loading || saving}
+          onClick={() => prepare('all')}
+        >
+          <CheckCheck size={18} />
+          {t('shopping.buyAll')}
+        </Button>
+      )}
       <Dialog
         open={!!sync}
         onOpenChange={(open) => {
-          if (open) prepare('stock')
-          else if (!saving) setSync(null)
+          if (!open && !saving) setSync(null)
         }}
       >
-        <DialogTrigger asChild>
-          <Button
-            className="grow px-3"
-            disabled={pending || loading || saving || !rows.length}
-          >
-            {buyAll ? <CheckCheck size={18} /> : <Refrigerator size={18} />}
-            {buyAll ? t('shopping.buyAll') : t('shopping.syncChecked')}
-          </Button>
-        </DialogTrigger>
         {sync && (
           <DialogContent
             title={t('shopping.syncTitle')}
@@ -435,7 +456,9 @@ function ShoppingShortcuts({
               id="shopping-sync-desc"
               className="mb-3 text-sm leading-5 text-secondary"
             >
-              {t('shopping.syncDesc')}
+              {sync.mode === 'all'
+                ? t('shopping.allHint')
+                : t('shopping.syncDesc')}
               {sync.drafts.length > sync.limit &&
                 ` (${selected.length}/${sync.limit})`}
             </p>
@@ -508,7 +531,7 @@ function ShoppingShortcuts({
             >
               {t('shopping.syncConfirm', { n: selected.length })}
             </Button>
-            {sync.checkKeys.length > 0 && (
+            {sync.mode === 'all' && (
               <Button
                 className="mt-2 shrink-0"
                 variant="secondary"

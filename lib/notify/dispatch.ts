@@ -6,7 +6,7 @@ import { db } from '@/lib/db/client'
 import { notifyChannels, type NotifyChannel } from '@/lib/db/schema'
 import { getMealDetail } from '@/lib/meals'
 import { createPinnedLookup } from '@/lib/net/pinned-lookup'
-import { groupOrders } from '@/lib/order-groups'
+import { groupOrders, orderLabel } from '@/lib/order-groups'
 import { getSettings } from '@/lib/settings'
 import { fmtTime, nowSec } from '@/lib/time'
 import { resolveChannelUrl, validateChannelEndpoint } from './credentials'
@@ -32,7 +32,7 @@ function mealLink(baseUrl: string, mealId: string): string | null {
 }
 
 /** 组装一顿饭的推送上下文（含按菜聚合的点菜情况） */
-export function mealContext(mealId: string): NotifyContext | null {
+export function mealContext(mealId: string, includeNotes = false): NotifyContext | null {
   const detail = getMealDetail(mealId)
   if (!detail) return null
   const { meal, cook, orders } = detail
@@ -54,6 +54,9 @@ export function mealContext(mealId: string): NotifyContext | null {
       name: dish.dishName,
       total: 1,
       people: people.map((p) => p.userName),
+      ...(includeNotes && people.some((p) => p.note)
+        ? { labels: people.map(orderLabel) }
+        : {}),
     })),
     cookName: cook?.name ?? null,
     link: mealLink(cfg.baseUrl, meal.id),
@@ -185,7 +188,7 @@ export async function notifyMeal(
     .all()
     .filter((c) => c.events.includes(event))
   if (channels.length === 0) return
-  const ctx = mealContext(mealId)
+  const ctx = mealContext(mealId, event === 'cooking')
   if (!ctx) return
   // 点菜结束但没人点：不打扰（自动饭局没人用时会很吵）
   if (event === 'cooking' && ctx.dishes.length === 0) return

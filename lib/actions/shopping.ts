@@ -1,5 +1,11 @@
 'use server'
 import { getLocale, getT } from '@/lib/i18n/server'
+import { db } from '@/lib/db/client'
+import { shoppingItems } from '@/lib/db/schema'
+import { and, eq, inArray } from 'drizzle-orm'
+import { todayLocal } from '@/lib/time'
+import { getSettings } from '@/lib/settings'
+import { pageRevision } from '@/lib/sync-server'
 import { z } from 'zod'
 import { PANTRY_LOCATIONS } from '@/lib/pantry'
 import {
@@ -14,6 +20,7 @@ import { requireUser } from '@/lib/auth/user'
 import {
   applyShoppingChange,
   getMealShopping,
+  purchaseKey,
   type ShoppingCommand,
 } from '@/lib/services/shopping'
 
@@ -26,18 +33,39 @@ export async function changeShopping(mealId: string, input: ShoppingCommand) {
 }
 
 const syncInput = z.object({
-  checkKeys: z.array(z.string().min(1).max(150)),
+  version: z.string().min(1),
+  mode: z.enum(['all', 'checked']),
   items: z
     .array(
       z.object({
-        name: z.string().trim().min(1).max(30),
-        quantity: z.number().min(0).max(99_999).nullable(),
-        unit: z.string().max(10).nullable(),
+        key: z.string().min(1).max(150),
         location: z.enum(PANTRY_LOCATIONS),
       }),
     )
     .max(MAX_SYNC_ITEMS),
 })
+
+function shoppingPreview(mealId: string, mode: 'all' | 'checked') {
+  const result = getMealShopping(mealId)
+  if (!result.ok) return null
+  const rows = result.value.items.filter(isShoppingCandidate)
+  const candidates = rows.filter(
+    (row) => !row.synced && (mode === 'all' || row.state === 'checked'),
+  )
+  return {
+    version:
+      pageRevision('shopping') + ':' + todayLocal(getSettings().timezone),
+    mode,
+    rows,
+    checkKeys:
+      mode === 'all'
+        ? candidates
+            .filter((row) => row.state !== 'checked')
+            .map((row) => row.key)
+        : [],
+    drafts: candidates.map(shoppingRowToPantryDraft),
+  }
+}
 
 export async function syncShoppingToPantry(
   mealId: string,
@@ -52,10 +80,64 @@ export async function syncShoppingToPantry(
 
   let result
   try {
-    result = completeShoppingAndSyncPantry(mealId, user.id, {
-      checkKeys: parsed.data.checkKeys,
-      pantryItems: parsed.data.items,
-    })
+    // 获得写锁后重新生成草稿，数量和单位只取服务端数据。
+    result = db.transaction(
+      (tx) => {
+        const { version, mode, items } = parsed.data
+        const current = shoppingPreview(mealId, mode)
+        if (!current || current.version !== version || !current.drafts.length)
+          return null
+        const drafts = new Map(current.drafts.map((row) => [row.key, row]))
+        const keys = items.map((item) => item.key)
+        if (
+          new Set(keys).size !== keys.length ||
+          keys.some((key) => !drafts.has(key))
+        )
+          return null
+        if (mode === 'checked' && !items.length) return null
+        const saved = completeShoppingAndSyncPantry(mealId, user.id, {
+          checkKeys: current.checkKeys,
+          pantryItems: items.map(({ key, location }) => ({
+            ...drafts.get(key)!,
+            location,
+          })),
+        })
+        // 旧版菜谱项的键包含入库前的缺口，写入时转成与库存无关的键。
+        for (const row of current.rows) {
+          if (!keys.includes(row.key) || row.key.startsWith('manual:')) continue
+          const stable = purchaseKey(row)
+          if (stable !== row.key) {
+            tx.update(shoppingItems)
+              .set({ key: stable })
+              .where(
+                and(
+                  eq(shoppingItems.mealId, mealId),
+                  eq(shoppingItems.key, row.key),
+                ),
+              )
+              .run()
+            keys[keys.indexOf(row.key)] = stable
+          }
+        }
+        if (keys.length) {
+          const marked = tx
+            .update(shoppingItems)
+            .set({ state: 'synced' })
+            .where(
+              and(
+                eq(shoppingItems.mealId, mealId),
+                inArray(shoppingItems.key, keys),
+                eq(shoppingItems.state, 'checked'),
+              ),
+            )
+            .run()
+          if (marked.changes !== keys.length) throw Error('shopping.saveFailed')
+        }
+        return saved
+      },
+      { behavior: 'immediate' },
+    )
+    if (!result) return { ok: false, error: 'shopping.stale' }
   } catch {
     return { ok: false, error: 'shopping.saveFailed' }
   }
@@ -65,22 +147,23 @@ export async function syncShoppingToPantry(
   return { ok: true, ...result }
 }
 
-export async function prepareShoppingShortcuts(mealId: string) {
+export async function prepareShoppingShortcuts(
+  mealId: string,
+  mode: 'all' | 'checked' = 'all',
+) {
   await requireUser()
   if (typeof mealId !== 'string' || !mealId) return null
-  const result = getMealShopping(mealId)
-  if (!result.ok) return null
+  const snapshot = db.transaction(() => shoppingPreview(mealId, mode))
+  if (!snapshot) return null
+  const { rows, ...preview } = snapshot
   const t = await getT()
-  const rows = result.value.items.filter(isShoppingCandidate)
-  const unchecked = rows.filter((row) => row.state !== 'checked')
   return {
+    ...preview,
     text: formatShoppingCopyText(
       rows,
       t('shopping.copyHeader'),
       (await getLocale()) === 'zh',
     ),
-    checkKeys: unchecked.map((row) => row.key),
-    drafts: (unchecked.length ? unchecked : rows).map(shoppingRowToPantryDraft),
     limit: MAX_SYNC_ITEMS,
   }
 }

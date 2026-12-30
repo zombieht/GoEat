@@ -68,7 +68,7 @@ export function shoppingSection(row: {
 }) {
   if (row.state === 'hidden') return 'hidden'
   if (row.key.startsWith('manual:')) return 'manual'
-  if (row.need === 0) return 'stocked'
+  if (row.need === 0 && row.state === 'auto') return 'stocked'
   if (row.staple && !row.shortage && row.state === 'auto') return 'staples'
   return aromatics.has(row.name) ? 'aromatics' : 'food'
 }

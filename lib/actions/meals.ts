@@ -11,6 +11,7 @@ import {
   addOrdersFor,
   createMealFor,
   updateMealFor,
+  updateOrderNote,
   type CreateMealInput,
 } from '@/lib/services/meals'
 
@@ -101,4 +102,9 @@ export async function addOrders(
   if (!res.ok) return { ok: false, error: t(`err.${res.code}`) }
   revalidateMeal(mealId)
   return { ok: true }
+}
+
+export async function saveOrderNote(mealId: string, dishId: string, note: string) {
+  const me = await getCurrentUser()
+  return !!me && updateOrderNote(me.id, mealId, dishId, note)
 }

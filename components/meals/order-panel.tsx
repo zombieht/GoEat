@@ -13,6 +13,7 @@ import {
 } from './order-picker'
 import { OrderedDishes, type OrderedDish } from './ordered-dishes'
 import { StatusAction } from './meal-controls'
+import { saveOrderNote } from '@/lib/actions/meals'
 import { newerOrders } from '@/lib/order-batch'
 import type { OrderSummary } from '@/lib/order-summary'
 import type { Catalog } from '@/lib/catalog-page'
@@ -156,6 +157,16 @@ export function OrderPanel({
         mine={effectiveMine}
         canRemoveAll={canRemoveAll}
         dishVersion={dishVersion}
+        onNote={
+          orderingOpen
+            ? async (dishId, note) => {
+                if (!(await flushOrders())) return false
+                const saved = await saveOrderNote(mealId, dishId, note)
+                await sync()
+                return saved
+              }
+            : undefined
+        }
         onRemove={
           orderingOpen && activeDishes
             ? (id, scope) =>

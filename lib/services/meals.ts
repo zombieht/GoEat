@@ -72,6 +72,29 @@ function orderingGuard(meal: Meal | undefined): string | null {
   return null
 }
 
+/** 在同一个写事务内检查截止时间和订单归属，不为已取消的订单补建记录。 */
+export function updateOrderNote(
+  userId: string,
+  mealId: string,
+  dishId: string,
+  note: string,
+) {
+  if (typeof mealId !== 'string' || typeof dishId !== 'string' ||
+      typeof note !== 'string' || note.length > 50) return false
+  const value = note.replace(/\s+/g, ' ').trim()
+  return db.transaction((tx) => {
+    if (orderingGuard(getMeal(mealId))) return false
+    return tx.update(orders)
+      .set({ note: value || null })
+      .where(and(
+        eq(orders.mealId, mealId),
+        eq(orders.dishId, dishId),
+        eq(orders.userId, userId),
+      ))
+      .run().changes === 1
+  }, { behavior: 'immediate' })
+}
+
 /** 按提交顺序处理同一批次的增删，权限与菜品有效性只查询一次。 */
 export function applyOrderChanges(
   user: User,

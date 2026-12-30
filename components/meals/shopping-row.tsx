@@ -17,6 +17,7 @@ import {
 } from '@/lib/shopping-rules'
 
 export type Row = ReturnType<typeof shoppingList>['rows'][number] & {
+  synced?: boolean
   state: ShoppingState
 }
 export type Change = Parameters<typeof changeShopping>[1]
@@ -40,10 +41,12 @@ export function ShoppingRow({
   const hint = purchaseHint(name, item.need, item.unit, zh)
   const exact =
     displayNeed === null ? displayUnit : displayNeed + ' ' + displayUnit
-  const amount = stocked
-    ? item.displayAmount + ' ' + displayUnit
-    : hint || exact
+  const amount =
+    stocked || item.need === 0
+      ? item.displayAmount + ' ' + displayUnit
+      : hint || exact
   const details = [
+    item.synced && done && t('shopping.synced'),
     !stocked &&
       item.displayAmount !== displayNeed &&
       t('shopping.row.total', {
@@ -53,9 +56,7 @@ export function ShoppingRow({
     item.sources.join(' · '),
     item.stock.length > 0 &&
       t('shopping.row.stock', {
-        stock: item.stock
-          .map((q) => q || t('shopping.row.listed'))
-          .join(' + '),
+        stock: item.stock.map((q) => q || t('shopping.row.listed')).join(' + '),
       }),
     item.shortage && !item.stock.length && t('shopping.row.shortage'),
     item.uncertain && t('shopping.row.verify'),
@@ -94,7 +95,11 @@ export function ShoppingRow({
           onClick={() =>
             run({
               key,
-              action: done ? (manual || staple ? 'open' : 'auto') : 'checked',
+              action: done
+                ? manual || staple || item.synced
+                  ? 'open'
+                  : 'auto'
+                : 'checked',
             })
           }
         >

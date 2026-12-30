@@ -290,3 +290,36 @@ test('SSE 按用户和进程限流，取消和断开只释放一次名额', asyn
   requests[1].abort()
   assert.equal((await connect()).status, 200)
 })
+
+test('点菜备注按成员保留，截止、取消、超长和修改他人订单均被拒绝', async () => {
+  const { updateOrderNote } = await import('../lib/services/meals')
+  const { getOrderSnapshot } = await import('../lib/meals')
+  const { mealContext } = await import('../lib/notify/dispatch')
+  const { saveOrderNote } = await import('../lib/actions/meals')
+  db.insert(meals).values({
+    id: 'notes', date: '2030-01-01', mealType: 'lunch',
+    diningTime: nowSec() + 3600, orderDeadline: nowSec() + 600,
+  }).run()
+  db.insert(dishes).values({ id: 'fish', name: '鱼' }).run()
+  db.insert(users).values({ id: 'second', name: '家人', passwordHash: '-' }).run()
+  const order = { mealId: 'notes', dishId: 'fish' }
+  db.insert(orders).values({ ...order, userId: 'second', note: '少油' }).run()
+  const save = (note: string) => saveOrderNote('notes', 'fish', note)
+  assert.equal(await save('少辣'), false)
+  db.insert(orders).values({ ...order, userId: user.id }).run()
+  assert.equal(await save('  少辣  '), true)
+  assert.equal(await save('辣'.repeat(51)), false)
+  const { buildMessage } = await import('../lib/notify/format')
+  const context = mealContext('notes', true)
+  assert.ok(context)
+  assert.match(buildMessage('cooking', context).text, /测试（少辣）/)
+  assert.deepEqual(new Set(context.dishes[0].labels),
+    new Set(['测试（少辣）', '家人（少油）']))
+  assert.ok(getOrderSnapshot('notes')?.orders.some((o) => o.note === '少辣'))
+  assert.equal(await save('  '), true)
+  assert.equal(getOrderSnapshot('notes')?.orders.find((o) => o.userId === user.id)?.note, null)
+  db.update(meals).set({ orderDeadline: nowSec() }).run()
+  assert.equal(await save('已截止'), false)
+  db.update(meals).set({ status: 'cancelled', orderDeadline: nowSec() + 60 }).run()
+  assert.equal(updateOrderNote(user.id, 'notes', 'fish', '取消'), false)
+})

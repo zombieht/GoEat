@@ -41,6 +41,7 @@ export function getMeal(id: string): Meal | undefined {
 }
 
 const summaryColumns = {
+  note: orders.note,
   userId: users.id,
   userName: users.name,
   dishId: dishes.id,
@@ -86,7 +87,6 @@ export function getMealDetail(id: string): MealDetail | null {
     .select({
       ...summaryColumns,
       id: orders.id,
-      note: orders.note,
       quantity: orders.quantity,
       userAvatar: users.avatarPath,
       dishRecipeCard: dishes.recipeCard,

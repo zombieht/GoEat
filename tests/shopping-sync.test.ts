@@ -310,12 +310,12 @@ test('快捷操作读取最新候选，拒绝无效入参并在成功后刷新�
   assert.ok(data)
   assert.equal(data.text, '清单\n- 牛奶 2 盒')
   assert.deepEqual(data.checkKeys, ['manual:a'])
-  assert.equal(data.drafts.length, 1)
+  assert.equal(data.drafts.length, 2)
   assert.equal(
     (
       await syncShoppingToPantry('m', {
-        checkKeys: data.checkKeys,
-        items: [stock('牛奶', -1, '盒')],
+        ...data,
+        items: [{ key: 'manual:missing', location: 'fridge' }],
       })
     ).ok,
     false,
@@ -323,13 +323,72 @@ test('快捷操作读取最新候选，拒绝无效入参并在成功后刷新�
   assert.deepEqual(paths, [])
   assert.deepEqual(
     await syncShoppingToPantry('m', {
-      checkKeys: data.checkKeys,
-      items: data.drafts,
+      ...data,
+      items: data.drafts.filter((d) => d.key === 'manual:a'),
     }),
     { ok: true, checked: 1, synced: 1 },
   )
   assert.deepEqual(paths, ['/meals/m/shopping', '/pantry', '/home'])
-  const bought = await prepareShoppingShortcuts('m')
+  const bought = await prepareShoppingShortcuts('m', 'checked')
   assert.equal(bought?.text, '')
-  assert.equal(bought?.drafts.length, 2)
+  assert.deepEqual(bought?.drafts.map((d) => d.key), ['manual:b'])
+})
+
+test('两人分批入库时拒绝旧预览和重复行，已入库项重新勾选不会重复累加', async () => {
+  const { prepareShoppingShortcuts, syncShoppingToPantry, changeShopping } =
+    await import('../lib/actions/shopping')
+  db.insert(shoppingItems).values([
+    { mealId: 'm', key: 'manual:a', label: '牛奶 2 盒', state: 'checked' },
+    { mealId: 'm', key: 'manual:b', label: '鸡蛋 3 个' },
+  ]).run()
+  const preview = await prepareShoppingShortcuts('m', 'checked')
+  assert.ok(preview)
+  assert.deepEqual(preview.drafts.map((d) => d.key), ['manual:a'])
+  const submit = () => syncShoppingToPantry('m', { ...preview, items: preview.drafts })
+  assert.equal((await syncShoppingToPantry('m', {
+    ...preview, items: [...preview.drafts, ...preview.drafts],
+  })).ok, false)
+  assert.deepEqual(await submit(), { ok: true, checked: 0, synced: 1 })
+  assert.deepEqual(await submit(), { ok: false, error: 'shopping.stale' })
+  await changeShopping('m', { action: 'checked', key: 'manual:a' })
+  assert.equal((await prepareShoppingShortcuts('m', 'checked'))?.drafts.length, 0)
+  assert.deepEqual((await prepareShoppingShortcuts('m'))?.checkKeys, ['manual:b'])
+  assert.equal(db.select().from(pantryItems).get()?.quantity, 2)
+  await changeShopping('m', { action: 'open', key: 'manual:a' })
+  await changeShopping('m', { action: 'checked', key: 'manual:a' })
+  const fresh = await prepareShoppingShortcuts('m', 'checked')
+  assert.ok(fresh)
+  assert.equal((await syncShoppingToPantry('m', { ...fresh, items: fresh.drafts })).ok, true)
+  assert.equal(db.select().from(pantryItems).get()?.quantity, 4)
+})
+
+test('旧版已买键入库后保留进度，开放 API 仍返回实际缺口和 checked', async () => {
+  const { getMealShopping, shoppingOut, applyShoppingChange } =
+    await import('../lib/services/shopping')
+  const { prepareShoppingShortcuts, syncShoppingToPantry } =
+    await import('../lib/actions/shopping')
+  db.$client.exec(`
+    INSERT INTO dishes(id,name,instructions) VALUES('veg','冬瓜汤','食材：冬瓜 500 克');
+    INSERT INTO orders(id,meal_id,dish_id,user_id) VALUES('order','m','veg','u');
+  `)
+  const legacyKey = JSON.stringify(['冬瓜', '克', 500, 500])
+  db.insert(shoppingItems).values({
+    mealId: 'm', key: legacyKey, state: 'checked',
+  }).run()
+  const preview = await prepareShoppingShortcuts('m', 'checked')
+  assert.ok(preview)
+  assert.equal(preview.drafts[0]?.key, legacyKey)
+  assert.equal((await syncShoppingToPantry('m', { ...preview, items: preview.drafts })).ok, true)
+  const result = getMealShopping('m')
+  assert.ok(result.ok)
+  const [row] = shoppingOut(result.value).items
+  assert.equal(row.state, 'checked')
+  assert.equal(row.need, 0)
+  assert.equal(row.section, 'food')
+  assert.notEqual(row.key, legacyKey)
+  applyShoppingChange('m', { action: 'checked', key: row.key })
+  assert.equal((await prepareShoppingShortcuts('m'))?.drafts.length, 0)
+  applyShoppingChange('m', { action: 'open', key: row.key })
+  assert.equal((await prepareShoppingShortcuts('m'))?.drafts[0].quantity, 500)
+  assert.equal(db.select().from(pantryItems).get()?.quantity, 500)
 })

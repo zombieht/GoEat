@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '@/lib/db/client'
 import { meals, settings, shoppingItems, syncClock } from '@/lib/db/schema'
@@ -34,8 +34,17 @@ export const shoppingCommandSchema = z.discriminatedUnion('action', [
 
 export type ShoppingCommand = z.input<typeof shoppingCommandSchema>
 
-export type MealShoppingRow = ReturnType<typeof shoppingList>['rows'][number] & {
+export type MealShoppingRow = ReturnType<
+  typeof shoppingList
+>['rows'][number] & {
   state: ShoppingState
+  synced?: boolean
+}
+
+export function purchaseKey(
+  row: Pick<MealShoppingRow, 'name' | 'unit' | 'amount'>,
+) {
+  return JSON.stringify([row.name, row.unit, row.amount])
 }
 
 export type MealShoppingData = {
@@ -70,12 +79,33 @@ export function getMealShopping(
     .where(eq(shoppingItems.mealId, mealId))
     .all()
   const states = new Map(stored.map((s) => [s.key, s.state]))
-  const items: MealShoppingRow[] = rows.map((row) => ({
-    ...row,
-    state: states.get(row.key) ?? ('auto' as const),
-  }))
+  // synced 是内部状态，外部清单和开放 API 仍按已买展示。
+  function purchaseState(
+    key: string,
+  ): Pick<MealShoppingRow, 'state' | 'synced'> {
+    const state = states.get(key) ?? 'auto'
+    return state === 'synced'
+      ? { state: 'checked' as const, synced: true }
+      : { state }
+  }
+  // 入库会改变缺口，不能因此丢失本餐采购状态。兼容旧版含缺口的键。
+  const items: MealShoppingRow[] = rows.map((row) => {
+    const stable = purchaseKey(row)
+    const key = states.has(stable) || !states.has(row.key) ? stable : row.key
+    const purchase = purchaseState(key)
+    return {
+      ...row,
+      key,
+      ...purchase,
+      ...(row.need === 0 && purchase.state !== 'auto'
+        ? { displayNeed: row.displayAmount }
+        : {}),
+    }
+  })
   for (const s of stored) {
-    if (s.label) items.push(manualItem(s.key, s.label, s.state))
+    if (!s.label) continue
+    const purchase = purchaseState(s.key)
+    items.push({ ...manualItem(s.key, s.label, purchase.state), ...purchase })
   }
   return {
     ok: true,
@@ -101,7 +131,7 @@ export function shoppingOut(data: MealShoppingData) {
       state: row.state,
       manual: row.key.startsWith('manual:'),
       amount: row.displayAmount,
-      need: row.displayNeed,
+      need: row.need === 0 ? 0 : row.displayNeed,
       unit: row.displayUnit,
       staple: row.staple,
       shortage: row.shortage,
@@ -153,15 +183,14 @@ export function applyShoppingChange(
 
   if (item.action === 'add') {
     const key = 'manual:' + crypto.randomUUID()
-    db.insert(shoppingItems)
-      .values({ mealId, key, label: item.label })
-      .run()
+    db.insert(shoppingItems).values({ mealId, key, label: item.label }).run()
     return { ok: true, value: { key } }
   }
 
   const where = and(
     eq(shoppingItems.mealId, mealId),
     eq(shoppingItems.key, item.key),
+    item.action === 'checked' ? ne(shoppingItems.state, 'synced') : undefined,
   )
   if (item.key.startsWith('manual:')) {
     if (item.action === 'auto')
@@ -176,6 +205,10 @@ export function applyShoppingChange(
       .onConflictDoUpdate({
         target: [shoppingItems.mealId, shoppingItems.key],
         set: { state: item.action },
+        setWhere:
+          item.action === 'checked'
+            ? ne(shoppingItems.state, 'synced')
+            : undefined,
       })
       .run()
   }

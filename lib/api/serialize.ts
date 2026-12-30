@@ -45,7 +45,7 @@ export function mealDetailOut(d: MealDetail) {
       dishId: dish.dishId,
       name: dish.dishName,
       total: 1,
-      orders: people.map((person) => ({ ...person, quantity: 1 })),
+      orders: people.map(({ userId, userName }) => ({ userId, userName, quantity: 1 })),
     })),
     reviews: d.reviews.map((r) => ({
       userId: r.userId,

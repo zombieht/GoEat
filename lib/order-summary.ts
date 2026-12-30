@@ -1,5 +1,5 @@
 import 'server-only'
-import { groupOrders } from '@/lib/order-groups'
+import { groupOrders, orderLabel } from '@/lib/order-groups'
 import { and, eq, gte, ne } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { meals as mealsTable, orders as ordersTable } from '@/lib/db/schema'
@@ -80,7 +80,8 @@ export function orderSummary(
       description: dish.dishDescription,
       hasInstructions: Boolean(dish.dishInstructions),
       hasOthers: people.some((p) => p.userId !== userId),
-      who: people.map((p) => p.userName).join(sep),
+      who: people.map(orderLabel).join(sep),
+      myNote: people.find((p) => p.userId === userId)?.note,
       pantry: match
         ? match({
             id: dish.dishId,

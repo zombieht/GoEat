@@ -339,7 +339,7 @@ export const shoppingItems = sqliteTable(
       .references(() => meals.id, { onDelete: 'cascade' }),
     key: text('key').notNull(),
     label: text('label'),
-    state: text('state', { enum: ['open', 'checked', 'hidden'] })
+    state: text('state', { enum: ['open', 'checked', 'hidden', 'synced'] })
       .notNull()
       .default('open'),
   },

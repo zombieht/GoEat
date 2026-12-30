@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { BookOpen, Refrigerator, Trash2 } from 'lucide-react'
+import { BookOpen, NotebookPen, Refrigerator, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { List } from '@/components/ui/list'
@@ -17,6 +17,7 @@ export type OrderedDish = {
   description: string | null
   hasInstructions: boolean
   who: string
+  myNote?: string
   hasOthers: boolean
   /** 家里库存里用得上的（如「鸡蛋 6 个」） */
   pantry: string[]
@@ -32,11 +33,13 @@ export function OrderedDishes({
   canRemoveAll,
   dishVersion,
   onRemove,
+  onNote,
 }: {
   groups: OrderedDish[]
   mine: Record<string, number>
   canRemoveAll: boolean
   dishVersion: string
+  onNote?: (dishId: string, note: string) => Promise<boolean>
   onRemove?: (dishId: string, scope: 'mine' | 'all') => Promise<boolean>
 }) {
   const [removing, setRemoving] = useState<string[]>([])
@@ -48,7 +51,26 @@ export function OrderedDishes({
     canRemoveAll && onRemove
       ? groups.find((g) => g.dishId === targetId && g.hasOthers)
       : undefined
+  const [editor, setEditor] = useState<{ id: string; note: string } | null>(
+    null,
+  )
+  const [saving, setSaving] = useState(false)
+  const [noteFailed, setNoteFailed] = useState(false)
+  const editing = groups.find((g) => g.dishId === editor?.id)
   const sep = t('common.listSep')
+
+  async function saveNote() {
+    if (!editor || !onNote || saving) return
+    setSaving(true)
+    try {
+      if (await onNote(editor.id, editor.note)) setEditor(null)
+      else setNoteFailed(true)
+    } catch {
+      setNoteFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   function removeLabel(dish: OrderedDish) {
     return canRemoveAll && dish.hasOthers
@@ -107,6 +129,20 @@ export function OrderedDishes({
                 </span>
               </span>
             </button>
+            {onNote && mine[g.dishId] > 0 && (
+              <button
+                type="button"
+                className="grid size-10 shrink-0 place-items-center rounded-full text-accent hover:bg-accent/10"
+                aria-label={t('detail.note', { name: g.name })}
+                title={t('detail.note', { name: g.name })}
+                onClick={() => {
+                  setNoteFailed(false)
+                  setEditor({ id: g.dishId, note: g.myNote ?? '' })
+                }}
+              >
+                <NotebookPen size={18} />
+              </button>
+            )}
             {onRemove && (canRemoveAll || mine[g.dishId] > 0) && (
               <button
                 type="button"
@@ -125,6 +161,72 @@ export function OrderedDishes({
           </div>
         ))}
       </List>
+
+      {editor && editing && onNote && mine[editor.id] > 0 && (
+        <Dialog
+          open
+          onOpenChange={(open) => !open && !saving && setEditor(null)}
+        >
+          <DialogContent
+            title={t('detail.note', { name: editing.name })}
+            bottomSheet
+          >
+            <textarea
+              rows={2}
+              maxLength={50}
+              disabled={saving}
+              aria-label={t('detail.noteHint')}
+              placeholder={t('detail.noteHint')}
+              className="mf-trough w-full resize-none rounded-xl p-3"
+              value={editor.note}
+              onChange={(event) =>
+                setEditor({ ...editor, note: event.target.value })
+              }
+            />
+            <div className="my-3 flex flex-wrap gap-2">
+              {['mild', 'cilantro', 'oil', 'lunch'].map((key) => {
+                const label = t('detail.note.' + key)
+                const next = editor.note.trim()
+                  ? editor.note.trim() + sep + label
+                  : label
+                return (
+                  <Button
+                    key={key}
+                    size="sm"
+                    variant="tonal"
+                    disabled={
+                      saving || next.length > 50 || editor.note.includes(label)
+                    }
+                    onClick={() => setEditor({ ...editor, note: next })}
+                  >
+                    {label}
+                  </Button>
+                )
+              })}
+            </div>
+            <p className="mb-3 text-xs text-secondary">
+              {t('detail.noteShared')}
+            </p>
+            {noteFailed && (
+              <p role="alert" className="text-danger">
+                {t('home.failed')}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <Button
+                variant="ghost"
+                disabled={saving || !editor.note}
+                onClick={() => setEditor({ ...editor, note: '' })}
+              >
+                {t('detail.noteClear')}
+              </Button>
+              <Button className="grow" loading={saving} onClick={saveNote}>
+                {t('common.save')}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {target && (
         <Dialog open onOpenChange={(v) => !v && setTargetId(null)}>
