@@ -50,7 +50,8 @@ function reduceItems(current: Row[], change: OptimisticAction): Row[] {
   return current.flatMap((row) => {
     if (row.key !== change.key) return [row]
     if (row.key.startsWith('manual:') && change.action === 'hidden') return []
-    return [{ ...row, state: change.action }]
+    const synced = change.action === 'checked' ? row.synced : undefined
+    return [{ ...row, state: change.action, synced }]
   })
 }
 

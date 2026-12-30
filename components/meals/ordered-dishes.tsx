@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { BookOpen, NotebookPen, Refrigerator, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
@@ -56,7 +56,13 @@ export function OrderedDishes({
   )
   const [saving, setSaving] = useState(false)
   const [noteFailed, setNoteFailed] = useState(false)
-  const editing = groups.find((g) => g.dishId === editor?.id)
+  const descriptionId = useId()
+  const editing =
+    editor && onNote && mine[editor.id] > 0
+      ? groups.find((g) => g.dishId === editor.id)
+      : undefined
+  // 他端取消点菜或关闭饭局后，丢弃草稿，重新点菜时不恢复旧弹窗。
+  if (editor && !editing) setEditor(null)
   const sep = t('common.listSep')
 
   async function saveNote() {
@@ -162,13 +168,14 @@ export function OrderedDishes({
         ))}
       </List>
 
-      {editor && editing && onNote && mine[editor.id] > 0 && (
+      {editor && editing && (
         <Dialog
           open
           onOpenChange={(open) => !open && !saving && setEditor(null)}
         >
           <DialogContent
             title={t('detail.note', { name: editing.name })}
+            aria-describedby={descriptionId}
             bottomSheet
           >
             <textarea
@@ -204,7 +211,7 @@ export function OrderedDishes({
                 )
               })}
             </div>
-            <p className="mb-3 text-xs text-secondary">
+            <p id={descriptionId} className="mb-3 text-xs text-secondary">
               {t('detail.noteShared')}
             </p>
             {noteFailed && (

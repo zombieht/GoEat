@@ -800,3 +800,25 @@ test('分批入库保留未买项，买齐后完成饭局只扣减一次', async
   assert.equal(quantity(), 0)
   assert.equal(db.prepare("SELECT status FROM meals WHERE id='stock'").pluck().get(), 'done')
 })
+
+test('他端取消点菜后，重新点同一道菜不会恢复旧备注草稿', async (t) => {
+  db.exec(`
+    INSERT INTO meals(id,date,dining_time,meal_type,order_deadline,status)
+      VALUES('draft','2030-01-01',unixepoch()+3600,'lunch',unixepoch()+600,'ordering');
+    INSERT INTO dishes(id,name) VALUES('draftDish','备注测试菜');
+    INSERT INTO orders(id,meal_id,dish_id,user_id) VALUES('draftOrder','draft','draftDish','u');
+  `)
+  const page = await openPage(t, '/meals/draft')
+  const edit = button(page, '备注测试菜 · 口味备注')
+  await edit.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox').fill('旧草稿')
+  db.exec("DELETE FROM orders WHERE id='draftOrder'")
+  await dialog.waitFor({ state: 'hidden' })
+  await edit.waitFor({ state: 'hidden' })
+  db.exec("INSERT INTO orders(id,meal_id,dish_id,user_id) VALUES('newOrder','draft','draftDish','u')")
+  await edit.waitFor()
+  assert.equal(await dialog.count(), 0)
+  await edit.click()
+  assert.equal(await dialog.getByRole('textbox').inputValue(), '')
+})

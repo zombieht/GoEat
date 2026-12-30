@@ -78,23 +78,21 @@ export async function syncShoppingToPantry(
   if (!parsed.success || !z.string().min(1).safeParse(mealId).success)
     return { ok: false, error: 'shoppingActionInvalid' }
 
+  const { version, mode, items } = parsed.data
+  const keys = items.map((item) => item.key)
+  if (new Set(keys).size !== keys.length || (mode === 'checked' && !items.length))
+    return { ok: false, error: 'shoppingActionInvalid' }
+
   let result
   try {
     // 获得写锁后重新生成草稿，数量和单位只取服务端数据。
     result = db.transaction(
       (tx) => {
-        const { version, mode, items } = parsed.data
         const current = shoppingPreview(mealId, mode)
         if (!current || current.version !== version || !current.drafts.length)
           return null
         const drafts = new Map(current.drafts.map((row) => [row.key, row]))
-        const keys = items.map((item) => item.key)
-        if (
-          new Set(keys).size !== keys.length ||
-          keys.some((key) => !drafts.has(key))
-        )
-          return null
-        if (mode === 'checked' && !items.length) return null
+        if (keys.some((key) => !drafts.has(key))) return null
         const saved = completeShoppingAndSyncPantry(mealId, user.id, {
           checkKeys: current.checkKeys,
           pantryItems: items.map(({ key, location }) => ({
@@ -104,7 +102,8 @@ export async function syncShoppingToPantry(
         })
         // 旧版菜谱项的键包含入库前的缺口，写入时转成与库存无关的键。
         for (const row of current.rows) {
-          if (!keys.includes(row.key) || row.key.startsWith('manual:')) continue
+          // 仅标为已买、未选入库的旧记录也要保留进度。
+          if (row.key.startsWith('manual:') || !drafts.has(row.key)) continue
           const stable = purchaseKey(row)
           if (stable !== row.key) {
             tx.update(shoppingItems)
@@ -116,7 +115,8 @@ export async function syncShoppingToPantry(
                 ),
               )
               .run()
-            keys[keys.indexOf(row.key)] = stable
+            const index = keys.indexOf(row.key)
+            if (index >= 0) keys[index] = stable
           }
         }
         if (keys.length) {

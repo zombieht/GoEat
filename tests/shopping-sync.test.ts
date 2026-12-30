@@ -345,9 +345,11 @@ test('两人分批入库时拒绝旧预览和重复行，已入库项重新勾�
   assert.ok(preview)
   assert.deepEqual(preview.drafts.map((d) => d.key), ['manual:a'])
   const submit = () => syncShoppingToPantry('m', { ...preview, items: preview.drafts })
-  assert.equal((await syncShoppingToPantry('m', {
-    ...preview, items: [...preview.drafts, ...preview.drafts],
-  })).ok, false)
+  for (const items of [[], [...preview.drafts, ...preview.drafts]]) {
+    assert.deepEqual(await syncShoppingToPantry('m', { ...preview, items }), {
+      ok: false, error: 'shoppingActionInvalid',
+    })
+  }
   assert.deepEqual(await submit(), { ok: true, checked: 0, synced: 1 })
   assert.deepEqual(await submit(), { ok: false, error: 'shopping.stale' })
   await changeShopping('m', { action: 'checked', key: 'manual:a' })
@@ -391,4 +393,25 @@ test('旧版已买键入库后保留进度，开放 API 仍返回实际缺口和
   applyShoppingChange('m', { action: 'open', key: row.key })
   assert.equal((await prepareShoppingShortcuts('m'))?.drafts[0].quantity, 500)
   assert.equal(db.select().from(pantryItems).get()?.quantity, 500)
+})
+
+test('旧版清单只标已买时，未入库的项目在库存变化后仍可分批入库', async () => {
+  const { prepareShoppingShortcuts, syncShoppingToPantry } =
+    await import('../lib/actions/shopping')
+  db.$client.exec(`
+    INSERT INTO dishes(id,name,instructions) VALUES('soup','汤','食材：土豆 300 克、萝卜 200 克');
+    INSERT INTO orders(id,meal_id,dish_id,user_id) VALUES('soupOrder','m','soup','u');
+  `)
+  db.insert(shoppingItems).values([
+    { mealId: 'm', key: JSON.stringify(['土豆', '克', 300, 300]), state: 'open' },
+    { mealId: 'm', key: JSON.stringify(['萝卜', '克', 200, 200]), state: 'checked' },
+  ]).run()
+  const preview = await prepareShoppingShortcuts('m')
+  assert.ok(preview)
+  assert.deepEqual(await syncShoppingToPantry('m', { ...preview, items: [] }),
+    { ok: true, checked: 1, synced: 0 })
+  assert.equal(db.select().from(pantryItems).all().length, 0)
+  db.insert(pantryItems).values([stock('土豆', 100, '克'), stock('萝卜', 50, '克')]).run()
+  const bought = await prepareShoppingShortcuts('m', 'checked')
+  assert.deepEqual(bought?.drafts.map((row) => row.quantity).sort(), [150, 200])
 })
