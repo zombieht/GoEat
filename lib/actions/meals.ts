@@ -106,5 +106,7 @@ export async function addOrders(
 
 export async function saveOrderNote(mealId: string, dishId: string, note: string) {
   const me = await getCurrentUser()
-  return !!me && updateOrderNote(me.id, mealId, dishId, note)
+  if (!me || !updateOrderNote(me.id, mealId, dishId, note)) return false
+  revalidatePath('/meals/' + encodeURIComponent(mealId))
+  return true
 }

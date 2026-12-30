@@ -6,7 +6,7 @@ import { db } from '@/lib/db/client'
 import { notifyChannels, type NotifyChannel } from '@/lib/db/schema'
 import { getMealDetail } from '@/lib/meals'
 import { createPinnedLookup } from '@/lib/net/pinned-lookup'
-import { groupOrders, orderLabel } from '@/lib/order-groups'
+import { groupOrders, notifyOrderLabel } from '@/lib/order-groups'
 import { getSettings } from '@/lib/settings'
 import { fmtTime, nowSec } from '@/lib/time'
 import { resolveChannelUrl, validateChannelEndpoint } from './credentials'
@@ -55,7 +55,9 @@ export function mealContext(mealId: string, includeNotes = false): NotifyContext
       total: 1,
       people: people.map((p) => p.userName),
       ...(includeNotes && people.some((p) => p.note)
-        ? { labels: people.map(orderLabel) }
+        ? {
+            labels: people.map((p) => notifyOrderLabel(p, cfg.locale === 'zh')),
+          }
         : {}),
     })),
     cookName: cook?.name ?? null,

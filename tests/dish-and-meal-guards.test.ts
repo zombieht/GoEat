@@ -44,7 +44,10 @@ let photo: Buffer
 let cover: PromiseWithResolvers<Buffer>
 export const getCurrentUser = async () => user
 export const getT = async () => (key: string) => key
-export const revalidatePath = () => undefined
+const refreshedPaths: string[] = []
+export function revalidatePath(path: string) {
+  refreshedPaths.push(path)
+}
 export const safeFetchResource = async () => ({ body: photo })
 export const generateCover = () => cover.promise
 
@@ -304,17 +307,19 @@ test('点菜备注按成员保留，截止、取消、超长和修改他人订�
   db.insert(users).values({ id: 'second', name: '家人', passwordHash: '-' }).run()
   const order = { mealId: 'notes', dishId: 'fish' }
   db.insert(orders).values({ ...order, userId: 'second', note: '少油' }).run()
+  refreshedPaths.length = 0
   const save = (note: string) => saveOrderNote('notes', 'fish', note)
   assert.equal(await save('少辣'), false)
   db.insert(orders).values({ ...order, userId: user.id }).run()
   assert.equal(await save('  少辣  '), true)
   assert.equal(await save('辣'.repeat(51)), false)
+  assert.deepEqual(refreshedPaths, ['/meals/notes'])
   const { buildMessage } = await import('../lib/notify/format')
   const context = mealContext('notes', true)
   assert.ok(context)
-  assert.match(buildMessage('cooking', context).text, /测试（少辣）/)
+  assert.match(buildMessage('cooking', context).text, /测试：少辣/)
   assert.deepEqual(new Set(context.dishes[0].labels),
-    new Set(['测试（少辣）', '家人（少油）']))
+    new Set(['测试：少辣', '家人：少油']))
   assert.ok(getOrderSnapshot('notes')?.orders.some((o) => o.note === '少辣'))
   assert.equal(await save('  '), true)
   assert.equal(getOrderSnapshot('notes')?.orders.find((o) => o.userId === user.id)?.note, null)

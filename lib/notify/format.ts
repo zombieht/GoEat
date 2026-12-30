@@ -46,7 +46,10 @@ function mealName(ctx: NotifyContext): string {
 function dishLines(ctx: NotifyContext): string[] {
   return ctx.dishes.map((d) => {
     const people = d.labels ?? d.people
-    const who = people.length ? `（${people.join(ctx.locale === 'zh' ? '、' : ', ')}）` : ''
+    if (!people.length) return `· ${d.name}`
+    const who = ctx.locale === 'zh'
+      ? `（${people.join('、')}）`
+      : ` (${people.join(', ')})`
     return `· ${d.name}${who}`
   })
 }

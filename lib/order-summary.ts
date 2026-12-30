@@ -59,6 +59,7 @@ export function orderSummary(
       : null
 
   const sep = t('common.listSep')
+  const zh = sep === '、'
   // 菜单以外的状态变化需要重新渲染服务端的权限按钮和饭局信息。
   const context = JSON.stringify([
     userId,
@@ -80,7 +81,7 @@ export function orderSummary(
       description: dish.dishDescription,
       hasInstructions: Boolean(dish.dishInstructions),
       hasOthers: people.some((p) => p.userId !== userId),
-      who: people.map(orderLabel).join(sep),
+      who: people.map((p) => orderLabel(p, zh)).join(sep),
       myNote: people.find((p) => p.userId === userId)?.note,
       pantry: match
         ? match({

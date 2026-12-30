@@ -7,6 +7,8 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { List } from '@/components/ui/list'
 import { DishThumb } from '@/components/dishes/dish-thumb'
 import { LazyDish } from '@/components/dishes/lazy-dish'
+import { useToast } from '@/components/ui/toast'
+import { toggleNoteTag } from '@/lib/order-groups'
 import { useT } from '@/components/i18n-provider'
 
 export type OrderedDish = {
@@ -45,7 +47,10 @@ export function OrderedDishes({
   const [removing, setRemoving] = useState<string[]>([])
   const [failed, setFailed] = useState(false)
   const t = useT()
-  const [open, setOpen] = useState<OrderedDish | null>(null)
+  const toast = useToast()
+  const [open, setOpen] = useState<(OrderedDish & { coverSrc?: string }) | null>(
+    null,
+  )
   const [targetId, setTargetId] = useState<string | null>(null)
   const target =
     canRemoveAll && onRemove
@@ -69,8 +74,12 @@ export function OrderedDishes({
     if (!editor || !onNote || saving) return
     setSaving(true)
     try {
-      if (await onNote(editor.id, editor.note)) setEditor(null)
-      else setNoteFailed(true)
+      if (await onNote(editor.id, editor.note)) {
+        setEditor(null)
+        toast.success(t('common.saved'))
+      } else {
+        setNoteFailed(true)
+      }
     } catch {
       setNoteFailed(true)
     } finally {
@@ -109,7 +118,10 @@ export function OrderedDishes({
             <button
               type="button"
               className="mf-row-press flex min-w-0 flex-1 items-center gap-[0.8rem] text-left"
-              onClick={() => setOpen(g)}
+              onClick={(event) => {
+                const img = event.currentTarget.querySelector('img')
+                setOpen({ ...g, coverSrc: img?.naturalWidth ? img.currentSrc : undefined })
+              }}
               aria-haspopup="dialog"
             >
               <DishThumb
@@ -138,7 +150,12 @@ export function OrderedDishes({
             {onNote && mine[g.dishId] > 0 && (
               <button
                 type="button"
-                className="grid size-10 shrink-0 place-items-center rounded-full text-accent hover:bg-accent/10"
+                className={`grid size-10 shrink-0 place-items-center rounded-full ${
+                  g.myNote
+                    ? 'bg-accent/10 text-accent hover:bg-accent/15'
+                    : 'text-secondary hover:bg-surface hover:text-accent'
+                }`}
+                aria-pressed={Boolean(g.myNote)}
                 aria-label={t('detail.note', { name: g.name })}
                 title={t('detail.note', { name: g.name })}
                 onClick={() => {
@@ -186,6 +203,16 @@ export function OrderedDishes({
               placeholder={t('detail.noteHint')}
               className="mf-trough w-full resize-none rounded-xl p-3"
               value={editor.note}
+              onKeyDown={(event) => {
+                if (
+                  event.key === 'Enter' &&
+                  (event.metaKey || event.ctrlKey) &&
+                  !event.nativeEvent.isComposing
+                ) {
+                  event.preventDefault()
+                  void saveNote()
+                }
+              }}
               onChange={(event) =>
                 setEditor({ ...editor, note: event.target.value })
               }
@@ -193,29 +220,30 @@ export function OrderedDishes({
             <div className="my-3 flex flex-wrap gap-2">
               {['mild', 'cilantro', 'oil', 'lunch'].map((key) => {
                 const label = t('detail.note.' + key)
-                const next = editor.note.trim()
-                  ? editor.note.trim() + sep + label
-                  : label
+                const selected = editor.note.includes(label)
+                const next = toggleNoteTag(editor.note, label, sep)
                 return (
                   <Button
                     key={key}
                     size="sm"
-                    variant="tonal"
-                    disabled={
-                      saving || next.length > 50 || editor.note.includes(label)
-                    }
-                    onClick={() => setEditor({ ...editor, note: next })}
+                    variant={selected ? 'secondary' : 'tonal'}
+                    aria-pressed={selected}
+                    disabled={saving || next === null}
+                    onClick={() => {
+                      if (next !== null) setEditor({ ...editor, note: next })
+                    }}
                   >
                     {label}
                   </Button>
                 )
               })}
             </div>
-            <p id={descriptionId} className="mb-3 text-xs text-secondary">
-              {t('detail.noteShared')}
-            </p>
+            <div className="mb-3 flex justify-between gap-3 text-xs text-secondary">
+              <p id={descriptionId}>{t('detail.noteShared')}</p>
+              <span className="shrink-0 tabular-nums">{editor.note.length}/50</span>
+            </div>
             {noteFailed && (
-              <p role="alert" className="text-danger">
+              <p role="alert" className="mb-3 text-sm text-danger">
                 {t('home.failed')}
               </p>
             )}
@@ -272,6 +300,7 @@ export function OrderedDishes({
           preview={{
             name: open.name,
             imagePath: open.image,
+            coverSrc: open.coverSrc,
             tags: open.tags,
             description: open.description,
             hasInstructions: open.hasInstructions,
