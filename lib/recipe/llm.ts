@@ -33,15 +33,41 @@ export function recipePrompt(request: RecipeRequest, locale: 'zh' | 'en') {
   }
 }
 
+// 与表单的 UTF-16 长度上限一致，避免在代理对中间截断。
+function clipped(limit: number) {
+  return z
+    .string()
+    .trim()
+    .transform((text) =>
+      text
+        .slice(0, limit)
+        .replace(/[\uD800-\uDBFF]$/, '')
+        .trimEnd(),
+    )
+}
+
+function parseAmount(amount: string | number | null | undefined, unit = '') {
+  if (typeof amount !== 'string' || !amount)
+    return { amount: amount || null, unit }
+  const value = amount.replace(/^(?:大约|约)\s*/, '')
+  if (value === '半') return { amount: 0.5, unit }
+  const fraction = value.match(/^(\d+)\s*\/\s*(\d+)$/)
+  if (fraction && Number(fraction[2]) > 0)
+    return { amount: Number(fraction[1]) / Number(fraction[2]), unit }
+  if (/^-?\d+(?:\.\d+)?$/.test(value)) return { amount: Number(value), unit }
+  const range = /^\d+(?:\.\d+)?[-~～至–]\d+(?:\.\d+)?$/.test(value)
+  return { amount: null, unit: range ? amount + unit : amount }
+}
+
 const resultSchema = z.object({
-  name: z.string().trim().max(30).default(''),
-  description: z.string().trim().max(200).nullish(),
-  tags: z.array(z.string().trim().min(1).max(20)).max(6).nullish(),
+  name: clipped(30).default(''),
+  description: clipped(200).nullish(),
+  tags: z.array(clipped(20)).nullish(),
   additions: z.array(z.string().trim().min(1).max(300)).max(150).optional(),
   ingredients: z
     .array(
       z.object({
-        name: z.string().trim().min(1).max(40),
+        name: clipped(40).pipe(z.string().min(1)),
         amount: z
           .union([
             z.number().positive().max(1_000_000),
@@ -57,7 +83,7 @@ const resultSchema = z.object({
     .array(
       z.union([
         z.string(),
-        z.object({ title: z.string().nullish(), content: z.string() }),
+        z.object({ title: clipped(20).nullish(), content: z.string() }),
       ]),
     )
     .max(60)
@@ -70,32 +96,12 @@ export function parseLlmRecipeOutput(raw: string, request?: RecipeRequest) {
   if (raw.length > 100_000) throw new Error('LLM_OUTPUT_TOO_LARGE')
   const data = resultSchema.parse(JSON.parse(jsonObjectFrom(raw)))
   const strict = request?.mode === 'image' && !request.complete
-  if (
-    request?.mode === 'image' &&
-    (request.complete ? !data.additions : data.additions?.length)
-  )
-    throw new Error('INVALID_ADDITIONS')
+  if (strict && data.additions?.length) throw new Error('INVALID_ADDITIONS')
   if (!strict && !data.name) throw new Error('MISSING_NAME')
-  const ingredients = data.ingredients.map(({ name, amount, unit }) => {
-    if (
-      typeof amount === 'string' &&
-      amount &&
-      !/^\d+(?:\.\d+)?$/.test(amount)
-    ) {
-      if (
-        !/^(适量|少许|若干|to taste|\d+(?:\.\d+)?[-~～至–]\d+(?:\.\d+)?)$/i.test(
-          amount,
-        )
-      )
-        throw new Error('INVALID_AMOUNT')
-      return { name, amount: null, unit: amount + (unit ?? '') }
-    }
-    return {
-      name,
-      amount: amount == null || amount === '' ? null : Number(amount),
-      unit: unit ?? '',
-    }
-  })
+  const ingredients = data.ingredients.map(({ name, amount, unit }) => ({
+    name,
+    ...parseAmount(amount, unit ?? ''),
+  }))
   const steps = data.steps.map((s) =>
     typeof s === 'string'
       ? { title: '', content: s }
@@ -129,7 +135,7 @@ export function parseLlmRecipeOutput(raw: string, request?: RecipeRequest) {
   return {
     name: data.name,
     description: data.description ?? '',
-    tags: [...new Set(data.tags ?? [])],
+    tags: [...new Set(data.tags?.filter(Boolean))].slice(0, 6),
     additions: data.additions ?? [],
     recipeCard,
     instructions,

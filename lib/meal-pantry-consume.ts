@@ -1,8 +1,13 @@
 import { eq } from 'drizzle-orm'
 import { db } from './db/client'
 import { pantryItems, type PantryItem } from './db/schema'
-import { canonicalIngredient, isEggCountUnit, shoppingList } from './shopping'
-import { clovesPerHead } from './shopping-rules'
+import { isTraceCookingUnit } from './pantry'
+import { shoppingList } from './shopping'
+import {
+  canonicalIngredient,
+  pantryMeasure as measure,
+  roundQuantity as round,
+} from './shopping-rules'
 import { nowSec } from './time'
 
 export type ConsumeSuggestion = {
@@ -18,31 +23,6 @@ export type ConsumeSuggestion = {
 }
 
 type Stock = Pick<PantryItem, 'id' | 'name' | 'quantity' | 'unit' | 'expiresOn'>
-
-function measure(name: string, unit: string | null): [string, number] {
-  const key = unit?.trim().toLowerCase() ?? ''
-  if (name === '鸡蛋' && isEggCountUnit(key)) return ['个', 1]
-  if (name === '大蒜' && key === '头') return ['瓣', clovesPerHead]
-  switch (key) {
-    case '千克':
-    case '公斤':
-    case 'kg':
-      return ['克', 1000]
-    case '斤':
-      return ['克', 500]
-    case 'g':
-      return ['克', 1]
-    case '升':
-    case 'l':
-      return ['毫升', 1000]
-    case 'ml':
-      return ['毫升', 1]
-    default:
-      return [key, 1]
-  }
-}
-
-const round = (value: number) => Number(value.toFixed(6))
 
 export function computeMealPantryConsume(
   orders: Parameters<typeof shoppingList>[0],
@@ -65,7 +45,12 @@ export function computeMealPantryConsume(
   const suggestions: ConsumeSuggestion[] = []
   for (const [name, items] of batches) {
     const needs = rows.filter(
-      (row) => row.name === name && !row.staple && row.amount !== 0,
+      (row) =>
+        row.name === name &&
+        !row.staple &&
+        !row.trace &&
+        !isTraceCookingUnit(row.unit) &&
+        row.amount !== 0,
     )
     if (!needs.length) continue
     const remaining = new Map<string, number>()
@@ -89,7 +74,8 @@ export function computeMealPantryConsume(
       }
       if (!amount) continue
       const deductAmount = Math.min(item.quantity, round(amount / factor))
-      remaining.set(unit, round(amount - deductAmount * factor))
+      // 先在基准单位扣减，避免 1/6 把舍入后又从下一批扣一次。
+      remaining.set(unit, Math.max(0, round(amount - item.quantity * factor)))
       suggestions.push({
         pantryId: item.id,
         name: item.name,
@@ -115,7 +101,7 @@ export function computeMealPantryConsume(
           deductAmount: null,
           nextQuantity: 0,
           sources,
-          defaultChecked: true,
+          defaultChecked: false,
         })
     }
   }

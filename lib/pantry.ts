@@ -1,6 +1,7 @@
 /**
  * 家里库存：输入校验与展示用的纯函数（服务端 / 客户端 / 开放 API 共用）。
  */
+import { roundQuantity } from './shopping-rules'
 import { daysBetween } from '@/lib/recommend/rules'
 import { isValidDate } from '@/lib/date-input'
 
@@ -18,7 +19,7 @@ const countUnits = new Set(
    carton cartons tub tubs`.split(/\s+/),
 )
 const traceUnits = new Set(
-  '滴 撮 少许 适量 勺 小勺 大勺 茶匙 汤匙 匙 tsp tbsp pinch drop drops'.split(' '),
+  '滴 撮 少许 适量 若干 勺 小勺 大勺 茶匙 汤匙 匙 tsp tbsp pinch drop drops'.split(' '),
 )
 
 export function isStepCountUnit(unit: string | null | undefined): boolean {
@@ -27,7 +28,8 @@ export function isStepCountUnit(unit: string | null | undefined): boolean {
 }
 
 export function isTraceCookingUnit(unit: string | null | undefined): boolean {
-  return traceUnits.has(unit?.trim().toLowerCase() ?? '')
+  const key = unit?.trim().toLowerCase() ?? ''
+  return traceUnits.has(key) || key === 'a pinch' || key === 'to taste'
 }
 
 export type PantryInput = {
@@ -59,7 +61,7 @@ export function normalizePantryInput(
     const q = Number(raw.quantity)
     if (!Number.isFinite(q) || q < 0 || q > 99_999)
       return { ok: false, error: 'quantityInvalid' }
-    quantity = Math.round(q * 100) / 100
+    quantity = roundQuantity(q)
   }
 
   const location = (raw.location ?? 'fridge') as PantryLocation

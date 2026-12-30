@@ -497,3 +497,29 @@ test('预览显式清空数量和单位时不回填草稿，省略字段时沿�
     ['白菜', 1, '棵'],
   ])
 })
+
+test('采购入库复用计件、葱姜和重量换算，保留小数公斤', () => {
+  sync.completeShoppingAndSyncPantry('m', 'u', {
+    checkKeys: [],
+    pantryItems: [
+      stock('红薯', 1, '公斤'),
+      stock('番薯', 4, '克'),
+      stock('包菜', 1, 'lb'),
+      stock('卷心菜', 2, '两'),
+      stock('姜', 1, '块'),
+      stock('生姜', 4, '片'),
+      stock('香菜', 1, '把'),
+      stock('芫荽', 3, '棵'),
+      stock('玉米', 2, 'pcs'),
+      stock('苞谷', 1, '颗'),
+    ],
+  })
+  const rows = db.select().from(pantryItems).all()
+  assert.deepEqual(Object.fromEntries(rows.map((r) => [r.name, r.quantity])), {
+    红薯: 1.004,
+    包菜: 1.220462,
+    姜: 1.5,
+    香菜: 1.5,
+    玉米: 3,
+  })
+})

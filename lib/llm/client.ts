@@ -49,6 +49,9 @@ export async function chatJson(
   const endpoint = new URL(chatCompletionsUrl(config.baseUrl))
   const target = `${endpoint.toString()}#${config.model}`
 
+  // 参数降级和空正文重试共用一次调用的预算。
+  const deadline = Date.now() + options.timeoutMs
+  let attempted = false
   const send = async (jsonMode: boolean, modern: boolean) => {
     const tokenLimit = modern
       ? Math.max(options.maxTokens, 1024)
@@ -78,13 +81,18 @@ export async function chatJson(
         },
       ],
     }
+    const body = JSON.stringify(payload)
+    const remaining = deadline - Date.now()
+    if (remaining <= 0 || (attempted && remaining < 2000))
+      throw new LlmHttpError('LLM_TIMEOUT')
+    attempted = true
     const data = await requestLlmJson(endpoint, {
       apiKey: config.apiKey,
       allowPrivateNetwork: config.allowPrivateNetwork,
       maxResponseBytes: MAX_LLM_RESPONSE,
-      timeoutMs: options.timeoutMs,
+      timeoutMs: remaining,
       method: 'POST',
-      body: JSON.stringify(payload),
+      body,
     })
     const content = completionContent(data)
     if (content === null) throw new Error('LLM_REQUEST_FAILED')

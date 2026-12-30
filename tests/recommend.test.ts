@@ -141,3 +141,30 @@ test('库存别名可命中正文主料，常备调料和单字蛋只匹配菜�
   const vinegar = pantryMatches({ ...dish, name: '陈醋木耳' }, pantry, '2026-11-20')
   assert.ok(vinegar.some((hit) => hit.item.name === '陈醋'))
 })
+
+test('推荐复用采购别名和常备调料，调味料只匹配菜名', () => {
+  const pantry = [
+    '地瓜',
+    '包菜',
+    '香菜',
+    '玉米',
+    '番茄酱',
+    '淀粉',
+    '蒸鱼豉油',
+    '橄榄油',
+  ].map((name) => ({ name, expiresOn: null }))
+  const hits = pantryMatches(
+    {
+      id: 'x',
+      tags: [],
+      name: '蕃茄酱拌菜',
+      instructions: '番薯、卷心菜、芫荽、苞谷、淀粉、蒸鱼豉油、橄榄油',
+    },
+    pantry,
+    '2026-12-30',
+  )
+  assert.deepEqual(
+    hits.map((h) => h.item.name),
+    ['地瓜', '包菜', '香菜', '玉米', '番茄酱'],
+  )
+})

@@ -2,12 +2,17 @@ import 'server-only'
 import { and, asc, eq, inArray, isNotNull, lt, or } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { pantryItems, type PantryItem } from '@/lib/db/schema'
-import { mergePantryInput } from '@/lib/pantry-quick'
-import { PANTRY_LOCATIONS, type PantryInput, type PantryLocation } from '@/lib/pantry'
+import { compatibleStock, mergePantryInput } from '@/lib/pantry-quick'
+import {
+  PANTRY_LOCATIONS,
+  type PantryInput,
+  type PantryLocation,
+} from '@/lib/pantry'
 import { getSettings } from '@/lib/settings'
-import { canonicalIngredient } from '@/lib/shopping'
-import { clovesPerHead } from '@/lib/shopping-rules'
+import { canonicalIngredient, pantryMeasure } from '@/lib/shopping-rules'
 import { nowSec, todayLocal } from '@/lib/time'
+
+export { pantryMeasure } from '@/lib/shopping-rules'
 
 /** 全部库存：先按快过期排序（没填保质期的排后），再按名称 */
 export function listPantry(): PantryItem[] {
@@ -61,7 +66,10 @@ export type ClearPantryScope =
   | { mode: 'locations'; locations: PantryLocation[] }
   | { mode: 'all' }
 
-export function clearPantryItems(scope: ClearPantryScope, today: string): number {
+export function clearPantryItems(
+  scope: ClearPantryScope,
+  today: string,
+): number {
   return db.transaction(
     (tx) => {
       const remove = tx.delete(pantryItems)
@@ -77,9 +85,8 @@ export function clearPantryItems(scope: ClearPantryScope, today: string): number
             scope.locations.includes(loc),
           )
           if (!locations.length) return 0
-          return remove
-            .where(inArray(pantryItems.location, locations))
-            .run().changes
+          return remove.where(inArray(pantryItems.location, locations)).run()
+            .changes
         }
         case 'all':
           return remove.run().changes
@@ -87,32 +94,6 @@ export function clearPantryItems(scope: ClearPantryScope, today: string): number
     },
     { behavior: 'immediate' },
   )
-}
-
-// 以克、毫升或蒜瓣为基准，合并时保留原库存单位。
-export function pantryMeasure(
-  ingredient: string,
-  unit: string | null,
-): [string, number] {
-  const value = unit?.trim().toLowerCase() ?? ''
-  if (ingredient === '大蒜' && value === '头') return ['瓣', clovesPerHead]
-  switch (value) {
-    case '斤':
-      return ['克', 500]
-    case '公斤':
-    case '千克':
-    case 'kg':
-      return ['克', 1000]
-    case 'g':
-      return ['克', 1]
-    case '升':
-    case 'l':
-      return ['毫升', 1000]
-    case 'ml':
-      return ['毫升', 1]
-    default:
-      return [value, 1]
-  }
 }
 
 /** 在同一个写事务内读取并更新家庭库存，避免并发入库覆盖数量。 */
@@ -139,34 +120,16 @@ export function upsertPantryBatch(
           (item) =>
             item.quantity !== 0 && (!item.expiresOn || item.expiresOn >= today),
         )
-        const [base, factor] = pantryMeasure(key, input.unit)
-        // 优先累加可换算的库存，其次补齐未知数量或复活已用完的条目。
+        const [base] = pantryMeasure(key, input.unit)
+        // 先找同单位库存，再补齐未知数量或复活已用完的条目。
         const current =
           active.find((item) => pantryMeasure(key, item.unit)[0] === base) ??
-          active.find(
-            (item) => input.quantity === null || item.quantity === null,
-          ) ??
-          rows.find((item) => item.quantity === 0) ??
-          // 保留快录同名但单位不兼容时只更新日期的既有行为。
-          active.find(
-            (item) => item.name.toLowerCase() === input.name.toLowerCase(),
-          )
+          active.find((item) => compatibleStock(item, input)) ??
+          rows.find((item) => item.quantity === 0)
         let row: PantryItem
         if (current) {
-          const [target, divisor] = pantryMeasure(key, current.unit)
-          const incoming =
-            current.quantity !== null &&
-            current.quantity !== 0 &&
-            input.quantity !== null &&
-            target === base
-              ? {
-                  ...input,
-                  quantity: (input.quantity * factor) / divisor,
-                  unit: current.unit,
-                }
-              : input
           const { quantity, unit, location, expiresOn, note } =
-            mergePantryInput(current, incoming)
+            mergePantryInput(current, input)
           row = tx
             .update(pantryItems)
             .set({

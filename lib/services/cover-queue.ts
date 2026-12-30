@@ -4,6 +4,7 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import type * as schema from '../db/schema'
 import { dishes, dishCoverJobs as jobs, type Dish } from '../db/schema'
 import { bumpCoverRevision } from '../db/cover-revision'
+import { COVER_RECIPE_LIMIT } from '../llm/cover'
 import { LlmHttpError } from '../llm/http'
 
 type Connection = BetterSQLite3Database<typeof schema>
@@ -88,7 +89,7 @@ export function claimCover(db: Connection, now: number): CoverTask | undefined {
         .from(dishes)
         .where(eq(dishes.id, job.dishId))
         .get()
-      if (!dish || dish.imagePath) {
+      if (!dish || dish.imagePath || dish.status === 'archived') {
         tx.delete(jobs).where(eq(jobs.dishId, job.dishId)).run()
         return
       }
@@ -130,13 +131,31 @@ export function renewCover(db: Connection, task: CoverTask, now: number) {
   )
 }
 
+const networkErrors = new Set([
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'EPIPE',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'ENETDOWN',
+])
+
 export function coverFailure(error: unknown) {
-  if (!(error instanceof LlmHttpError))
-    return { code: 'COVER_FAILED', retry: true }
-  const status = error.status
+  if (error instanceof LlmHttpError) {
+    const { status } = error
+    const retry = status
+      ? status === 429 || (status >= 500 && status < 600)
+      : ['LLM_TIMEOUT', 'LLM_CONNECTION_FAILED'].includes(error.message)
+    return { code: status ? 'HTTP_' + status : error.message, retry }
+  }
+  // 未知失败默认停止，避免解析、参考图或图片解码错误重复触发生图计费。
   const retry =
-    !status || status >= 500 || [408, 409, 425, 429].includes(status)
-  return { code: status ? 'HTTP_' + status : error.message, retry }
+    error instanceof Error &&
+    (error.name === 'TimeoutError' ||
+      ('code' in error && networkErrors.has(String(error.code))))
+  return { code: 'COVER_FAILED', retry }
 }
 
 type Outcome = { path: string } | { failure: ReturnType<typeof coverFailure> }
@@ -157,7 +176,7 @@ export function settleCover(
         .from(dishes)
         .where(eq(dishes.id, original.id))
         .get()
-      if (!dish || dish.imagePath) {
+      if (!dish || dish.imagePath || dish.status === 'archived') {
         tx.delete(jobs).where(owned(task)).run()
         return false
       }
@@ -165,7 +184,8 @@ export function settleCover(
       if (
         dish.name !== original.name ||
         dish.description !== original.description ||
-        dish.instructions !== original.instructions ||
+        dish.instructions?.slice(0, COVER_RECIPE_LIMIT) !==
+          original.instructions?.slice(0, COVER_RECIPE_LIMIT) ||
         JSON.stringify(dish.tags) !== JSON.stringify(original.tags)
       ) {
         tx.update(jobs)

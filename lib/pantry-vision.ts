@@ -1,3 +1,4 @@
+import { isValidDate } from './date-input'
 import { jsonObjectFrom } from './llm/json'
 import {
   normalizePantryInput,
@@ -49,6 +50,7 @@ export function parsePantryVisionOutput(
     const days = value.shelfLifeDays ?? value.expiresInDays ?? value.days
     let expiresOn =
       typeof value.expiresOn === 'string' ? value.expiresOn.trim() : null
+    if (expiresOn && !isValidDate(expiresOn)) expiresOn = null
     if (
       !expiresOn &&
       (typeof days === 'number' || typeof days === 'string') &&
