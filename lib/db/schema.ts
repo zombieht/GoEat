@@ -15,6 +15,7 @@ import {
   integer,
   real,
   unique,
+  uniqueIndex,
   index,
 } from 'drizzle-orm/sqlite-core'
 import {
@@ -64,7 +65,10 @@ export const dishes = sqliteTable(
     }),
     createdAt: integer('created_at').notNull().default(now),
   },
-  (t) => [index('idx_dishes_page').on(t.status, t.createdAt, t.id)],
+  (t) => [
+    index('idx_dishes_page').on(t.status, t.createdAt, t.id),
+    index('idx_dishes_name').on(t.name),
+  ],
 )
 
 // 每道菜最多一项任务。运行中的 availableAt 为租约到期时间（Unix 秒）。
@@ -124,6 +128,11 @@ export const meals = sqliteTable(
     createdAt: integer('created_at').notNull().default(now),
   },
   (t) => [
+    uniqueIndex('uniq_meals_schedule_date')
+      .on(t.scheduleId, t.date)
+      .where(sql`schedule_id IS NOT NULL`),
+    index('idx_meals_status_deadline').on(t.status, t.orderDeadline),
+    index('idx_meals_status_dining').on(t.status, t.diningTime),
     index('idx_meals_status').on(t.status),
     index('idx_meals_dining').on(t.diningTime, t.id),
     index('idx_meals_history')
@@ -157,6 +166,8 @@ export const orders = sqliteTable(
   },
   (t) => [
     unique('uniq_order').on(t.mealId, t.dishId, t.userId),
+    index('idx_orders_dish').on(t.dishId),
+    index('idx_orders_meal_created').on(t.mealId, t.createdAt),
     index('idx_orders_meal').on(t.mealId),
     index('idx_orders_created').on(t.createdAt),
     index('idx_orders_user').on(t.userId),
@@ -240,7 +251,10 @@ export const pantryItems = sqliteTable(
     createdAt: integer('created_at').notNull().default(now),
     updatedAt: integer('updated_at').notNull().default(now),
   },
-  (t) => [index('idx_pantry_location').on(t.location)],
+  (t) => [
+    index('idx_pantry_location').on(t.location),
+    index('idx_pantry_expires_on').on(t.expiresOn),
+  ],
 )
 
 // ── 消息推送渠道（企业微信 / 飞书 / 钉钉 / Bark / 通用 Webhook） ──

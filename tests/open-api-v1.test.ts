@@ -268,6 +268,20 @@ test('GET/PATCH /api/v1/meals/:id/shopping 支持拉取清单、勾选、手动�
   )
   assert.equal(shopOnCancelled.status, 409)
   assert.equal((await shopOnCancelled.json()).error.code, 'mealCancelled')
+
+  const change = (status: string) =>
+    mealRoute.PATCH(
+      authReq(`http://localhost/api/v1/meals/${mealId}`, adminToken, 'PATCH', {
+        status,
+      }),
+      { params: Promise.resolve({ id: mealId }) },
+    )
+  for (const status of ['ordering', 'cooking', 'done']) {
+    assert.equal((await change(status)).status, 200)
+  }
+  const blocked = await change('cooking')
+  assert.equal(blocked.status, 409)
+  assert.equal((await blocked.json()).error.code, 'mealNotEditable')
 })
 
 test('API 令牌支持只读范围限制与过期失效', async () => {

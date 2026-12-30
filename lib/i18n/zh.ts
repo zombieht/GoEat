@@ -412,6 +412,8 @@ export const zh: Messages = {
   'err.llmModelsResponseInvalid': '模型服务响应格式异常，请检查接口地址',
   'err.llmModelsFailed': '无法获取模型，请检查地址、API Key 和安全开关',
   'err.saveFailed': '保存失败，请重试',
+  'err.mealNotEditable': '饭局已结束或已取消，无法修改',
+  'err.scheduleLeadInvalid': '提前开局时间必须早于点菜截止时间',
   'err.mealNotFound': '饭局不存在',
   'err.dateFmt': '日期格式不对',
   'err.timeFmt': '时间格式不对',

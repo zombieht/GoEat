@@ -5,7 +5,8 @@ import { recipeText } from '@/lib/recipe/card'
 import { revalidatePath } from 'next/cache'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
-import { dishes, orders } from '@/lib/db/schema'
+import { dishes } from '@/lib/db/schema'
+import { deleteDishFor, parseTags } from '@/lib/services/dishes'
 import { needsCover, wakeCoverWorker } from '@/lib/services/dish-cover'
 import { syncCoverJob } from '@/lib/services/cover-queue'
 import { nowSec } from '@/lib/time'
@@ -15,15 +16,6 @@ import { getT, type TFn } from '@/lib/i18n/server'
 export type ActionResult =
   | { ok: true; coverPending?: boolean }
   | { ok: false; error: string; duplicate?: boolean }
-
-function parseTags(raw: FormDataEntryValue | null): string[] {
-  if (!raw) return []
-  return String(raw)
-    .split(/[,，\s]+/)
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .slice(0, 6)
-}
 
 function imageError(t: TFn, e: unknown): string {
   return (e as Error).message === 'IMAGE_TOO_LARGE'
@@ -104,7 +96,7 @@ export async function createDish(form: FormData): Promise<ActionResult> {
         })
         .run()
       return syncCoverJob(tx, id, needsCover(imagePath), nowSec())
-    })
+    }, { behavior: 'immediate' })
   } catch {
     await deleteImage(imagePath)
     return { ok: false, error: t('err.saveFailed') }
@@ -204,25 +196,10 @@ export async function deleteDish(id: string): Promise<ActionResult> {
   const t = await getT()
   const me = await getCurrentUser()
   if (!me) return { ok: false, error: t('err.loginRequired') }
-  const dish = db.select().from(dishes).where(eq(dishes.id, id)).get()
-  if (!dish) return { ok: true }
-  if (dish.createdBy !== me.id && !me.isAdmin)
-    return { ok: false, error: t('err.onlyOwnerDishDel') }
-  // 点过的菜不真删：orders 外键级联会抹掉历史饭局与贡献墙记录，改为下架保留
-  const used = db
-    .select({ id: orders.id })
-    .from(orders)
-    .where(eq(orders.dishId, id))
-    .limit(1)
-    .get()
-  if (used) {
-    db.update(dishes).set({ status: 'archived' }).where(eq(dishes.id, id)).run()
-    revalidatePath('/dishes')
-    return { ok: true }
+  const result = await deleteDishFor(me, id)
+  if (!result.ok && result.code !== 'dishNotFound') {
+    return { ok: false, error: t(`err.${result.code}`) }
   }
-  db.delete(dishes).where(eq(dishes.id, id)).run()
-  if (!dish.imagePath) wakeCoverWorker()
-  await deleteImage(dish.imagePath)
   revalidatePath('/dishes')
   return { ok: true }
 }

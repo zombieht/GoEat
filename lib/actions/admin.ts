@@ -238,6 +238,8 @@ const scheduleSchema = z.object({
   weekdays: z
     .array(z.number().int().min(0).max(6))
     .transform((days) => [...new Set(days)]),
+}).refine((d) => d.createLeadHours * 60 > d.deadlineLeadMinutes, {
+  path: ['scheduleLead'],
 })
 
 export type ScheduleInput = z.infer<typeof scheduleSchema>
@@ -276,6 +278,7 @@ export async function updateSchedule(
   const parsed = scheduleSchema.safeParse(input)
   if (!parsed.success) {
     const field = parsed.error.issues[0].path[0]
+    if (field === 'scheduleLead') return { ok: false, error: t('err.scheduleLeadInvalid') }
     return {
       ok: false,
       error: field === 'name' ? t('err.scheduleName') : t('err.timeFmt'),

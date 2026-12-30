@@ -49,7 +49,7 @@ test('点菜、份数、掌勺、评价和删除都会推动饭局版本', (t) =
       'wall',
     ] as const) {
       const check =
-        statement.includes('reviews') && ['home', 'shopping'].includes(view)
+        statement.includes('reviews') && view === 'shopping'
           ? assert.equal
           : assert.notEqual
       check(revision(view, clock()), revision(view, before), statement)
@@ -124,4 +124,32 @@ test('进行中的点菜不清空历史缓存，结束饭局及历史订单变�
   assert.notEqual(revision('history', ended), revision('history', initial))
   db.exec('DELETE FROM orders')
   assert.notEqual(revision('history', clock()), revision('history', ended))
+})
+
+test('提醒、密码与会话不触发刷新，姓名和头像更新成员版本', (t) => {
+  const { db, clock } = fixture()
+  t.after(() => db.close())
+  const initial = clock()
+  db.exec(`UPDATE meals SET deadline_reminded=1;
+    UPDATE users SET password_hash='new',session_version=1`)
+  assert.deepEqual(clock(), initial)
+  db.exec("UPDATE users SET name='Bob'; UPDATE users SET avatar_path='a.webp'")
+  assert.equal(clock().members, initial.members + 2)
+})
+
+test('无掌勺的开做、结束、取消、恢复与删除都会刷新贡献墙', (t) => {
+  const { db, clock } = fixture()
+  t.after(() => db.close())
+  for (const statement of [
+    "UPDATE meals SET status='cancelled'",
+    "UPDATE meals SET status='ordering'",
+    "UPDATE meals SET status='cooking'",
+    "UPDATE meals SET status='done'",
+    'DELETE FROM meals',
+    "INSERT INTO meals(id,meal_type,date,dining_time,order_deadline,status) VALUES('n','lunch','2030-01-01',2,1,'done')",
+  ]) {
+    const before = revision('wall', clock())
+    db.exec(statement)
+    assert.notEqual(revision('wall', clock()), before, statement)
+  }
 })

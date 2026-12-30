@@ -38,12 +38,13 @@ export default async function MealsPage({
 
   const historyVersion = pageRevision('history')
   const today = todayLocal(tz)
+  const locale = await getLocale()
   const scope = JSON.stringify([
     historyVersion,
     includeEmpty,
     today,
     tz,
-    await getLocale(),
+    locale,
   ])
   const { active, summaries, members } = cachedView(
     JSON.stringify(['active', me.id]),
@@ -58,7 +59,7 @@ export default async function MealsPage({
       return { active, summaries, members }
     },
   )
-  const history = cachedView('history:' + includeEmpty, scope, () => {
+  const history = cachedView(`history:${includeEmpty}:${locale}`, scope, () => {
     const page = listHistoryMeals({ limit: HISTORY_SIZE, includeEmpty })
     const stats = mealSummaries(
       page.items.map((m) => m.id),

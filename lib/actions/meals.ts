@@ -49,13 +49,18 @@ export async function toggleCook(id: string): Promise<ActionResult> {
   const t = await getT()
   const me = await getCurrentUser()
   if (!me) return { ok: false, error: t('err.loginRequired') }
-  const meal = getMeal(id)
-  if (!meal) return { ok: false, error: t('err.mealNotFound') }
-  const next = meal.cookId === me.id ? null : me.id
-  db.update(meals).set({ cookId: next }).where(eq(meals.id, id)).run()
-  revalidatePath(`/meals/${id}`)
-  revalidatePath('/meals')
-  revalidatePath('/home')
+  const result = db.transaction(
+    () => {
+      const meal = getMeal(id)
+      if (!meal) return { ok: false, code: 'mealNotFound' } as const
+      return updateMealFor(me, id, {
+        cook: meal.cookId === me.id ? null : 'me',
+      })
+    },
+    { behavior: 'immediate' },
+  )
+  if (!result.ok) return { ok: false, error: t(`err.${result.code}`) }
+  revalidateMeal(id)
   return { ok: true }
 }
 

@@ -38,29 +38,53 @@ const MEAL_ZH = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐' }
 
 export function buildRecommendPrompt(input: LlmRecInput): LlmRecPrompt {
   const idMap = new Map<string, string>()
-  const codeOf = new Map<string, string>()
   const lines: string[] = []
   let n = 0
 
-  // 只把各槽位里可选的菜交给模型（同一道菜只列一次）
-  const candidates: RecDish[] = []
-  const seen = new Set<string>()
-  for (const slot of input.slots) {
-    for (const d of slotPool(input.dishes, slot, input.excludeIds)) {
-      if (seen.has(d.id) || candidates.length >= MAX_CANDIDATES) continue
-      seen.add(d.id)
-      candidates.push(d)
+  const pantry = input.pantry.filter(
+    (p) => p.quantity !== 0 && (!p.expiresOn || p.expiresOn >= input.date),
+  )
+  const match = preparePantry(pantry, input.date)
+  // 库存命中优先。同一道菜可能属于多个槽位，只匹配一次。
+  const usesById = new Map<string, string[]>()
+  const stocked: RecDish[] = []
+  const others: RecDish[] = []
+  for (const dish of input.dishes) {
+    if (input.excludeIds.has(dish.id)) continue
+    const hits = pantry.length ? match(dish) : []
+    if (hits.length) {
+      usesById.set(
+        dish.id,
+        hits.slice(0, 3).map((hit) => hit.item.name),
+      )
+      stocked.push(dish)
+    } else {
+      others.push(dish)
     }
   }
-  const match = preparePantry(input.pantry, input.date)
+  const ranked = stocked.concat(others)
+  const seen = new Set<string>()
+  const pools = input.slots.map((slot) => slotPool(ranked, slot, seen).values())
+  const candidates: RecDish[] = []
+  // 每轮每个槽位取一道未选过的菜，耗尽的槽位让出剩余配额。
+  while (candidates.length < MAX_CANDIDATES) {
+    const before = candidates.length
+    for (const pool of pools) {
+      for (const dish of pool) {
+        if (seen.has(dish.id)) continue
+        seen.add(dish.id)
+        candidates.push(dish)
+        break
+      }
+      if (candidates.length === MAX_CANDIDATES) break
+    }
+    if (before === candidates.length) break
+  }
   for (const d of candidates) {
     const code = `d${++n}`
     idMap.set(code, d.id)
-    codeOf.set(d.id, code)
     const desc = (d.description ?? '').replace(/\s+/g, ' ').slice(0, 40)
-    const uses = match(d)
-      .map((h) => h.item.name)
-      .slice(0, 3)
+    const uses = usesById.get(d.id) ?? []
     lines.push(
       [
         code,
@@ -81,7 +105,7 @@ export function buildRecommendPrompt(input: LlmRecInput): LlmRecPrompt {
     .join('，')
 
   const pantryText =
-    input.pantry
+    pantry
       .slice(0, 60)
       .map((p) => {
         const qty = p.quantity != null ? `${p.quantity}${p.unit ?? ''}` : ''

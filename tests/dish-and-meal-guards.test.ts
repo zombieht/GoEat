@@ -328,3 +328,117 @@ test('点菜备注按成员保留，截止、取消、超长和修改他人订�
   db.update(meals).set({ status: 'cancelled', orderDeadline: nowSec() + 60 }).run()
   assert.equal(updateOrderNote(user.id, 'notes', 'fish', '取消'), false)
 })
+
+function insertMeal() {
+  db.insert(meals)
+    .values({
+      id: 'm',
+      createdBy: user.id,
+      date: '2030-01-01',
+      mealType: 'lunch',
+      diningTime: nowSec() + 3600,
+      orderDeadline: nowSec() + 600,
+    })
+    .run()
+}
+
+test('网页认领和取消掌勺，已取消或完成的饭局禁止变更掌勺人', async () => {
+  const { toggleCook } = await import('../lib/actions/meals')
+  insertMeal()
+  for (const expected of [user.id, null]) {
+    assert.deepEqual(await toggleCook('m'), { ok: true })
+    assert.equal(db.select().from(meals).get()?.cookId, expected)
+  }
+  for (const status of ['cancelled', 'done'] as const) {
+    db.update(meals).set({ status }).run()
+    assert.deepEqual(await toggleCook('m'), {
+      ok: false,
+      error: 'err.mealNotEditable',
+    })
+    assert.equal(db.select().from(meals).get()?.cookId, null)
+  }
+})
+
+test('取消后仅开饭前可恢复，过截止补开，已完成不可回退', async () => {
+  const { updateMealFor } = await import('../lib/services/meals')
+  insertMeal()
+  const set = (status: typeof meals.$inferSelect.status) =>
+    updateMealFor(user, 'm', { status })
+  assert.ok(set('cancelled').ok)
+  assert.deepEqual(set('done'), { ok: false, code: 'mealNotEditable' })
+  assert.ok(set('cooking').ok)
+  assert.ok(set('cancelled').ok)
+  db.update(meals)
+    .set({ orderDeadline: nowSec() - 1, deadlineReminded: true })
+    .run()
+  const reopened = set('ordering')
+  assert.ok(reopened.ok && reopened.value.orderDeadline > nowSec())
+  assert.equal(reopened.value.deadlineReminded, false)
+  assert.ok(set('cancelled').ok)
+  db.update(meals).set({ diningTime: nowSec() }).run()
+  for (const status of ['ordering', 'cooking'] as const) {
+    assert.deepEqual(set(status), { ok: false, code: 'cannotReopen' })
+  }
+  assert.equal(db.select().from(meals).get()?.status, 'cancelled')
+  db.update(meals).set({ status: 'ordering' }).run()
+  assert.ok(set('done').ok)
+  for (const status of ['ordering', 'cooking', 'cancelled'] as const) {
+    assert.deepEqual(set(status), { ok: false, code: 'mealNotEditable' })
+  }
+})
+
+test('批量点菜跳过下架菜和重复项，删除已点菜只下架，截止后拒绝点菜', async () => {
+  const { addOrdersFor } = await import('../lib/services/meals')
+  const { deleteDishFor } = await import('../lib/services/dishes')
+  insertMeal()
+  db.insert(dishes)
+    .values([
+      { id: 'a', name: '蛋', createdBy: user.id },
+      { id: 'b', name: '饭', createdBy: user.id, status: 'archived' },
+    ])
+    .run()
+  const add = () => addOrdersFor(user, 'm', ['a', 'a', 'b'])
+  assert.deepEqual(add(), { ok: true, value: { added: 1 } })
+  assert.deepEqual(add(), { ok: true, value: { added: 0 } })
+  assert.deepEqual(await deleteDishFor(user, 'a'), {
+    ok: true,
+    value: { archived: true },
+  })
+  assert.deepEqual(await deleteDishFor(user, 'b'), {
+    ok: true,
+    value: { archived: false },
+  })
+  assert.equal(db.select().from(orders).get()?.dishId, 'a')
+  db.update(meals).set({ orderDeadline: nowSec() }).run()
+  assert.deepEqual(add(), { ok: false, code: 'orderClosed' })
+})
+
+test('表单和 API 标签都先截断再去重，保留前六个', async () => {
+  const { createDish } = await import('../lib/actions/dishes')
+  const { normalizeDishFields } = await import('../lib/services/dishes')
+  const long = '甲'.repeat(20)
+  const tags = [long + '乙', long, '二', '三', '四', '五', '六', '七']
+  const form = new FormData()
+  form.set('name', '面')
+  form.set('tags', tags.join('，'))
+  assert.ok((await createDish(form)).ok)
+  const expected = [long, '二', '三', '四', '五', '六']
+  assert.deepEqual(db.select().from(dishes).get()?.tags, expected)
+  assert.deepEqual(normalizeDishFields({ tags }, true), {
+    ok: true,
+    value: { tags: expected },
+  })
+})
+
+test('快速重复评价只更新一条记录', async () => {
+  const { submitReview } = await import('../lib/actions/reviews')
+  insertMeal()
+  db.update(meals).set({ status: 'done' }).run()
+  const results = await Promise.all(
+    [3, 5].map((rating) => submitReview('m', { rating })),
+  )
+  assert.ok(results.every((result) => result.ok))
+  assert.deepEqual(db.$client.prepare('SELECT rating FROM reviews').all(), [
+    { rating: 5 },
+  ])
+})

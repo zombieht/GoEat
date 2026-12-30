@@ -25,6 +25,14 @@ type Normalized = {
   tags?: string[]
 }
 
+export function parseTags(raw: unknown): string[] {
+  const list = Array.isArray(raw)
+    ? raw.map(String)
+    : String(raw ?? '').split(/[,，\s]+/)
+  const tags = list.map((tag) => tag.trim().slice(0, 20)).filter(Boolean)
+  return [...new Set(tags)].slice(0, 6)
+}
+
 export function normalizeDishFields(
   raw: DishFields,
   partial: boolean,
@@ -44,12 +52,7 @@ export function normalizeDishFields(
       : String(raw.instructions ?? '')
     out.instructions = v.trim().slice(0, 50_000) || null
   }
-  if (raw.tags !== undefined) {
-    const list = Array.isArray(raw.tags)
-      ? raw.tags.map(String)
-      : String(raw.tags ?? '').split(/[,，\s]+/)
-    out.tags = [...new Set(list.map((t) => t.trim().slice(0, 20)).filter(Boolean))].slice(0, 6)
-  }
+  if (raw.tags !== undefined) out.tags = parseTags(raw.tags)
   return { ok: true, value: out }
 }
 
@@ -85,7 +88,7 @@ export async function createDishFor(user: User, raw: DishFields): Promise<Servic
         .get()
       const coverPending = syncCoverJob(tx, row.id, needsCover(img.value), nowSec())
       return { row, coverPending }
-    })
+    }, { behavior: 'immediate' })
   } catch {
     await deleteImage(img.value)
     return { ok: false, code: 'saveFailed' }
@@ -178,21 +181,33 @@ export async function deleteDishFor(
   user: User,
   id: string,
 ): Promise<ServiceResult<{ archived: boolean }>> {
-  const dish = db.select().from(dishes).where(eq(dishes.id, id)).get()
-  if (!dish) return { ok: false, code: 'dishNotFound' }
-  if (!canEdit(user, dish)) return { ok: false, code: 'onlyOwnerDishDel' }
-  const used = db
-    .select({ id: orders.id })
-    .from(orders)
-    .where(eq(orders.dishId, id))
-    .limit(1)
-    .get()
-  if (used) {
-    db.update(dishes).set({ status: 'archived' }).where(eq(dishes.id, id)).run()
-    return { ok: true, value: { archived: true } }
-  }
-  db.delete(dishes).where(eq(dishes.id, id)).run()
-  if (!dish.imagePath) wakeCoverWorker()
-  await deleteImage(dish.imagePath)
+  const result = db.transaction(
+    (tx): ServiceResult<Dish | null> => {
+      const dish = tx.select().from(dishes).where(eq(dishes.id, id)).get()
+      if (!dish) return { ok: false, code: 'dishNotFound' }
+      if (!canEdit(user, dish)) return { ok: false, code: 'onlyOwnerDishDel' }
+
+      // 写锁覆盖订单检查与删除，防止并发点菜被级联删除。
+      const used = tx
+        .select({ id: orders.id })
+        .from(orders)
+        .where(eq(orders.dishId, id))
+        .get()
+      if (used) {
+        tx.update(dishes)
+          .set({ status: 'archived' })
+          .where(eq(dishes.id, id))
+          .run()
+        return { ok: true, value: null }
+      }
+      tx.delete(dishes).where(eq(dishes.id, id)).run()
+      return { ok: true, value: dish }
+    },
+    { behavior: 'immediate' },
+  )
+  if (!result.ok) return result
+  if (!result.value) return { ok: true, value: { archived: true } }
+  if (!result.value.imagePath) wakeCoverWorker()
+  await deleteImage(result.value.imagePath)
   return { ok: true, value: { archived: false } }
 }

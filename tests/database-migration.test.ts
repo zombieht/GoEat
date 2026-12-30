@@ -145,3 +145,62 @@ test('0014 迁移为 api_tokens 新增默认 write 权限范围和可空过期�
     sqlite.close()
   }
 })
+
+test('0015 合并重复自动饭局，保留关联数据，手动饭局不受唯一索引限制', (t) => {
+  const db = new Database(':memory:')
+  t.after(() => db.close())
+  const migrations = readMigrationFiles({ migrationsFolder: 'drizzle' })
+  for (const migration of migrations.slice(0, 15)) {
+    for (const sql of migration.sql) db.exec(sql)
+  }
+  db.exec(`
+    INSERT INTO users(id,name,password_hash) VALUES('u','甲','-');
+    INSERT INTO dishes(id,name) VALUES('d','蛋');
+    INSERT INTO meal_schedules(id,meal_type,dining_time) VALUES('s','lunch','12:00');
+    INSERT INTO meals(id,meal_type,date,dining_time,order_deadline,schedule_id,created_at)
+      VALUES('later','lunch','2030-01-01',2,1,'s',20),
+            ('first','lunch','2030-01-01',2,1,'s',10),
+            ('tie','lunch','2030-01-01',2,1,'s',10),
+            ('manual','lunch','2030-01-01',2,1,NULL,10);
+    INSERT INTO orders(id,meal_id,dish_id,user_id) VALUES('o','later','d','u');
+    INSERT INTO reviews(id,meal_id,user_id,rating)
+      VALUES('r','first','u',5),('r2','tie','u',3);
+    INSERT INTO shopping_items(meal_id,key) VALUES('tie','rice');
+  `)
+  for (const sql of migrations[15].sql) db.exec(sql)
+  assert.deepEqual(
+    db.prepare('SELECT id FROM meals ORDER BY id').pluck().all(),
+    ['first', 'manual'],
+  )
+  assert.deepEqual(db.prepare('SELECT meal_id,rating FROM reviews').all(), [
+    { meal_id: 'first', rating: 5 },
+  ])
+  for (const table of ['orders', 'shopping_items']) {
+    assert.deepEqual(
+      db
+        .prepare('SELECT meal_id FROM ' + table)
+        .pluck()
+        .all(),
+      ['first'],
+    )
+  }
+  assert.deepEqual(db.pragma('foreign_key_check'), [])
+  assert.throws(
+    () => db.exec("UPDATE meals SET schedule_id='s' WHERE id='manual'"),
+    /UNIQUE/,
+  )
+  const indexes = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='index'")
+    .pluck()
+    .all()
+  for (const index of [
+    'uniq_meals_schedule_date',
+    'idx_orders_dish',
+    'idx_orders_meal_created',
+    'idx_meals_status_deadline',
+    'idx_meals_status_dining',
+    'idx_dishes_name',
+    'idx_pantry_expires_on',
+  ])
+    assert.ok(indexes.includes(index), index)
+})

@@ -1,5 +1,5 @@
 export const dependencies = {
-  home: ['meals', 'orders', 'pantry', 'members', 'dishes'],
+  home: ['meals', 'orders', 'reviews', 'pantry', 'members', 'dishes'],
   meals: ['meals', 'orders', 'reviews', 'members', 'dishes'],
   history: ['history', 'reviews', 'members', 'dishes'],
   // 点菜增量响应按首段比较新旧，其余段变化时重新加载详情。

@@ -398,6 +398,8 @@ export const en: Messages = {
   'err.llmModelsFailed':
     'Could not fetch models. Check the endpoint, API key, and security switch',
   'err.saveFailed': 'Could not save. Please try again',
+  'err.mealNotEditable': 'Completed or cancelled meals cannot be edited',
+  'err.scheduleLeadInvalid': 'Opening time must be earlier than the ordering deadline',
   'err.mealNotFound': 'Meal not found',
   'err.dateFmt': 'Invalid date',
   'err.timeFmt': 'Invalid time',

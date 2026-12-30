@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, eq, gt, lte, inArray } from 'drizzle-orm'
+import { and, eq, gt, lte, inArray, isNotNull } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { meals, mealSchedules } from '@/lib/db/schema'
 import { getSettings } from '@/lib/settings'
@@ -25,56 +25,62 @@ export type TickResult = {
 export function tick(): TickResult {
   const tz = getSettings().timezone
   const now = nowSec()
-  let created = 0
-  const createdIds: string[] = []
+  const today = dayjs.unix(now).tz(tz)
+  const days = Array.from({ length: 4 }, (_, offset) =>
+    today.add(offset, 'day'),
+  )
+  const dates = days.map((day) => day.format('YYYY-MM-DD'))
 
-  // 1) 按规则创建到点的饭局
-  const schedules = db
-    .select()
-    .from(mealSchedules)
-    .where(eq(mealSchedules.enabled, true))
-    .all()
-
-  for (const s of schedules) {
-    // 检查今天起未来 3 天的候选日期（规则提前量上限 72h，需要覆盖到 +3 天）
-    for (let offset = 0; offset <= 3; offset++) {
-      const day = dayjs().tz(tz).add(offset, 'day')
-      const date = day.format('YYYY-MM-DD')
-      if (!s.weekdays.includes(day.day())) continue
-
-      const diningSec = localDateTimeToSec(date, s.diningTime, tz)
-      const createSec = diningSec - s.createLeadHours * 3600
-      // 到了创建时刻、且用餐时间还没过
-      if (now < createSec || now >= diningSec) continue
-
-      const deadlineSec = diningSec - s.deadlineLeadMinutes * 60
-
-      // 幂等：同一规则同一天只建一次
-      const exists = db
-        .select({ id: meals.id })
+  // 1) 提前量最多 72 小时。一次读取四天内已建的饭局，取消后也不重复建局。
+  const createdIds = db.transaction(
+    (tx) => {
+      const schedules = tx
+        .select()
+        .from(mealSchedules)
+        .where(eq(mealSchedules.enabled, true))
+        .all()
+      if (!schedules.length) return []
+      const existing = tx
+        .select({ id: meals.scheduleId, date: meals.date })
         .from(meals)
-        .where(and(eq(meals.scheduleId, s.id), eq(meals.date, date)))
-        .get()
-      if (exists) continue
+        .where(and(isNotNull(meals.scheduleId), inArray(meals.date, dates)))
+        .all()
+      const keys = new Set(existing.map((row) => `${row.id}:${row.date}`))
+      const ids: string[] = []
+      for (const s of schedules) {
+        for (const [offset, date] of dates.entries()) {
+          if (
+            !s.weekdays.includes(days[offset].day()) ||
+            keys.has(`${s.id}:${date}`)
+          )
+            continue
+          const diningSec = localDateTimeToSec(date, s.diningTime, tz)
+          const createSec = diningSec - s.createLeadHours * 3600
+          const deadlineSec = diningSec - s.deadlineLeadMinutes * 60
+          if (now < createSec || now >= deadlineSec) continue
 
-      const row = db
-        .insert(meals)
-        .values({
-          title: s.name,
-          mealType: s.mealType,
-          date,
-          diningTime: diningSec,
-          orderDeadline: deadlineSec,
-          status: 'ordering',
-          isAuto: true,
-          scheduleId: s.id,
-        })
-        .returning({ id: meals.id })
-        .get()
-      createdIds.push(row.id)
-      created++
-    }
-  }
+          const row = tx
+            .insert(meals)
+            .values({
+              title: s.name,
+              mealType: s.mealType,
+              date,
+              diningTime: diningSec,
+              orderDeadline: deadlineSec,
+              status: 'ordering',
+              isAuto: true,
+              scheduleId: s.id,
+            })
+            .onConflictDoNothing()
+            .returning({ id: meals.id })
+            .get()
+          if (row) ids.push(row.id)
+        }
+      }
+      return ids
+    },
+    { behavior: 'immediate' },
+  )
 
   // 2) 快截止提醒（每顿只提醒一次）
   const leadSec = getNotifyConfig().deadlineMinutes * 60
@@ -124,7 +130,7 @@ export function tick(): TickResult {
   for (const id of remindIds) notifyMealInBackground('deadline_soon', id)
   for (const id of cookingNotifyIds) notifyMealInBackground('cooking', id)
 
-  return { created, started, finished }
+  return { created: createdIds.length, started, finished }
 }
 
 // 进程内 cron 只启动一次

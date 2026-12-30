@@ -2,7 +2,6 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { and, eq } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { reviews } from '@/lib/db/schema'
 import { getCurrentUser } from '@/lib/auth/user'
@@ -31,27 +30,17 @@ export async function submitReview(
   const parsed = schema.safeParse(input)
   if (!parsed.success) return { ok: false, error: t('review.needStar') }
 
-  const existing = db
-    .select({ id: reviews.id })
-    .from(reviews)
-    .where(and(eq(reviews.mealId, mealId), eq(reviews.userId, me.id)))
-    .get()
-
-  if (existing) {
-    db.update(reviews)
-      .set({ rating: parsed.data.rating, comment: parsed.data.comment || null })
-      .where(eq(reviews.id, existing.id))
-      .run()
-  } else {
-    db.insert(reviews)
-      .values({
-        mealId,
-        userId: me.id,
-        rating: parsed.data.rating,
-        comment: parsed.data.comment || null,
-      })
-      .run()
+  const values = {
+    rating: parsed.data.rating,
+    comment: parsed.data.comment || null,
   }
+  db.insert(reviews)
+    .values({ mealId, userId: me.id, ...values })
+    .onConflictDoUpdate({
+      target: [reviews.mealId, reviews.userId],
+      set: values,
+    })
+    .run()
   revalidatePath(`/meals/${mealId}`)
   return { ok: true }
 }

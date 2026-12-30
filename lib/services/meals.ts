@@ -173,26 +173,29 @@ export function addOrdersFor(
   mealId: string,
   dishIds: string[],
 ): ServiceResult<{ added: number }> {
-  const guard = orderingGuard(getMeal(mealId))
-  if (guard) return { ok: false, code: guard }
-  const ids = [...new Set(dishIds)].slice(0, 20)
-  if (ids.length === 0) return { ok: true, value: { added: 0 } }
-  const valid = db
-    .select({ id: dishes.id })
-    .from(dishes)
-    .where(and(inArray(dishes.id, ids), eq(dishes.status, 'active')))
-    .all()
-  let added = 0
-  db.transaction((tx) => {
-    for (const d of valid) {
-      added += tx
-        .insert(orders)
-        .values({ mealId, dishId: d.id, userId: user.id, quantity: 1 })
-        .onConflictDoNothing()
-        .run().changes
-    }
-  })
-  return { ok: true, value: { added } }
+  return db.transaction(
+    (tx): ServiceResult<{ added: number }> => {
+      const guard = orderingGuard(getMeal(mealId))
+      if (guard) return { ok: false, code: guard }
+      const ids = [...new Set(dishIds)].slice(0, 20)
+      if (ids.length === 0) return { ok: true, value: { added: 0 } }
+      const valid = tx
+        .select({ id: dishes.id })
+        .from(dishes)
+        .where(and(inArray(dishes.id, ids), eq(dishes.status, 'active')))
+        .all()
+      let added = 0
+      for (const d of valid) {
+        added += tx
+          .insert(orders)
+          .values({ mealId, dishId: d.id, userId: user.id, quantity: 1 })
+          .onConflictDoNothing()
+          .run().changes
+      }
+      return { ok: true, value: { added } }
+    },
+    { behavior: 'immediate' },
+  )
 }
 
 const MEAL_STATUSES: ReadonlySet<string> = new Set([
@@ -257,6 +260,17 @@ export function updateMealFor(
           currentCookId === user.id
         if (!allowed) return { ok: false, code: 'cookOrAdmin' }
 
+        if (meal.status === 'done' && patch.status !== 'done') {
+          return { ok: false, code: 'mealNotEditable' }
+        }
+        const now = nowSec()
+        if (meal.status === 'cancelled') {
+          if (patch.status === 'done') return { ok: false, code: 'mealNotEditable' }
+          if (patch.status === 'cooking' && meal.diningTime <= now) {
+            return { ok: false, code: 'cannotReopen' }
+          }
+        }
+
         if (patch.status === 'ordering') {
           if (
             patch.expectedStatus !== undefined &&
@@ -264,15 +278,11 @@ export function updateMealFor(
           ) {
             return { ok: false, code: 'cannotReopen' }
           }
-          const now = nowSec()
           const deadline = reopenDeadline(meal, now)
           if (deadline !== null) {
             updates.status = 'ordering'
             updates.orderDeadline = deadline
             updates.deadlineReminded = false
-          } else if (meal.status === 'cancelled' && meal.diningTime <= now) {
-            // 已开饭的历史饭局仍可恢复，但不再接受新点菜。
-            updates.status = 'cooking'
           } else {
             return { ok: false, code: 'cannotReopen' }
           }

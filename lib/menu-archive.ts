@@ -8,6 +8,7 @@ export class ImportError extends Error {
   }
 }
 
+const MAX_ENTRIES = 5000
 const MAX_ENTRY_BYTES = 15 * 1024 * 1024
 const MAX_TOTAL_UNZIPPED = 300 * 1024 * 1024
 export type ArchiveFiles = Map<string, () => Promise<Buffer>>
@@ -58,9 +59,13 @@ export async function withArchive<T>(
     },
   )
   try {
+    if (zip.entryCount > MAX_ENTRIES) throw new ImportError('BAD_FILE')
     const files: ArchiveFiles = new Map()
-    let total = 0
+    let entries = 0
+    let declaredBytes = 0
+    let totalBytes = 0
     for await (const entry of zip.eachEntry()) {
+      if (++entries > MAX_ENTRIES) throw new ImportError('BAD_FILE')
       const name = entry.fileName
       if (
         name.startsWith('__MACOSX/') ||
@@ -69,30 +74,28 @@ export async function withArchive<T>(
       )
         continue
       if (entry.uncompressedSize > MAX_ENTRY_BYTES) continue
-      total += entry.uncompressedSize
-      if (total > MAX_TOTAL_UNZIPPED) throw new ImportError('TOO_LARGE')
+      declaredBytes += entry.uncompressedSize
+      if (declaredBytes > MAX_TOTAL_UNZIPPED) throw new ImportError('TOO_LARGE')
       files.set(name, async () => {
-        // 自家导出的 WebP 不再压缩，文件头和边界由 yauzl 校验。
-        if (entry.compressionMethod === 0 && !entry.isEncrypted()) {
-          const { fileDataStart } = await zip.readLocalFileHeaderPromise(
-            entry,
-            { minimal: true },
-          )
-          const data = file.slice(
-            fileDataStart,
-            fileDataStart + entry.compressedSize,
-          )
-          return Buffer.from(await data.arrayBuffer())
+        if (totalBytes > MAX_TOTAL_UNZIPPED) throw new ImportError('TOO_LARGE')
+        const chunks: Buffer[] = []
+        let bytes = 0
+        try {
+          const stream = await zip.openReadStreamPromise(entry)
+          for await (const chunk of stream) {
+            bytes += chunk.length
+            totalBytes += chunk.length
+            if (bytes > MAX_ENTRY_BYTES || totalBytes > MAX_TOTAL_UNZIPPED) {
+              throw new ImportError('TOO_LARGE')
+            }
+            chunks.push(chunk)
+          }
+        } catch (error) {
+          if (error instanceof ImportError) throw error
+          throw new ImportError('BAD_FILE')
         }
-        const stream = await zip.openReadStreamPromise(entry)
-        const result = Buffer.alloc(entry.uncompressedSize)
-        let offset = 0
-        for await (const chunk of stream) {
-          result.set(chunk, offset)
-          offset += chunk.length
-        }
-        if (offset !== result.length) throw new ImportError('BAD_FILE')
-        return result
+        if (bytes !== entry.uncompressedSize) throw new ImportError('BAD_FILE')
+        return Buffer.concat(chunks, bytes)
       })
     }
     return await consume(files)
