@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { List } from '@/components/ui/list'
 import { DishThumb } from '@/components/dishes/dish-thumb'
-import { LazyDish } from '@/components/dishes/lazy-dish'
+import { LazyDish, readCoverSrc } from '@/components/dishes/lazy-dish'
 import { useToast } from '@/components/ui/toast'
 import { toggleNoteTag } from '@/lib/order-groups'
 import { useT } from '@/components/i18n-provider'
@@ -118,10 +118,9 @@ export function OrderedDishes({
             <button
               type="button"
               className="mf-row-press flex min-w-0 flex-1 items-center gap-[0.8rem] text-left"
-              onClick={(event) => {
-                const img = event.currentTarget.querySelector('img')
-                setOpen({ ...g, coverSrc: img?.naturalWidth ? img.currentSrc : undefined })
-              }}
+              onClick={(event) =>
+                setOpen({ ...g, coverSrc: readCoverSrc(event.currentTarget) })
+              }
               aria-haspopup="dialog"
             >
               <DishThumb
