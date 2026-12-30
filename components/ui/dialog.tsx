@@ -37,7 +37,7 @@ export const DialogContent = React.forwardRef<
           className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-trough sm:hidden"
         />
         {title && (
-          <DialogPrimitive.Title className="mb-4 text-lg font-semibold text-ink">
+          <DialogPrimitive.Title className="mb-4 pr-10 text-lg font-semibold text-ink">
             {title}
           </DialogPrimitive.Title>
         )}

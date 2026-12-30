@@ -33,8 +33,9 @@ import { DishCreate } from './dish-create'
 import type { GeneratedRecipe } from '@/lib/recipe/llm'
 import type { Dish } from '@/lib/db/schema'
 
-const RecipeEditor = dynamic(() =>
-  import('./recipe-editor').then((m) => m.RecipeEditor),
+const RecipeEditor = dynamic(
+  () => import('./recipe-editor').then((m) => m.RecipeEditor),
+  { loading: () => null },
 )
 
 function splitTags(raw: string): string[] {

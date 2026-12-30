@@ -5,8 +5,9 @@ import dynamic from 'next/dynamic'
 import { Dialog, DialogTrigger } from '@/components/ui/dialog'
 import type { Dish } from '@/lib/db/schema'
 
-const DishFormModal = dynamic(() =>
-  import('./dish-form-modal').then((m) => m.DishFormModal),
+const DishFormModal = dynamic(
+  () => import('./dish-form-modal').then((m) => m.DishFormModal),
+  { loading: () => null },
 )
 
 /**

@@ -9,8 +9,9 @@ import { LanguageSwitch } from '@/components/language-switch'
 import { useT } from '@/components/i18n-provider'
 import { logout } from '@/lib/actions/auth'
 
-const ChangePassword = dynamic(() =>
-  import('@/components/me/change-password').then((m) => m.ChangePassword),
+const ChangePassword = dynamic(
+  () => import('@/components/me/change-password').then((m) => m.ChangePassword),
+  { loading: () => null },
 )
 
 export function SettingsList({ isAdmin }: { isAdmin: boolean }) {

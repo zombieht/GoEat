@@ -13,8 +13,9 @@ import {
 } from '@/components/dishes/dish-filter'
 import { useLocale } from '@/components/i18n-provider'
 
-const ImageLightbox = dynamic(() =>
-  import('@/components/ui/image-lightbox').then((m) => m.ImageLightbox),
+const ImageLightbox = dynamic(
+  () => import('@/components/ui/image-lightbox').then((m) => m.ImageLightbox),
+  { loading: () => null },
 )
 
 type Entry = { id: string; name: string; description: string; tags: string[] }

@@ -24,8 +24,9 @@ import {
 import type { GeneratedRecipe } from '@/lib/recipe/llm'
 import { MAX_SCREENSHOTS, MAX_SCREENSHOT_BYTES } from '@/lib/recipe/limits'
 
-const ImageCropper = dynamic(() =>
-  import('@/components/ui/image-cropper').then((m) => m.ImageCropper),
+const ImageCropper = dynamic(
+  () => import('@/components/ui/image-cropper').then((m) => m.ImageCropper),
+  { loading: () => null },
 )
 const choices = [
   ['manual', PencilLine],

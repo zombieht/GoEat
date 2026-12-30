@@ -4,8 +4,9 @@ import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Dialog, DialogTrigger } from '@/components/ui/dialog'
 
-const CreateMealModal = dynamic(() =>
-  import('./create-meal-modal').then((m) => m.CreateMealModal),
+const CreateMealModal = dynamic(
+  () => import('./create-meal-modal').then((m) => m.CreateMealModal),
+  { loading: () => null },
 )
 
 /** 新建饭局触发器壳子（弹窗主体点击后再按需懒加载） */

@@ -19,8 +19,9 @@ import { useT } from '@/components/i18n-provider'
 import { compressImage } from '@/lib/client/compress-image'
 import { updateProfile } from '@/lib/actions/profile'
 
-const ImageCropper = dynamic(() =>
-  import('@/components/ui/image-cropper').then((m) => m.ImageCropper),
+const ImageCropper = dynamic(
+  () => import('@/components/ui/image-cropper').then((m) => m.ImageCropper),
+  { loading: () => null },
 )
 
 export function EditProfile({

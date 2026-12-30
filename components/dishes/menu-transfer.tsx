@@ -6,8 +6,9 @@ import { Ellipsis } from 'lucide-react'
 import { Dialog, DialogTrigger } from '@/components/ui/dialog'
 import { useT } from '@/components/i18n-provider'
 
-const MenuTransferModal = dynamic(() =>
-  import('./menu-transfer-modal').then((m) => m.MenuTransferModal),
+const MenuTransferModal = dynamic(
+  () => import('./menu-transfer-modal').then((m) => m.MenuTransferModal),
+  { loading: () => null },
 )
 
 /** 菜单导入 / 导出触发按钮（弹窗主体按需懒加载） */
