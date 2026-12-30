@@ -1,7 +1,7 @@
 'use server'
 
 import { z } from 'zod'
-import sharp from 'sharp'
+import { prepareVisionImage } from '@/lib/images-vision'
 import { revalidatePath } from 'next/cache'
 import { getCurrentUser } from '@/lib/auth/user'
 import { getT, getLocale } from '@/lib/i18n/server'
@@ -165,17 +165,7 @@ export async function recognizePantryImages(
     for (const file of files) {
       if (!(file instanceof File) || !file.size || file.size > 5 * 1024 * 1024)
         return failed
-      const image = sharp(Buffer.from(await file.arrayBuffer()), {
-        limitInputPixels: 16_000_000,
-      })
-      const { format } = await image.metadata()
-      if (!['jpeg', 'png', 'webp'].includes(format)) return failed
-      const jpeg = await image
-        .rotate()
-        .resize(2048, 2048, { fit: 'inside', withoutEnlargement: true })
-        .jpeg({ quality: 88 })
-        .toBuffer()
-      images.push('data:image/jpeg;base64,' + jpeg.toString('base64'))
+      images.push(await prepareVisionImage(file))
     }
     const today = todayLocal(getSettings().timezone)
     const raw = await chatJson(config, {

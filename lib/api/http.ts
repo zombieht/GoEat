@@ -35,8 +35,9 @@ const MESSAGES: Record<string, string> = {
   quantityInvalid: 'quantity must be a number between 0 and 99999',
   dateInvalid: 'expiresOn must be a valid YYYY-MM-DD date',
   locationInvalid: 'location must be fridge, freezer or pantry',
-  quantityRequired: 'quantity is required',
-  limitInvalid: 'limit must be an integer between 1 and 100',
+  noteInvalid: 'note must be a string of at most 50 characters',
+  recommendBusy: 'A recommendation is already in progress',
+  limitInvalid: 'limit must be a positive integer within the endpoint range',
   beforeInvalid: 'before must be the nextBefore value from the previous page',
 }
 

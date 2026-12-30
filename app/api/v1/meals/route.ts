@@ -13,13 +13,15 @@ export const dynamic = 'force-dynamic'
 export const GET = withApi((req) => {
   const url = new URL(req.url)
   if (url.searchParams.get('status') === 'history') {
-    const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 20))
+    const requested = Number(url.searchParams.get('limit') ?? 20)
+    if (!Number.isInteger(requested) || requested < 1) return fail('limitInvalid')
+    const limit = Math.min(50, requested)
     // 游标形如 "<diningTime>:<id>"，直接用上一页返回的 nextBefore
     const beforeRaw = url.searchParams.get('before')
     let before: { diningTime: number; id: string } | undefined
     if (beforeRaw !== null) {
       const m = /^(\d+):([\w-]{1,64})$/.exec(beforeRaw)
-      if (!m) return fail('beforeInvalid')
+      if (!m || !Number.isSafeInteger(Number(m[1]))) return fail('beforeInvalid')
       before = { diningTime: Number(m[1]), id: m[2] }
     }
     const { items, hasMore } = listHistoryMeals({ limit, includeEmpty: false, before })

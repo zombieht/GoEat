@@ -83,3 +83,18 @@ test('every bot message carries the 干饭 keyword so DingTalk/Feishu keyword se
     }
   }
 })
+
+test('Webhook 备注与成员逐一对应，姓名和备注都可包含分隔符', () => {
+  for (const locale of ['zh', 'en'] as const) {
+    const sep = locale === 'zh' ? '：' : ': '
+    const name = '爸爸' + sep + '甲'
+    const note = '少盐' + sep + '不辣'
+    const dish = { ...ctx.dishes[0], people: [name, '妈妈'], labels: [name + sep + note, '妈妈'] }
+    const context = { ...ctx, locale, dishes: [dish] }
+    const msg = buildMessage('cooking', context)
+    const hook = JSON.parse(buildRequest('webhook', 'https://x', msg, 'cooking', context).body)
+    assert.ok(hook.text.includes(note))
+    assert.deepEqual(hook.dishes[0].people, dish.people)
+    assert.deepEqual(hook.dishes[0].notes, [note, null])
+  }
+})

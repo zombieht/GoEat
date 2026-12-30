@@ -171,26 +171,52 @@ export function setOrderQuantityFor(
 export function addOrdersFor(
   user: User,
   mealId: string,
-  dishIds: string[],
+  dishIds: string[] | string,
+  note?: string,
 ): ServiceResult<{ added: number }> {
+  if (note !== undefined && note.length > 50)
+    return { ok: false, code: 'noteInvalid' }
+  const value = note?.replace(/\s+/g, ' ').trim() || null
   return db.transaction(
     (tx): ServiceResult<{ added: number }> => {
       const guard = orderingGuard(getMeal(mealId))
       if (guard) return { ok: false, code: guard }
-      const ids = [...new Set(dishIds)].slice(0, 20)
+      const ids = typeof dishIds === 'string'
+        ? [dishIds]
+        : [...new Set(dishIds)].slice(0, 20)
       if (ids.length === 0) return { ok: true, value: { added: 0 } }
       const valid = tx
         .select({ id: dishes.id })
         .from(dishes)
         .where(and(inArray(dishes.id, ids), eq(dishes.status, 'active')))
         .all()
+      if (typeof dishIds === 'string' && !valid.length)
+        return { ok: false, code: 'dishNotFound' }
       let added = 0
       for (const d of valid) {
-        added += tx
+        const inserted = tx
           .insert(orders)
-          .values({ mealId, dishId: d.id, userId: user.id, quantity: 1 })
+          .values({
+            mealId,
+            dishId: d.id,
+            userId: user.id,
+            quantity: 1,
+            note: value,
+          })
           .onConflictDoNothing()
           .run().changes
+        added += inserted
+        // 省略备注时保留原值，更新已有订单不计入新增数。
+        if (!inserted && note !== undefined) {
+          tx.update(orders)
+            .set({ note: value })
+            .where(and(
+              eq(orders.mealId, mealId),
+              eq(orders.dishId, d.id),
+              eq(orders.userId, user.id),
+            ))
+            .run()
+        }
       }
       return { ok: true, value: { added } }
     },
