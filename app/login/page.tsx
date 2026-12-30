@@ -23,8 +23,8 @@ export default async function LoginPage() {
     <div className="flex min-h-dvh flex-col">
       <header className="kitchen-header">
         <div>
-          <div className="flex items-center gap-2 text-2xl font-black text-accent">
-            <BrandMark size={42} />
+          <div className="flex items-center gap-2.5 text-2xl font-black text-accent">
+            <BrandMark size={36} />
             {t('app.name')}
           </div>
           <LanguageSwitch className="w-36" />

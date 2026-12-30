@@ -17,9 +17,7 @@ export default async function SetupPage() {
     <main className="mx-auto flex min-h-dvh max-w-6xl flex-col items-center justify-center gap-8 px-6 py-8 md:flex-row md:gap-16">
       <section className="flex w-full max-w-lg flex-col items-center">
         <div className="flex items-center gap-3 text-3xl font-bold tracking-tight">
-          <span className="grid h-[54px] w-[54px] place-items-center rounded-2xl bg-tint text-accent">
-            <BrandMark size={44} />
-          </span>
+          <BrandMark size={48} />
           {zh ? '饭搭子' : 'GoEat'}
         </div>
         <p className="mt-3 text-secondary">

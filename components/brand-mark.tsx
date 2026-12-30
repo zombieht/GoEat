@@ -1,23 +1,60 @@
 import * as React from 'react'
 
 export function BrandMark({ size }: { size: number }) {
+  const id = React.useId()
+
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden
       width={size}
       height={size}
-      viewBox="0 0 48 48"
-      fill="currentColor"
+      viewBox="0 0 512 512"
+      className="shrink-0"
     >
+      <defs>
+        <linearGradient id={`${id}-bg`} x2="1" y2="1">
+          <stop stopColor="#1e8750" />
+          <stop offset="1" stopColor="#105735" />
+        </linearGradient>
+        <linearGradient id={`${id}-rice`} x2="0.25" y2="1">
+          <stop stopColor="#fffdf7" />
+          <stop offset="1" stopColor="#fff6e5" />
+        </linearGradient>
+        <linearGradient id={`${id}-mint`} x2="0.2" y2="1">
+          <stop stopColor="#e5f7ed" />
+          <stop offset="1" stopColor="#bfe7d4" />
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="115" fill={`url(#${id}-bg)`} />
       <path
-        fillRule="evenodd"
-        d="M5.4 19.1 7.7 7.2C8.1 5 9.8 4.3 11.7 5.6L18.2 10.2Q19 10.8 20.2 10.6Q24 10 27.8 10.6Q29 10.8 29.8 10.2L36.3 5.6C38.2 4.3 39.9 5 40.3 7.2L42.6 19.1Q43 21 41 20.7Q24 18.4 7 20.7Q5 21 5.4 19.1Z
-          M3 26Q2.7 24 5 23.7Q24 21 43 23.7Q45.3 24 45 26C44 33 39 37.5 32.5 40Q31.5 40.4 32 41.6Q33.4 44.5 30 44.5H18Q14.6 44.5 16 41.6Q16.5 40.4 15.5 40C9 37.5 4 33 3 26Z
-          M13.5 29a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0-4.6 0Z
-          M29.9 29a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0-4.6 0Z
-          M18.5 33.2C20 35.8 22.4 35.8 24 34.4C25.6 35.8 28 35.8 29.5 33.2C30.2 31.9 28.4 30.8 27.6 32.1Q26.4 34.2 24.9 32.1Q24 30.9 23.1 32.1Q21.6 34.2 20.4 32.1C19.6 30.8 17.8 31.9 18.5 33.2Z"
+        fill={`url(#${id}-rice)`}
+        d="M112 205 C114 183 127 165 142 151 L150 109 C153 93 164 90 177 98 L218 124 Q256 114 294 124 L335 98 C348 90 359 93 362 109 L370 151 C385 165 398 183 400 205 Q401 215 391 216 Q256 233 121 216 Q111 215 112 205Z"
       />
+      <path
+        d="M222 177l10 -8 M264 187l10 6 M293 154l7 7"
+        fill="none"
+        stroke="#f1dfbd"
+        strokeWidth="12"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        fill={`url(#${id}-mint)`}
+        d="M87 251 C85 238 95 232 108 234 Q256 254 404 234 C417 232 427 238 425 251 C418 311 377 355 325 375 C315 379 315 383 320 392 C327 406 320 415 306 416 Q256 420 206 416 C192 415 185 406 192 392 C197 383 197 379 187 375 C135 355 94 311 87 251Z"
+      />
+      <circle cx="190" cy="296" r="17" fill="#135e39" />
+      <circle cx="322" cy="296" r="17" fill="#135e39" />
+      <path
+        d="M221 320c7 14 24 15 35 0 11 15 28 14 35 0"
+        fill="none"
+        stroke="#135e39"
+        strokeWidth="16"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <ellipse cx="161" cy="320" rx="17" ry="10" fill="#f4a58a" opacity=".75" />
+      <ellipse cx="351" cy="320" rx="17" ry="10" fill="#f4a58a" opacity=".75" />
     </svg>
   )
 }
