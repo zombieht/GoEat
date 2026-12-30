@@ -156,7 +156,7 @@ test('质量、体积和蒜瓣换算到库存单位，模糊或不兼容的库�
       [0.5, 0.5],
       [0.25, 0.75],
       [0.3, 0.7],
-      [null, 0],
+      [0.25, 0.75],
       [null, 0],
     ],
   )
@@ -306,4 +306,62 @@ test('经典焦糖布丁核销三枚鸡蛋和 250 毫升牛奶，跳过清水和
     today,
   )
   assert.equal(milk.nextQuantity, 0.75)
+})
+
+test('核销跳过微量用法和常备调料，不默认勾选不兼容或未知数量的库存', () => {
+  const rows = consume.computeMealPantryConsume(
+    [
+      dish(
+        '淀粉2克、番茄酱1小勺、蜂蜜1汤匙、柠檬汁2滴、芝麻少许、土豆1个、牛奶1杯、番茄2颗',
+      ),
+      {
+        ...dish('', '乙'),
+        dishRecipeCard: {
+          ingredients: [{ name: '辣椒', amount: 1, unit: '撮' }],
+          steps: [],
+          servings: '',
+          difficulty: null,
+        },
+      },
+    ],
+    [
+      stock('淀粉', 1, '袋'),
+      stock('番茄酱', 1, '瓶'),
+      stock('蜂蜜', 2, '瓶'),
+      stock('柠檬汁', 1, '瓶'),
+      stock('芝麻', 1, '袋'),
+      stock('辣椒', 2, '盒'),
+      stock('土豆', 500, '克'),
+      stock('牛奶', null, null),
+      stock('西红柿', 1, '公斤'),
+    ],
+    today,
+  )
+  assert.deepEqual(
+    rows.map((r) => [r.name, r.defaultChecked]),
+    [
+      ['土豆', false],
+      ['牛奶', false],
+      ['西红柿', false],
+    ],
+  )
+})
+
+test('核销按库存单位扣减计件、两、磅和葱把，分数不重复扣下一批', () => {
+  const rows = consume.computeMealPantryConsume(
+    [dish('芫荽1棵、小葱2根、地瓜1两、包菜1lb、玉米1只')],
+    [
+      stock('香菜', 1, '把'),
+      { ...stock('香菜', 1, '把'), id: '余' },
+      stock('香葱', 1, '把'),
+      stock('番薯', 1, '公斤'),
+      stock('卷心菜', 500, '克'),
+      stock('苞谷', 2, 'pcs'),
+    ],
+    today,
+  )
+  assert.deepEqual(
+    rows.map((r) => r.nextQuantity),
+    [0.833333, 0.666667, 0.95, 46.408, 1],
+  )
 })

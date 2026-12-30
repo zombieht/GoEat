@@ -83,9 +83,12 @@ test('仅识别允许无菜名的原料表，拒绝补全和空白结果', () =>
   )
 })
 
-test('图片补全必须声明推测内容，生成菜谱需要完整的图文结构', () => {
+test('图片补全可省略推测清单，生成菜谱需要完整的图文结构', () => {
   const request = { mode: 'image', complete: true } as const
-  assert.throws(() => parseLlmRecipeOutput(JSON.stringify(raw), request))
+  assert.deepEqual(
+    parseLlmRecipeOutput(JSON.stringify(raw), request).additions,
+    [],
+  )
   const draft = parseLlmRecipeOutput(
     JSON.stringify({ ...raw, additions: ['估计用量'] }),
     request,

@@ -29,6 +29,8 @@ export function coverReference(dish: CoverDish) {
   return best.id
 }
 
+export const COVER_RECIPE_LIMIT = 1600
+
 export function coverPrompt(dish: CoverDish) {
   return [
     '生成一张家庭菜谱的成品封面照片。参考内置菜品的暖色自然侧光、真实食物质感、朴素餐具与浅木桌面，略俯视，主体居中，留出四周裁剪空间，横向 4:3。只参考构图和摄影风格，不复制参考菜品。',
@@ -36,7 +38,7 @@ export function coverPrompt(dish: CoverDish) {
     JSON.stringify({
       name: dish.name,
       description: dish.description,
-      recipe: dish.instructions?.slice(0, 1600),
+      recipe: dish.instructions?.slice(0, COVER_RECIPE_LIMIT),
     }),
   ].join('\n')
 }
@@ -62,7 +64,16 @@ export function decodeCover(value: unknown) {
     }
   }
   if (!data) throw new Error('COVER_MISSING')
-  const buffer = Buffer.from(data, 'base64')
+  // Buffer.from 会静默跳过非法字符，先排除损坏的编码。
+  const encoded = data.replace(/\s/g, '')
+  if (
+    /[^A-Za-z0-9+/=]/.test(encoded) ||
+    /=[^=]|={3}/.test(encoded) ||
+    (encoded.includes('=') && encoded.length % 4 !== 0) ||
+    encoded.length % 4 === 1
+  )
+    throw new Error('COVER_INVALID')
+  const buffer = Buffer.from(encoded, 'base64')
   if (!buffer.length) throw new Error('COVER_EMPTY')
   return buffer
 }

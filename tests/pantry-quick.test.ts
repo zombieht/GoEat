@@ -193,9 +193,12 @@ test('同名累加、单位换算、封顶、保留较晚日期与备注', () =>
   assert.equal(updated.items[1].note, '里脊')
   assert.equal(updated.items[2].expiresOn, '2026-02-07')
   const incompatible = add('鸡蛋1盒 10天').items[0]
-  assert.equal(incompatible.quantity, 8)
+  assert.equal(incompatible.quantity, 1)
   assert.equal(incompatible.expiresOn, '2026-02-10')
-  assert.equal(service.listPantry().length, 5)
+  assert.equal(incompatible.unit, '盒')
+  assert.equal(service.getPantryItem(updated.items[0].id)?.quantity, 8)
+  assert.equal(service.getPantryItem(updated.items[0].id)?.expiresOn, null)
+  assert.equal(service.listPantry().length, 6)
 })
 
 test('新货独立于过期库存，到期当天仍可合并', () => {
@@ -347,4 +350,44 @@ test('默认分区推断不误将牛奶、牛油果、玉米或冰糖分到冷�
 test('烘焙原料和调味精萃默认放常温', () => {
   for (const name of ['香草精', '酵母', '吉利丁', '抹茶粉', '孜然', '蜂蜜'])
     assert.equal(inferPantryLocation(name), 'pantry')
+})
+
+test('小数月和周按天取整，整数月按日历推算', () => {
+  assert.deepEqual(
+    parse('肉半个月,鱼1.5个月,虾半周,奶1个月').map((i) => i.expiresOn),
+    ['2026-02-15', '2026-03-17', '2026-02-04', '2026-02-28'],
+  )
+})
+
+test('快录分开不兼容的同名批次，识图追加到兼容库存并保留小数', () => {
+  const items = parse(
+    '西红柿2个,西红柿500克,番茄1枚,红薯1公斤,地瓜4克,牛肉1两,牛肉1lb',
+  )
+  assert.deepEqual(
+    items.map((i) => [i.quantity, i.unit]),
+    [
+      [3, '个'],
+      [500, '克'],
+      [1.004, '公斤'],
+      [10.07184, '两'],
+    ],
+  )
+  service.upsertPantryBatch(items, userId, today)
+  const result = service.upsertPantryBatch(
+    vision(
+      JSON.stringify([
+        { name: '西红柿', quantity: 2, unit: '盒' },
+        { name: '番茄', quantity: 0.004, unit: 'kg' },
+        { name: '番薯', quantity: 4, unit: 'g' },
+      ]),
+    ),
+    userId,
+    today,
+  )
+  assert.equal(result.added, 1)
+  assert.deepEqual(
+    result.items.map((i) => i.quantity),
+    [2, 504, 1.008],
+  )
+  assert.equal(service.listPantry().length, 5)
 })

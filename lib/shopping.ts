@@ -1,5 +1,12 @@
 import { isTraceCookingUnit } from './pantry'
-import { clovesPerHead, isStaple } from './shopping-rules'
+import {
+  canonicalIngredient,
+  isCountUnit,
+  isStaple,
+  pantryMeasure,
+  roundQuantity as round,
+  stripNotes,
+} from './shopping-rules'
 import type { PantryItem } from './db/schema'
 
 type Stock = Pick<PantryItem, 'name' | 'unit' | 'quantity' | 'expiresOn'>
@@ -18,70 +25,10 @@ type Ingredient = {
   unit: string
 }
 
-const aliases = new Map(
-  Object.entries({
-    细砂糖: '白糖',
-    白砂糖: '白糖',
-    绵白糖: '白糖',
-    砂糖: '白糖',
-    食盐: '盐',
-    食用盐: '盐',
-    精盐: '盐',
-    盐巴: '盐',
-    海盐: '盐',
-    食用植物油: '食用油',
-    植物油: '食用油',
-    色拉油: '食用油',
-    菜油: '菜籽油',
-    芝麻香油: '香油',
-    麻油: '香油',
-    生抽酱油: '生抽',
-    老抽酱油: '老抽',
-    耗油: '蚝油',
-    蕃茄酱: '番茄酱',
-    黑椒粉: '黑胡椒粉',
-    蒜: '大蒜',
-    蒜头: '大蒜',
-    蒜瓣: '大蒜',
-    蒜末: '大蒜',
-    蒜片: '大蒜',
-    蒜蓉: '大蒜',
-    蒜泥: '大蒜',
-    蒜仔: '大蒜',
-    姜: '生姜',
-    老姜: '生姜',
-    姜片: '生姜',
-    姜丝: '生姜',
-    姜末: '生姜',
-    生姜片: '生姜',
-    生姜末: '生姜',
-    香葱: '小葱',
-    小香葱: '小葱',
-    青葱: '小葱',
-    葱花: '小葱',
-    小葱花: '小葱',
-    大葱葱白: '大葱',
-    葱段: '葱',
-    葱末: '葱',
-    小米椒: '小米辣',
-    白洋葱: '洋葱',
-    番茄: '西红柿',
-    马铃薯: '土豆',
-    猪五花肉: '五花肉',
-    纯牛奶: '牛奶',
-    鲜牛奶: '牛奶',
-    全脂牛奶: '牛奶',
-  }),
-)
-
-function stripNotes(raw: string) {
-  return raw.replace(/[（(][^）)]*[）)]/g, '').trim()
-}
-
-export function canonicalIngredient(raw: string) {
-  const key = stripNotes(raw).toLowerCase()
-  return aliases.get(key) ?? key
-}
+export {
+  canonicalIngredient,
+  isCountUnit as isEggCountUnit,
+} from './shopping-rules'
 
 // 只匹配完整名称，保留矿泉水、苏打水、水淀粉等食材。
 const cookingWater =
@@ -124,38 +71,13 @@ const eggParts = new Map<string, 'whole' | 'yolk' | 'white'>([
   ['鸡蛋清', 'white'],
 ])
 
-function isCountUnit(unit: string) {
-  return /^(个|颗|枚|只)$/.test(unit.trim())
-}
-
-export { isCountUnit as isEggCountUnit }
-
 function measure(name: string, n: number, unit: string): [number, string] {
-  const normalized = unit.trim().toLowerCase()
-  if (isCountUnit(normalized)) return [n, '个']
-  switch (normalized) {
-    case '棵':
-      return [n, /^(香菜|小葱|葱)$/.test(name) ? '根' : '棵']
-    case '公斤':
-    case 'kg':
-    case '千克':
-      return [n * 1000, '克']
-    case '斤':
-      return [n * 500, '克']
-    case 'g':
-      return [n, '克']
-    case 'l':
-    case '升':
-      return [n * 1000, '毫升']
-    case 'ml':
-      return [n, '毫升']
-    default:
-      return [n, normalized]
-  }
+  const [base, factor] = pantryMeasure(name, unit)
+  return [n * factor, base]
 }
 
 const quantity =
-  /^([^\d~～+\-/]{1,24}?)\s*[=:：]?\s*(?:大约|约)?\s*(\d+(?:\.\d+)?)\s*(千克|公斤|毫升|kg|ml|g|l|克|斤|升|个|条|颗|粒|片|盒|瓶|块|包|袋|只|根|支|把|头|瓣|枚|勺|张|杯|罐|棵|碗)\s*(?:[×*x]\s*份数)?[，。]?(?:向上取整)?$/i
+  /^([^\d~～+\-/]{1,24}?)\s*[=:：]?\s*(?:大约|约)?\s*(\d+(?:\.\d+)?)\s*(千克|公斤|毫升|kg|ml|pcs|lb|g|l|克|两|斤|升|个|条|颗|粒|片|盒|瓶|块|包|袋|只|根|支|把|头|瓣|枚|勺|张|杯|罐|棵|碗)\s*(?:[×*x]\s*份数)?[，。]?(?:向上取整)?$/i
 const tools =
   /盘|盆|碗|机$|勺子|吧勺|纸$|杯|计时器|定时器|打蛋器|压汁器|过滤袋|锅$|锅铲|锅盖|电蒸炉|刷子|碟子?$|蒸架|蒸笼|笊篱|微波炉|冰箱|烤箱|空气炸|烤盘|烤架|量杯|秤|工具|刀|砧板|案板|筷|漏勺|保鲜膜|厨房纸|锡纸|烘焙纸|搅拌机|料理机|破壁机|电饭煲|容器|模具|滤网|^.{0,2}(碗|盘|盆|铲子|勺子)$/
 
@@ -179,11 +101,11 @@ function parseItem(raw: string): Ingredient | null {
   const text = stripNotes(raw)
     .replace(/^一个鸡蛋的鸡蛋清$/, '鸡蛋清 1 个')
     .replace(
-      /[零一二两三四五六七八九十百千万半]+(?=\s*(?:千克|公斤|毫升|克|斤|升|个|条|颗|粒|片|盒|瓶|块|包|袋|只|根|支|把|头|瓣|枚|勺|张|杯|罐|棵|碗)$)/,
+      /[零一二两三四五六七八九十百千万半]+(?=\s*(?:千克|公斤|毫升|克|两|斤|升|个|条|颗|粒|片|盒|瓶|块|包|袋|只|根|支|把|头|瓣|枚|勺|张|杯|罐|棵|碗)$)/,
       normalizeAmount,
     )
     .replace(
-      /^(\d+(?:\.\d+)?\s*(?:千克|公斤|毫升|kg|ml|g|l|克|斤|升|个|头|条|片|根|袋|盒|块))\s*(.+)$/i,
+      /^(\d+(?:\.\d+)?\s*(?:千克|公斤|毫升|kg|ml|pcs|lb|g|l|克|两|斤|升|个|头|条|片|根|袋|盒|块))\s*(.+)$/i,
       '$2 $1',
     )
   const match = text.match(quantity)
@@ -205,9 +127,16 @@ function parseItem(raw: string): Ingredient | null {
     ? ([Number(match[2]), match[3]] as const)
     : ([null, ''] as const)
   // 旧文本菜谱的微量用法仍按未知数量合并，保留历史清单键。
-  const suffix = !match && text.match(/(?:\d\s*([a-z\p{Script=Han}]+)|(少许|适量))[，。]?$/iu)
+  const suffix =
+    !match &&
+    text.match(/(?:\d\s*([a-z\p{Script=Han}]+)|(少许|适量|若干))[，。]?$/iu)
   const trace = suffix && isTraceCookingUnit(suffix[1] ?? suffix[2])
-  return { name: canonicalIngredient(name), amount, unit, ...(trace && { trace: true }) }
+  return {
+    name: canonicalIngredient(name),
+    amount,
+    unit,
+    ...(trace && { trace: true }),
+  }
 }
 
 // 只解析食材段落，避免计入烹饪步骤中的数字。
@@ -268,7 +197,6 @@ export function ingredients(text: string) {
   return items
 }
 
-const round = (n: number) => Math.round(n * 100) / 100
 export function shoppingList(
   orders: Order[],
   stock: Stock[],
@@ -290,13 +218,18 @@ export function shoppingList(
     if (!items.length) missing.push(dish.dishName)
     for (const item of items) {
       const ingredient = canonicalIngredient(item.name)
-      const part = isCountUnit(item.unit)
-        ? eggParts.get(ingredient)
-        : undefined
+      const part = isCountUnit(item.unit) ? eggParts.get(ingredient) : undefined
       const name = part ? '鸡蛋' : ingredient
-      const displayUnit = item.unit
+      const vague =
+        item.amount === null &&
+        /^(适量|少许|若干|to taste|a pinch)$/i.test(item.unit.trim())
+      const displayUnit = vague ? '' : item.unit
       const [value, unit] = measure(name, item.amount ?? 0, displayUnit)
-      const id = JSON.stringify([name, unit])
+      // 无单位的明确数字和模糊用量分开汇总，避免后者抹掉数量。
+      const id = JSON.stringify([
+        name,
+        unit || (item.amount === null ? '' : null),
+      ])
       const group = needs.get(id) ?? {
         name,
         unit,
@@ -304,7 +237,7 @@ export function shoppingList(
         amount: 0,
         sources: [] as string[],
       }
-      if (item.trace) group.trace = true
+      if (item.trace || isTraceCookingUnit(item.unit)) group.trace = true
       // 同单位保留原方写法。混合单位采用共同计量单位，避免舍入后少买。
       if (group.displayUnit !== displayUnit) group.displayUnit = unit
       if (!group.sources.includes(dish.dishName))
@@ -356,22 +289,20 @@ export function shoppingList(
         match.quantity ?? 0,
         match.unit ?? '',
       )
-      if (unit === item.unit && match.quantity !== null) have += qty
-      else if (
-        item.name === '大蒜' &&
-        item.unit === '瓣' &&
-        unit === '头' &&
-        !needs.has(JSON.stringify(['大蒜', '头']))
-      ) {
-        have += qty * clovesPerHead
-        uncertain = true
+      if (unit === item.unit && match.quantity !== null) {
+        have += qty
+        if (
+          ['头', '把', '块'].includes(match.unit ?? '') &&
+          match.unit !== unit
+        )
+          uncertain = true
       } else uncertain = true
     }
     const need =
       item.amount === null ? null : Math.max(0, round(item.amount - have))
     const [factor] = measure(item.name, 1, item.displayUnit)
     const display = (n: number | null) =>
-      n === null ? null : Number((n / factor).toFixed(6))
+      n === null ? null : round(n / factor)
     return {
       ...item,
       need,

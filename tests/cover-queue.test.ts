@@ -100,13 +100,13 @@ test('失败后按 30、120、600 秒退避，达到上限后再次保存可重�
 })
 
 test('权限和参数错误不重复请求，连接中断和服务端故障可以重试', () => {
-  for (const status of [400, 401, 403, 404, 422]) {
+  for (const status of [400, 401, 403, 404, 408, 409, 422, 425]) {
     assert.equal(
       coverFailure(new LlmHttpError('LLM_REQUEST_FAILED', status)).retry,
       false,
     )
   }
-  for (const status of [408, 429, 500, 503, undefined]) {
+  for (const status of [429, 500, 503]) {
     assert.equal(
       coverFailure(new LlmHttpError('LLM_REQUEST_FAILED', status)).retry,
       true,
@@ -163,4 +163,51 @@ test('菜品预览随生图进度更新，续租不触发刷新，完成后移�
   settleCover(db, claimCover(db, 45)!, { path: 'new.webp' }, 46)
   assert.equal(preview().coverStatus, null)
   assert.equal(preview().imagePath, 'new.webp')
+})
+
+test('拒画、响应或图片损坏及本地文件缺失均停止，瞬时网络错误才重试', () => {
+  for (const error of [
+    new Error('COVER_MISSING'),
+    new Error('COVER_EMPTY'),
+    new Error('COVER_INVALID'),
+    new Error('Input buffer contains unsupported image format'),
+    Object.assign(new Error(), { code: 'ENOENT' }),
+    new LlmHttpError('LLM_RESPONSE_INVALID'),
+    new LlmHttpError('LLM_RESPONSE_TOO_LARGE', 200),
+  ])
+    assert.equal(coverFailure(error).retry, false)
+  for (const error of [
+    new LlmHttpError('LLM_TIMEOUT'),
+    new LlmHttpError('LLM_CONNECTION_FAILED'),
+    Object.assign(new Error(), { code: 'ECONNRESET' }),
+  ])
+    assert.equal(coverFailure(error).retry, true)
+})
+
+test('下架菜品在领取和结算时取消任务', (t) => {
+  const db = setup(t)
+  db.update(schema.dishes).set({ status: 'archived' }).run()
+  syncCoverJob(db, 'a', true, 0)
+  assert.equal(claimCover(db, 0), undefined)
+  assert.equal(nextCoverAvailableAt(db), null)
+  db.insert(schema.dishes).values({ id: 'b', name: '炒饭' }).run()
+  syncCoverJob(db, 'b', true, 1)
+  const task = claimCover(db, 1)!
+  db.update(schema.dishes).set({ status: 'archived' }).run()
+  assert.equal(settleCover(db, task, { path: 'stale' }, 2), false)
+  assert.equal(nextCoverAvailableAt(db), null)
+})
+
+test('仅修改提示词截断范围之外的步骤可保留封面', (t) => {
+  const db = setup(t)
+  const prefix = '煮'.repeat(1600)
+  db.update(schema.dishes)
+    .set({ instructions: prefix + '甲' })
+    .run()
+  syncCoverJob(db, 'a', true, 0)
+  const task = claimCover(db, 0)!
+  db.update(schema.dishes)
+    .set({ instructions: prefix + '乙' })
+    .run()
+  assert.equal(settleCover(db, task, { path: 'new' }, 1), true)
 })

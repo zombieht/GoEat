@@ -445,8 +445,8 @@ test('适量并入首条明确用量并提示核对，来源不随点菜顺序�
   assert.deepEqual(
     shoppingList([unknown, mixed], [], today).rows
       .filter((row) => row.name === '大蒜')
-      .map((row) => [row.unit, row.uncertain]),
-    [['瓣', true], ['头', false]],
+      .map((row) => [row.amount, row.unit, row.uncertain]),
+    [[13, '瓣', true]],
   )
 })
 
@@ -457,5 +457,95 @@ test('过滤备菜步骤、厨具及自制泡水，按整蛋采购一个鸡蛋�
   assert.deepEqual(
     rows.map((row) => [row.name, row.amount, row.unit]),
     [['鸡蛋', 1, '个']],
+  )
+})
+
+test('采购按同义词和统一单位抵扣市售库存', () => {
+  const dishInstructions =
+    '食材：番薯1lb、卷心菜2两、芫荽1棵、苞谷2pcs、生姜4片、香葱6根'
+  const stock = [
+    ['地瓜', 453.592, '克'],
+    ['包菜', 100, 'g'],
+    ['香菜', 1, '根'],
+    ['玉米', 2, '颗'],
+    ['姜', 1, '块'],
+    ['小葱', 1, '把'],
+  ] as const
+  const { rows } = shoppingList(
+    [{ ...order, dishInstructions }],
+    stock.map(([name, quantity, unit]) => ({
+      name,
+      quantity,
+      unit,
+      expiresOn: null,
+    })),
+    today,
+  )
+  assert.deepEqual(
+    rows.map((row) => row.need),
+    [0, 0, 0, 0, 0, 0],
+  )
+})
+
+test('菜谱卡的模糊用量合入明确用量，保留核对提示', () => {
+  for (const unit of ['适量', '少许', '若干', 'a pinch', 'to taste']) {
+    const card = {
+      ...order,
+      dishRecipeCard: {
+        ingredients: [
+          { name: '地瓜', amount: null, unit },
+          { name: '红薯', amount: 2, unit: '个' },
+        ],
+        difficulty: null,
+        servings: '',
+        steps: [],
+      },
+    }
+    const { rows } = shoppingList([card], [], today)
+    assert.deepEqual(
+      rows.map((r) => [r.name, r.amount, r.unit, r.uncertain]),
+      [['红薯', 2, '个', true]],
+    )
+    assert.ok(!rows[0].trace)
+  }
+})
+
+test('常备调料默认折叠，仍可按家庭设置取消', () => {
+  const names =
+    '淀粉 生粉 玉米淀粉 豆瓣酱 番茄酱 橄榄油 蒸鱼豉油 五香粉 花椒 八角 桂皮'.split(
+      ' ',
+    )
+  const dishInstructions = '食材：' + names.map((n) => n + '1克').join('、')
+  const { rows } = shoppingList([{ ...order, dishInstructions }], [], today)
+  assert.equal(rows.length, names.length)
+  assert.ok(rows.every((row) => row.staple))
+  assert.equal(
+    shoppingList(
+      [{ ...order, dishInstructions }],
+      [],
+      today,
+      new Map([[stapleKey('淀粉'), '0']]),
+    ).rows[0].staple,
+    false,
+  )
+})
+
+test('明确数字未写单位时仍可与模糊用量合并', () => {
+  const card = {
+    ...order,
+    dishRecipeCard: {
+      ingredients: [
+        { name: '红薯', amount: 2, unit: '' },
+        { name: '地瓜', amount: null, unit: '若干' },
+      ],
+      difficulty: null,
+      servings: '',
+      steps: [],
+    },
+  }
+  const { rows } = shoppingList([card], [], today)
+  assert.deepEqual(
+    rows.map((r) => [r.amount, r.uncertain]),
+    [[2, true]],
   )
 })

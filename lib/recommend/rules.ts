@@ -7,6 +7,11 @@
  * - 最近几天吃过的降权
  * - 加一点随机，避免每次都一样
  */
+import {
+  canonicalIngredient,
+  ingredientAliases,
+  isStaple,
+} from '../shopping-rules'
 import { seasonalHit, weatherHit } from './season'
 
 export const ANY_TAG = '__any__'
@@ -37,110 +42,23 @@ export type Reason =
 
 export type RulePick = { id: string; reasons: Reason[] }
 
-/** 同一种食材的常见叫法 */
-const SYNONYMS: string[][] = [
-  ['番茄', '西红柿'],
-  ['土豆', '马铃薯', '洋芋'],
-  ['包菜', '圆白菜', '卷心菜', '甘蓝'],
-  ['香菜', '芫荽'],
-  ['红薯', '地瓜', '番薯'],
-  ['玉米', '苞谷'],
-  ['牛奶', '纯牛奶', '鲜牛奶', '全脂牛奶'],
-  ['五花肉', '猪五花肉'],
-  ['小米辣', '小米椒'],
-  ['鸡蛋', '全蛋', '蛋黄', '蛋清', '蛋白', '蛋'],
-  ['大蒜', '蒜', '蒜头', '蒜瓣'],
-  ['生姜', '姜', '老姜'],
-]
-
-function aliases(name: string): string[] {
-  const n = name.trim().toLowerCase()
-  if (!n) return []
-  const group = SYNONYMS.find((g) => g.includes(n))
-  // 「蛋」太宽泛：库存写「蛋」时只匹配菜名里的「蛋」
-  return group && n !== '蛋' ? group : [n]
+// 蛋黄、蛋清仅在推荐时互相匹配，采购时仍需分别计算份数。
+const eggTerms = ['鸡蛋', '全蛋', '蛋黄', '蛋清', '蛋白', '蛋']
+function aliases(name: string) {
+  const key = canonicalIngredient(name)
+  return key !== '蛋' && eggTerms.includes(key)
+    ? eggTerms
+    : ingredientAliases(key)
 }
 
-/**
- * 调味料、葱姜蒜这类几乎每道菜做法里都会出现，按做法全文匹配会让「家里有盐」刷屏、
- * 把所有菜的分数一起抬高。它们（以及单字名称）只在菜名里出现时才算用得上。
- */
-const STAPLES = new Set([
-  '盐',
-  '盐巴',
-  '精盐',
-  '海盐',
-  '食盐',
-  '糖',
-  '油',
-  '醋',
-  '香醋',
-  '陈醋',
-  '白醋',
-  '米醋',
-  '黑醋',
-  '水',
+// 高频辅料和单字只匹配菜名，避免仅凭做法中的葱姜蒜推荐大量菜品。
+const titleOnly = new Set([
   '葱',
-  '姜',
-  '蒜',
-  '酒',
-  '面粉',
-  '淀粉',
-  '生粉',
-  '玉米淀粉',
-  '土豆淀粉',
-  '白糖',
-  '白砂糖',
-  '细砂糖',
-  '绵白糖',
-  '黄冰糖',
-  '黑糖',
-  '冰糖',
-  '红糖',
-  '酱油',
-  '蒸鱼豉油',
-  '生抽',
-  '老抽',
-  '料酒',
-  '蚝油',
-  '香油',
-  '芝麻油',
-  '食用油',
-  '玉米油',
-  '色拉油',
-  '花生油',
-  '菜籽油',
-  '橄榄油',
-  '味精',
-  '鸡精',
-  '鸡粉',
-  '胡椒',
-  '胡椒粉',
-  '白胡椒粉',
-  '黑胡椒粉',
-  '五香粉',
-  '孜然粉',
-  '花椒粉',
-  '花椒',
-  '八角',
-  '桂皮',
-  '香叶',
-  '辣椒面',
-  '豆瓣酱',
   '大葱',
   '小葱',
-  '香葱',
   '生姜',
-  '老姜',
   '大蒜',
-  '蒜头',
-  '蒜瓣',
-  'salt',
-  'sugar',
-  'oil',
-  'vinegar',
-  'soy sauce',
-  'pepper',
+  '面粉',
   'garlic',
   'ginger',
   'scallion',
@@ -148,7 +66,11 @@ const STAPLES = new Set([
 ])
 
 function nameOnly(alias: string): boolean {
-  return [...alias].length <= 1 || STAPLES.has(alias)
+  return (
+    [...alias].length <= 1 ||
+    isStaple(alias) ||
+    titleOnly.has(canonicalIngredient(alias))
+  )
 }
 
 export function dishText(d: RecDish): string {

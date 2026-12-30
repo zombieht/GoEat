@@ -1,4 +1,9 @@
 import {
+  canonicalIngredient,
+  pantryMeasure,
+  roundQuantity,
+} from './shopping-rules'
+import {
   normalizePantryInput,
   type PantryInput,
   type PantryLocation,
@@ -24,19 +29,15 @@ export function inferPantryLocation(name: string): PantryLocation {
   return 'fridge'
 }
 
-// 同一组以克或毫升为基准，计件单位只允许相同单位相加。
-const measures = new Map<string, [string, number]>([
-  ['克', ['g', 1]],
-  ['g', ['g', 1]],
-  ['斤', ['g', 500]],
-  ['公斤', ['g', 1000]],
-  ['千克', ['g', 1000]],
-  ['kg', ['g', 1000]],
-  ['毫升', ['ml', 1]],
-  ['ml', ['ml', 1]],
-  ['升', ['ml', 1000]],
-  ['l', ['ml', 1000]],
-])
+export function compatibleStock(current: PantryInput, incoming: PantryInput) {
+  const name = canonicalIngredient(current.name)
+  return (
+    pantryMeasure(name, current.unit)[0] ===
+      pantryMeasure(name, incoming.unit)[0] ||
+    (current.quantity === null && !current.unit) ||
+    (incoming.quantity === null && !incoming.unit)
+  )
+}
 
 export function mergePantryInput(
   current: PantryInput,
@@ -51,18 +52,13 @@ export function mergePantryInput(
   if (current.quantity === null)
     return { ...result, quantity: incoming.quantity, unit: incoming.unit }
 
-  const unit = current.unit?.toLowerCase() ?? ''
-  const other = incoming.unit?.toLowerCase() ?? ''
-  const from = measures.get(other)
-  const to = measures.get(unit)
-  let extra = incoming.quantity
-  if (unit !== other) {
-    if (!from || !to || from[0] !== to[0]) return result
-    extra = (extra * from[1]) / to[1]
-  }
+  const name = canonicalIngredient(current.name)
+  const [base, divisor] = pantryMeasure(name, current.unit)
+  const [other, factor] = pantryMeasure(name, incoming.unit)
+  if (base !== other) throw new Error('INCOMPATIBLE_UNITS')
   result.quantity = Math.min(
     99999,
-    Math.round(current.quantity * 100 + extra * 100) / 100,
+    roundQuantity(current.quantity + (incoming.quantity * factor) / divisor),
   )
   return result
 }
@@ -79,7 +75,7 @@ function amount(value: string): number {
 }
 
 const number = String.raw`(?:\d*\.\d+|\d+|半|两|[一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九])`
-const unit = String.raw`(?:个|斤|公斤|千克|克|毫升|升|盒|袋|瓶|把|根|块|条|颗|片|包|头|瓣|罐|支|只|张|碗|(?:kg|g|ml|lb|l|pcs|boxes|box|bags?|bottles?|bunches|bunch)(?![a-z]))`
+const unit = String.raw`(?:个|枚|棵|两|斤|公斤|千克|克|毫升|升|盒|袋|瓶|把|根|块|条|颗|片|包|头|瓣|罐|支|只|张|碗|(?:kg|g|ml|lb|l|pcs|boxes|box|bags?|bottles?|bunches|bunch)(?![a-z]))`
 // 优先匹配日期和带单位的数量，避免把「五花肉」和「八角」的首字识别为数量。
 const attributes = new RegExp(
   [
@@ -96,7 +92,7 @@ export function parseQuickPantryInput(
   raw: string,
   today: string,
 ): PantryInput[] {
-  const items = new Map<string, PantryInput>()
+  const items: PantryInput[] = []
   let count = 0
   for (const line of raw.split(/[,，、;；\r\n]+/)) {
     if (count >= 30) break
@@ -115,12 +111,14 @@ export function parseQuickPantryInput(
         expiresOn,
       })
       if (parsed.ok && /\p{L}/u.test(name)) {
-        const key = name.toLowerCase()
-        const existing = items.get(key)
-        items.set(
-          key,
-          existing ? mergePantryInput(existing, parsed.value) : parsed.value,
+        const key = canonicalIngredient(name)
+        const index = items.findIndex(
+          (item) =>
+            canonicalIngredient(item.name) === key &&
+            compatibleStock(item, parsed.value),
         )
+        if (index < 0) items.push(parsed.value)
+        else items[index] = mergePantryInput(items[index], parsed.value)
         count++
       }
       name = ''
@@ -149,11 +147,14 @@ export function parseQuickPantryInput(
       if (attr.date) expiresOn = attr.date
       else if (attr.duration) {
         const period = attr.period.toLowerCase()
-        const scale =
-          period === '个月' ? 'month' : /周|w/.test(period) ? 'week' : 'day'
-        expiresOn = dayjs(today, 'YYYY-MM-DD')
-          .add(amount(attr.duration), scale)
-          .format('YYYY-MM-DD')
+        const n = amount(attr.duration)
+        const start = dayjs(today, 'YYYY-MM-DD')
+        const days = period === '个月' ? 30 : /周|w/.test(period) ? 7 : 1
+        const expiry =
+          period === '个月' && Number.isInteger(n)
+            ? start.add(n, 'month')
+            : start.add(Math.round(n * days), 'day')
+        expiresOn = expiry.format('YYYY-MM-DD')
       } else if (attr.location) {
         location = /冻|freezer/i.test(attr.location)
           ? 'freezer'
@@ -174,5 +175,5 @@ export function parseQuickPantryInput(
     readNames(line.slice(offset))
     finish()
   }
-  return [...items.values()]
+  return items
 }

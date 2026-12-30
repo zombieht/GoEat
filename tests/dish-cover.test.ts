@@ -1,3 +1,4 @@
+import { coverFailure } from '../lib/services/cover-queue'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
@@ -71,4 +72,17 @@ test('不将用户输入或远端 URL 当作生成结果', () => {
     () => decodeCover({ data: [{ url: 'https://example.com/cover' }] }),
     /COVER_MISSING/,
   )
+})
+
+test('错误结构、拒画和损坏的编码不再发起生图', () => {
+  for (const result of [
+    { steps: 42 },
+    { data: [] },
+    { data: [{ b64_json: 'bad!' }] },
+  ]) {
+    assert.throws(
+      () => decodeCover(result),
+      (error) => !coverFailure(error).retry,
+    )
+  }
 })
