@@ -21,6 +21,12 @@ export type DishDetailPreview = {
   hasInstructions?: boolean
 }
 
+// 复用浏览器已加载的 srcset 档位，避免首开详情再请求另一张封面。
+export function readCoverSrc(container: ParentNode | null): string | undefined {
+  const img = container?.querySelector('img')
+  return img?.naturalWidth ? img.currentSrc || undefined : undefined
+}
+
 export function LazyDish({
   id,
   name,

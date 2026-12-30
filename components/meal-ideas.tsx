@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Plus, RefreshCw, Lightbulb } from 'lucide-react'
 import { useT } from '@/components/i18n-provider'
 import { DishThumb } from '@/components/dishes/dish-thumb'
-import { LazyDish } from '@/components/dishes/lazy-dish'
+import { LazyDish, readCoverSrc } from '@/components/dishes/lazy-dish'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { addOrders } from '@/lib/actions/meals'
@@ -26,7 +26,7 @@ export function MealIdeas({
   const t = useT()
   const router = useRouter()
   const [start, setStart] = useState(0)
-  const [detail, setDetail] = useState<Idea>()
+  const [detail, setDetail] = useState<Idea & { coverSrc?: string }>()
   const [choice, setChoice] = useState<Idea>()
   const [pending, run] = useTransition()
   const [error, setError] = useState('')
@@ -76,7 +76,9 @@ export function MealIdeas({
           >
             <button
               className="block w-full text-left"
-              onClick={() => setDetail(d)}
+              onClick={(event) =>
+                setDetail({ ...d, coverSrc: readCoverSrc(event.currentTarget) })
+              }
             >
               <DishThumb
                 {...d}

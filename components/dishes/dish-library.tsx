@@ -8,7 +8,7 @@ import { ChevronDown } from 'lucide-react'
 import { useT } from '@/components/i18n-provider'
 import { DishCard, DishRow } from '@/components/dishes/dish-card'
 import { DishForm } from '@/components/dishes/dish-form'
-import { LazyDish } from './lazy-dish'
+import { LazyDish, readCoverSrc } from './lazy-dish'
 import type { DishPreview } from '@/lib/dish-list'
 import { DishFilterBar, NoMatch } from '@/components/dishes/dish-filter'
 import { ViewModeToggle, useViewMode } from '@/components/dishes/view-mode'
@@ -51,9 +51,7 @@ const LibraryItem = memo(function LibraryItem({
   }, [finishing])
   const coverStatus = finishing ? 'complete' : dish.coverStatus
   const onClick = (event: React.MouseEvent<HTMLButtonElement>) => {
-    // 复用浏览器已选中的 srcset 档位，避免首开详情再请求另一张封面。
-    const cover = event.currentTarget.querySelector('img')
-    select(cover?.naturalWidth ? { ...dish, coverSrc: cover.currentSrc } : dish)
+    select({ ...dish, coverSrc: readCoverSrc(event.currentTarget) })
   }
   const favorite = !dimmed && <Favorite floating={grid} dish={dish} />
   return grid ? (

@@ -21,7 +21,7 @@ import { createOrderBatch } from '@/lib/order-batch'
 import type { OrderSummary } from '@/lib/order-summary'
 import { DishThumb } from '@/components/dishes/dish-thumb'
 import { DishRow } from '@/components/dishes/dish-card'
-import { LazyDish } from '@/components/dishes/lazy-dish'
+import { LazyDish, readCoverSrc } from '@/components/dishes/lazy-dish'
 import { DishFilterBar, NoMatch } from '@/components/dishes/dish-filter'
 import { ViewModeToggle, useViewMode } from '@/components/dishes/view-mode'
 import { PICKER_VIEW_COOKIE, type ViewMode } from '@/lib/view-mode'
@@ -29,6 +29,8 @@ import { RandomPick } from '@/components/meals/random-pick'
 import { List } from '@/components/ui/list'
 import { Button } from '@/components/ui/button'
 import type { DishPreview as PickDish } from '@/lib/dish-list'
+
+type DetailDish = PickDish & { coverSrc?: string }
 
 export type OptimisticOrderMap = Record<
   string,
@@ -79,7 +81,7 @@ export function OrderPicker({
     return next
   }, [initialQty, optimistic])
   const [error, setError] = useState('')
-  const [detail, setDetail] = useState<PickDish | null>(null)
+  const [detail, setDetail] = useState<DetailDish | null>(null)
   const queue = useRef<ReturnType<typeof createOrderBatch> | null>(null)
   const save = useRef(onSave)
   const failure = t('home.failed')
@@ -332,11 +334,12 @@ const OrderItem = memo(function OrderItem({
   priority: boolean
   eager: boolean
   change: (id: string, next: 0 | 1, dish?: PickDish) => void
-  setDetail: (dish: PickDish) => void
+  setDetail: (dish: DetailDish) => void
 }) {
   const t = useT()
   const picked = n > 0
-  const showDetail = () => setDetail(d)
+  const showDetail = (event: React.MouseEvent<HTMLButtonElement>) =>
+    setDetail({ ...d, coverSrc: readCoverSrc(event.currentTarget) })
 
   const orderButton = (
     <button
