@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/icon-192.png" width="76" alt="饭搭子的猫咪饭碗标志">
+  <img src="doc/logo.png" width="76" alt="饭搭子的猫咪饭碗标志">
 </p>
 
 <h1 align="center">饭搭子 GoEat</h1>

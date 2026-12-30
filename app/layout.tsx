@@ -16,10 +16,10 @@ export async function generateMetadata(): Promise<Metadata> {
       : 'Self-hosted family meal planner for your NAS',
     icons: {
       icon: [
-        { url: '/favicon-32.png?v=cat', sizes: '32x32', type: 'image/png' },
-        { url: '/logo.webp?v=cat', type: 'image/webp' },
+        { url: '/favicon-32.png?v=b1', sizes: '32x32', type: 'image/png' },
+        { url: '/logo.webp?v=b1', type: 'image/webp' },
       ],
-      apple: '/apple-icon.png?v=cat',
+      apple: '/apple-icon.png?v=b1',
     },
     appleWebApp: { capable: true, title: zh ? '饭搭子' : 'GoEat' },
     manifest: '/manifest.json',

@@ -1,5 +1,5 @@
 // Only cache public assets. Never persist HTML from authenticated routes or API data.
-const CACHE = 'goeat-public-v1'
+const CACHE = 'goeat-public-v2'
 const SHELL = ['/offline.html', '/icon-192.png', '/icon-512.png']
 const RECIPE = /^\/recipes\/[a-f0-9]{16}\.webp$/
 const THUMB = /^\/thumbnails\/[a-f0-9]{16}-(112|384)\.webp$/

@@ -53,7 +53,7 @@
       }
       document.querySelector('button').onclick = () => location.reload()
       caches
-        .open('goeat-public-v1')
+        .open('goeat-public-v2')
         .then((cache) => cache.keys())
         .then((keys) => {
           for (const key of keys.reverse()) {
