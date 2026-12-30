@@ -4,6 +4,8 @@ import { smartRecommend } from '@/lib/recommend/service'
 
 export const dynamic = 'force-dynamic'
 
+const recommending = new Set<string>()
+
 /**
  * 智能配一桌（不会自动下单）：
  * { plan?: { "荤菜": 1, "素菜": 1, "汤": 1, "__any__": 0 }, locale?: "zh" | "en" }
@@ -20,12 +22,18 @@ export const POST = withApi<{ id: string }>(async (req, user, { id }) => {
             .map(([k, v]) => [k.slice(0, 40), Number(v) || 0]),
         )
       : { __any__: 3 }
-  const res = await smartRecommend({
-    meal,
-    plan,
-    // 令牌所属成员已点的菜不再推荐（和网页端一致）
-    excludeIds: Object.keys(myOrderQuantities(id, user.id)),
-    locale: body.locale === 'en' ? 'en' : 'zh',
-  })
-  return ok(res)
+  if (recommending.has(user.id)) return fail('recommendBusy', 429)
+  recommending.add(user.id)
+  try {
+    const res = await smartRecommend({
+      meal,
+      plan,
+      // 令牌所属成员已点的菜不再推荐（和网页端一致）
+      excludeIds: Object.keys(myOrderQuantities(id, user.id)),
+      locale: body.locale === 'en' ? 'en' : 'zh',
+    })
+    return ok(res)
+  } finally {
+    recommending.delete(user.id)
+  }
 })

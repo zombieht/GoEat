@@ -18,7 +18,7 @@
 
 - 基础地址：`http(s)://<你的地址>/api/v1`
 - 请求和响应都是 JSON（`Content-Type: application/json`）。查询参数里有中文时请做 URL 编码（`curl -G --data-urlencode 'q=红烧'`）。
-- 成功：`{ "data": ... }`；失败：`{ "error": { "code": "...", "message": "..." } }`，并带相应 HTTP 状态码（400 / 401 / 403 / 404 / 409 / 422 / 500）。
+- 成功：`{ "data": ... }`；失败：`{ "error": { "code": "...", "message": "..." } }`，并带相应 HTTP 状态码（400 / 401 / 403 / 404 / 409 / 422 / 429 / 500）。
 - 时间戳为 Unix 秒；`date` 为家庭时区下的 `YYYY-MM-DD`，`diningTime` / `deadline` 入参为 `HH:MM`。
 - 图片地址（`imageUrl`）是相对路径，如 `/api/uploads/dishes/xxx.webp`。
 
@@ -91,6 +91,14 @@ curl -X POST $BASE/dishes \
 
 `PATCH /dishes/:id` 接受同样的字段（只传要改的），另外可传 `"status": "active" | "archived"` 上下架。
 
+`DELETE /dishes/:id` 成功返回 `{ "data": { "archived": true } }` 表示菜品曾被点过，仅下架并保留历史。若已实际删除，`archived` 为 `false`。
+
+### 分页读取历史饭局
+
+`GET /meals?status=history&limit=20` 按开饭时间、饭局 ID 降序返回已完成或已取消且有人点菜的饭局。`limit` 默认为 20，超过 50 按 50 处理。非正整数或空值返回 `400 limitInvalid`。
+
+响应格式为 `{ "data": [...], "hasMore": true, "nextBefore": "1795257000:meal_42" }`。有下一页时，将游标原样作为 `before=<diningTime>:<id>` 传入，例如 `GET /meals?status=history&limit=20&before=1795257000:meal_42`。时间为 Unix 秒，游标格式无效返回 `400 beforeInvalid`。末页的 `hasMore` 为 `false`，`nextBefore` 为 `null`。
+
 ### 开饭局 & 点菜
 
 ```bash
@@ -100,14 +108,18 @@ curl -X POST $BASE/meals -H "Authorization: Bearer $TOKEN" -H 'Content-Type: app
 
 # 点 1 份某道菜（quantity 为 0 即取消）
 curl -X POST $BASE/meals/<mealId>/orders -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"dishId":"<dishId>","quantity":1}'
+  -d '{"dishId":"<dishId>","note":"少辣"}'
 
-# 一次点上多道（各 1 份，已点的保持不变）
+# 一次点上多道（每道菜共用同一条备注）
 curl -X POST $BASE/meals/<mealId>/orders -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"dishIds":["<dishId1>","<dishId2>"]}'
+  -d '{"dishIds":["<dishId1>","<dishId2>"],"note":"少盐"}'
 ```
 
-同一饭局中，多人点同一道菜只计一份。饭局详情中每道菜的 `total` 固定为 1，`orders` 列出所有点菜成员，其中的 `quantity` 表示该成员已选中，不应相加。取消仅移除本人的选择。单道点菜的 `quantity` 只接受数字 `1`（点菜）或 `0`（取消），其他值返回 `400 orderQuantityInvalid`。点菜截止后再点会返回 `409 orderClosed`。
+同一饭局中，多人点同一道菜只计一份。饭局详情中每道菜的 `total` 固定为 1，`orders` 列出所有点菜成员，其中的 `quantity` 表示该成员已选中，不应相加。取消仅移除本人的选择。单道点菜的 `quantity` 默认为 1，只接受数字 `1`（点菜）或 `0`（取消），其他值返回 `400 orderQuantityInvalid`。点菜截止后再点会返回 `409 orderClosed`。
+
+批量点菜的 `dishIds` 按提交顺序去重，最多处理前 20 道，跳过不存在或已下架的菜，返回的 `data.added` 仅统计新增记录。
+
+单道和批量点菜均可传 `note` 字符串，清洗前最多 50 个 UTF-16 代码单元，类型或长度不符返回 `400 noteInvalid`。连续空白合并为空格，去掉首尾空白。已点菜时，省略备注保留原值，传空白字符串清空本人备注。`GET /meals/:id` 的 `data.dishes[].orders[]` 包含 `userId`、`userName`、`quantity` 和 `note`，无备注时 `note` 为 `null`。
 
 ### 认领掌勺与切换饭局状态
 
@@ -147,7 +159,12 @@ curl -X PATCH $BASE/meals/<mealId>/shopping \
   -d '{"action":"staple","name":"大蒜","enabled":true}'
 ```
 
-若家庭设置关闭了采购清单返回 `403 shoppingDisabled`；已取消的饭局返回 `409 mealCancelled`。`items` 中每条记录包含 `key`、`name`、`section`（`food` / `aromatics` / `manual` / `stocked` / `staples` / `hidden`）、`state`、`amount`、`need`、`unit`、`manual`、`stock` 等字段。
+若家庭设置关闭了采购清单返回 `403 shoppingDisabled`；已取消的饭局返回 `409 mealCancelled`。GET 与 PATCH 成功均返回最新清单，`data` 顶层含 `mealId`、`missing`（未解析出食材的菜名数组）和 `items`。每条记录包含 `key`、`name`、`section`（`food` / `aromatics` / `manual` / `stocked` / `staples` / `hidden`）、`state`、`amount`、`need`、`unit`、`manual`、`stock`（匹配的库存用量数组），以及以下字段。
+
+- `staple` 表示家庭常备品。
+- `shortage` 表示匹配的库存已耗尽或数量不足。
+- `uncertain` 表示用量或库存抵扣存在不确定性，需人工核对。
+- `sources` 列出使用该食材的菜名，手动项为空数组。
 
 已入冰箱的项目仍返回 `state: "checked"`。重复提交 `checked` 不会解除入库标记。取消勾选不会扣减库存。请使用最新清单返回的 `key`，不要自行拼接或跨版本复用。
 
@@ -157,6 +174,8 @@ curl -X PATCH $BASE/meals/<mealId>/shopping \
 curl -X POST $BASE/meals/<mealId>/recommend -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"plan":{"荤菜":1,"素菜":1,"汤":1},"locale":"zh"}'
 ```
+
+`POST /meals/:id/recommend` 属于可能产生模型费用的写权限端点。只读令牌返回 `403 tokenReadOnly`。同一服务进程中，同一成员的多个令牌共用并发限制。已有推荐请求进行时返回 `429 recommendBusy`，请等待原请求结束后重试。
 
 `plan` 的键是菜品标签，值是道数；`"__any__"` 表示不限分类。返回：
 
@@ -191,13 +210,15 @@ curl -X POST $BASE/pantry -H "Authorization: Bearer $TOKEN" -H 'Content-Type: ap
 {
   "event": "cooking",
   "title": "👩‍🍳 点菜结束：周六晚饭（11/21 晚餐）",
-  "text": "掌勺：奶奶，18:30 开饭。要做这些：\n· 红烧肉（爸爸、妈妈）",
+  "text": "掌勺：奶奶，18:30 开饭。要做这些：\n· 红烧肉（爸爸：少辣、妈妈）",
   "link": "https://goeat.example.com/meals/…",
   "family": "我家",
   "meal": { "id": "…", "title": "周六晚饭", "mealType": "dinner", "date": "2026-11-21", "diningTime": "18:30", "deadline": "16:30", "minutesLeft": 0 },
   "cook": "奶奶",
-  "dishes": [{ "name": "红烧肉", "total": 1, "people": ["爸爸", "妈妈"] }]
+  "dishes": [{ "name": "红烧肉", "total": 1, "people": ["爸爸", "妈妈"], "notes": ["少辣", null] }]
 }
 ```
+
+`dishes[].notes` 与 `people` 按下标一一对应。点菜结束（`cooking`）推送包含与 `text` 一致的备注，无备注或该事件不展示备注时对应位置为 `null`。
 
 `event` 取值：`meal_created`（开局）、`deadline_soon`（截止前 N 分钟，N 可在设置里改）、`cooking`（点菜结束，没人点菜时不推送）、`test`（测试按钮）。

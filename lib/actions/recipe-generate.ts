@@ -1,6 +1,6 @@
 'use server'
 
-import sharp from 'sharp'
+import { prepareVisionImage } from '@/lib/images-vision'
 import { z } from 'zod'
 import { getCurrentUser } from '@/lib/auth/user'
 import { getT, getLocale } from '@/lib/i18n/server'
@@ -44,18 +44,7 @@ async function prepareImages(files: FormDataEntryValue[]) {
       file.size > MAX_SCREENSHOT_BYTES
     )
       throw new Error('INVALID_FILE')
-    const image = sharp(Buffer.from(await file.arrayBuffer()), {
-      limitInputPixels: 16_000_000,
-    })
-    const { format } = await image.metadata()
-    if (!['jpeg', 'png', 'webp'].includes(format))
-      throw new Error('INVALID_FORMAT')
-    const jpeg = await image
-      .rotate()
-      .resize(2048, 2048, { fit: 'inside', withoutEnlargement: true })
-      .jpeg({ quality: 88 })
-      .toBuffer()
-    images.push('data:image/jpeg;base64,' + jpeg.toString('base64'))
+    images.push(await prepareVisionImage(file))
   }
   return images
 }
@@ -99,6 +88,7 @@ export async function generateRecipe(
     const raw = await chatJson(config, {
       ...recipePrompt(request, await getLocale()),
       images,
+      jsonMode: true,
       maxTokens: 4800,
       timeoutMs: RECIPE_LLM_TIMEOUT_MS,
       temperature: image ? 0 : 0.5,

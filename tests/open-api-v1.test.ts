@@ -14,6 +14,16 @@ let shoppingRoute: typeof import('../app/api/v1/meals/[id]/shopping/route')
 let adminToken = ''
 let memberToken = ''
 let mealId = ''
+let dishId = ''
+let secondToken = ''
+
+const started = Promise.withResolvers<void>()
+const release = Promise.withResolvers<void>()
+export async function smartRecommend() {
+  started.resolve()
+  await release.promise
+  return { picks: [] }
+}
 
 function authReq(url: string, token: string, method = 'GET', body?: unknown) {
   return new Request(url, {
@@ -31,6 +41,8 @@ before(async () => {
   process.env.DATA_DIR = dir
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
+      if (specifier === '@/lib/recommend/service')
+        return { shortCircuit: true, url: import.meta.url }
       return nextResolve(
         specifier === 'server-only'
           ? 'next/dist/compiled/server-only/empty.js'
@@ -64,6 +76,7 @@ before(async () => {
   adminToken = issueToken(admin.id, 'admin-test').token
   memberToken = issueToken(member.id, 'member-test').token
 
+  secondToken = issueToken(member.id, 'member-second').token
   const dish = db
     .insert(dishes)
     .values({
@@ -90,6 +103,7 @@ before(async () => {
     .returning()
     .get()
   mealId = meal.id
+  dishId = dish.id
   db.insert(orders)
     .values({ mealId, dishId: dish.id, userId: admin.id, quantity: 1 })
     .run()
@@ -107,6 +121,86 @@ before(async () => {
 })
 
 after(() => cleanup?.())
+
+test('单道与批量点菜清洗备注，仅更新本人，省略保留、空白清空', async () => {
+  const orders = await import('../app/api/v1/meals/[id]/orders/route')
+  const url = `http://localhost/api/v1/meals/${mealId}`
+  const ctx = { params: Promise.resolve({ id: mealId }) }
+  const post = (body: unknown) =>
+    orders.POST(authReq(url + '/orders', memberToken, 'POST', body), ctx)
+  const notes = async () => {
+    const response = await mealRoute.GET(authReq(url, memberToken), ctx)
+    const people = (await response.json()).data.dishes[0].orders
+    return Object.fromEntries(people.map((p: { userName: string; note: string | null }) =>
+      [p.userName, p.note]))
+  }
+  assert.deepEqual((await (await post({ dishId, note: ' 少盐\n  少油 ' })).json()).data, { quantity: 1 })
+  assert.deepEqual(await notes(), { 管理员: null, 成员: '少盐 少油' })
+  for (const note of [42, '长'.repeat(51)]) {
+    const invalid = await post({ dishIds: [dishId], note })
+    assert.equal(invalid.status, 400)
+    assert.equal((await invalid.json()).error.code, 'noteInvalid')
+  }
+  await post({ dishId })
+  assert.deepEqual(await notes(), { 管理员: null, 成员: '少盐 少油' })
+  await post({ dishIds: [dishId], note: '清淡' })
+  assert.deepEqual(await notes(), { 管理员: null, 成员: '清淡' })
+  await post({ dishId, note: '  ' })
+  assert.deepEqual(await notes(), { 管理员: null, 成员: null })
+  await post({ dishId, quantity: 0 })
+  assert.deepEqual(await notes(), { 管理员: null })
+})
+
+test('同一成员的不同令牌不能并发推荐，完成后可重试', async () => {
+  const route = await import('../app/api/v1/meals/[id]/recommend/route')
+  const request = (token: string) => route.POST(
+    authReq(`http://localhost/api/v1/meals/${mealId}/recommend`, token, 'POST', {}),
+    { params: Promise.resolve({ id: mealId }) },
+  )
+  const first = request(memberToken)
+  await started.promise
+  try {
+    const busy = await request(secondToken)
+    assert.equal(busy.status, 429)
+    assert.equal((await busy.json()).error.code, 'recommendBusy')
+  } finally {
+    release.resolve()
+  }
+  assert.equal((await first).status, 200)
+  assert.equal((await request(memberToken)).status, 200)
+})
+
+test('历史饭局拒绝非法页大小，超过 50 条时用游标翻页', async () => {
+  const { GET } = await import('../app/api/v1/meals/route')
+  const get = (query: string) => GET(
+    authReq('http://localhost/api/v1/meals?status=history&' + query, adminToken),
+    { params: Promise.resolve({}) },
+  )
+  for (const value of ['', '0', '-1', '1.5', 'abc', 'Infinity']) {
+    const res = await get('limit=' + value)
+    assert.equal(res.status, 400)
+    assert.equal((await res.json()).error.code, 'limitInvalid')
+  }
+  const { db } = await import('../lib/db/client')
+  const { meals, orders, users } = await import('../lib/db/schema')
+  const userId = db.select().from(users).get()!.id
+  for (let i = 0; i < 51; i++) {
+    const id = 'history-' + i
+    db.insert(meals).values({
+      id, date: '2026-12-20', mealType: 'dinner', status: 'done',
+      diningTime: 1000, orderDeadline: 900, createdBy: userId,
+    }).run()
+    db.insert(orders).values({ mealId: id, dishId, userId, quantity: 1 }).run()
+  }
+  const page = await (await get('limit=101&before=1001:history')).json()
+  assert.equal(page.data.length, 50)
+  assert.equal(page.hasMore, true)
+  assert.equal(page.nextBefore, '1000:' + page.data[49].id)
+  const last = await (await get('before=' + page.nextBefore)).json()
+  assert.equal(last.data.length, 1)
+  assert.equal(last.nextBefore, null)
+  assert.equal(last.hasMore, false)
+})
 
 test('PATCH /api/v1/meals/:id 支持认领掌勺、状态流转与权限校验', async () => {
   // 普通成员未认领掌勺时不能修改饭局状态
@@ -318,6 +412,14 @@ test('API 令牌支持只读范围限制与过期失效', async () => {
   )
   assert.equal(patchBlocked.status, 403)
   assert.equal((await patchBlocked.json()).error.code, 'tokenReadOnly')
+
+  const recommend = await import('../app/api/v1/meals/[id]/recommend/route')
+  const denied = await recommend.POST(
+    authReq('http://localhost/recommend', readOnly.token, 'POST', {}),
+    { params: Promise.resolve({ id: mealId }) },
+  )
+  assert.equal(denied.status, 403)
+  assert.equal((await denied.json()).error.code, 'tokenReadOnly')
 
   // 过期令牌直接返回 401
   const expired = issueToken(admin.id, 'expired-token', {

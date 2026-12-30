@@ -159,7 +159,17 @@ export function buildRequest(
         family: ctx.familyName,
         meal: ctx.meal,
         cook: ctx.cookName,
-        dishes: ctx.dishes.map(({ name, total, people }) => ({ name, total, people })),
+        dishes: ctx.dishes.map(({ name, total, people, labels }) => ({
+          name,
+          total,
+          people,
+          // 推送上下文仅在允许展示备注时提供标签，按完整姓名前缀取回备注。
+          notes: people.map((person, index) => {
+            const label = labels?.[index]
+            const prefix = person + (ctx.locale === 'zh' ? '：' : ': ')
+            return label?.startsWith(prefix) ? label.slice(prefix.length) : null
+          }),
+        })),
       }
   }
   return { url, body: JSON.stringify(body), headers }

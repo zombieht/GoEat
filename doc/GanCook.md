@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> 本文是上游项目 GanCook 的历史归档。最新安装与使用说明请以 [GoEat README](../README.md) 和 [使用指南](./GUIDE.md) 为准。
+
 <div align="center">
 
 <img src="../public/logo.webp" width="96" height="96" alt="干饭厨子" />
