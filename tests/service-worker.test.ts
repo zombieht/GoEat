@@ -14,6 +14,8 @@ test('安装时缓存离线资源后才跳过等待', async () => {
       open: async () => ({
         async addAll(paths: string[]) {
           assert.ok(paths.includes('/offline.html'))
+          assert.ok(paths.includes('/icon-192.png?v=b1'))
+          assert.ok(paths.includes('/icon-512.png?v=b1'))
           steps.push('cached')
         },
       }),
@@ -52,7 +54,8 @@ function worker(put: (request: Request) => Promise<void>) {
   const entries = new Set<Request>()
   let scans = 0
   const cache = {
-    match: async () => undefined,
+    match: async (request: Request) =>
+      request.url.includes('/icon-') ? new Response('cached') : undefined,
     async put(request: Request) {
       await put(request)
       entries.add(request)
@@ -113,4 +116,14 @@ test('并发请求批量清理，独立限制图解和缩略图，不缓存家�
   assert.equal(scans(), 1)
   assert.equal(entries.size, 108)
   assert.equal([...entries].filter((req) => req.url.includes('/recipes/')).length, 12)
+})
+
+test('仅精确命中清单图标版本', async () => {
+  const { load } = worker(async () => {})
+  for (const size of [192, 512]) {
+    const path = `/icon-${size}.png`
+    assert.equal(await (await load(path + '?v=b1').response)?.text(), 'cached')
+    assert.equal(load(path).response, undefined)
+    assert.equal(load(path + '?v=b1&x=1').response, undefined)
+  }
 })

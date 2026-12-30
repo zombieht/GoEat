@@ -1,12 +1,12 @@
 import 'server-only'
+import { createReadStream } from 'node:fs'
 import { lstat, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import type Database from 'better-sqlite3'
-import { strToU8 } from 'fflate'
+import { strToU8, Zip, ZipPassThrough } from 'fflate'
 import { db } from '@/lib/db/client'
 import { UPLOAD_DIR } from '@/lib/env'
-import { streamArchive, type ArchiveEntry } from '@/lib/menu-archive'
 import { APP_VERSION } from '@/lib/version'
 
 export type BackupOptions = {
@@ -57,7 +57,17 @@ export function buildBackupArchive(options: BackupOptions = {}) {
   const sqlite = options.sqlite ?? db.$client
   const uploadDir = options.uploadDir ?? UPLOAD_DIR
 
-  async function* entries(): AsyncGenerator<ArchiveEntry> {
+  async function* encode() {
+    const chunks: Uint8Array[] = []
+    const archive = new Zip((error, chunk) => {
+      if (error) throw error
+      chunks.push(chunk)
+    })
+    function add(name: string, data: Uint8Array) {
+      const entry = new ZipPassThrough(name)
+      archive.add(entry)
+      entry.push(data, true)
+    }
     const dir = await mkdtemp(join(tmpdir(), 'goeat-backup-'))
     const snapshot = join(dir, 'app.db')
     try {
@@ -73,33 +83,78 @@ export function buildBackupArchive(options: BackupOptions = {}) {
         },
         note: 'Restoring requires keeping your existing *.secret files (or environment secrets) separately.',
       }
-      yield {
-        name: 'backup-manifest.json',
-        data: strToU8(JSON.stringify(manifest, null, 2)),
+      add('backup-manifest.json', strToU8(JSON.stringify(manifest, null, 2)))
+      yield* chunks.splice(0)
+
+      // 消费者拉取下一块时才继续读取快照，限制慢连接占用的内存。
+      const entry = new ZipPassThrough('app.db')
+      archive.add(entry)
+      for await (const chunk of createReadStream(snapshot, {
+        highWaterMark: 64 * 1024,
+      })) {
+        entry.push(chunk)
+        yield* chunks.splice(0)
       }
-      yield {
-        name: 'app.db',
-        data: await readFile(snapshot),
-      }
+      entry.push(new Uint8Array(), true)
+      yield* chunks.splice(0)
       for await (const file of walkUploads(uploadDir)) {
-        try {
-          yield {
-            name: file.archivePath,
-            data: await readFile(file.filePath),
-          }
-        } catch {
-          // 备份期间被并发删除的图片直接跳过，避免中断整份备份。
-        }
+        const data = await readFile(file.filePath).catch(() => null)
+        if (!data) continue
+        add(file.archivePath, data)
+        yield* chunks.splice(0)
       }
+      archive.end()
+      yield* chunks
     } finally {
+      archive.terminate()
       await rm(dir, { recursive: true, force: true }).catch(() => undefined)
     }
   }
 
-  const raw = streamArchive(entries())
-  if (!options.onFinished) return raw
+  const source = encode()
+  const raw = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const chunk = await source.next()
+      if (chunk.done) controller.close()
+      else controller.enqueue(chunk.value)
+    },
+    async cancel() {
+      await source.return(undefined)
+    },
+  })
+  return options.onFinished ? onStreamFinished(raw, options.onFinished) : raw
+}
 
-  const onFinished = options.onFinished
+type ExportKind = 'backup' | 'menu'
+const state = globalThis as typeof globalThis & {
+  __goeatLeases?: Partial<Record<ExportKind, { expires: number }>>
+}
+
+/** 每类导出独占五分钟，过期连接结束时不能释放新连接的租约。 */
+export function leasedExport(
+  kind: ExportKind,
+  build: () => ReadableStream<Uint8Array>,
+) {
+  const leases = (state.__goeatLeases ??= {})
+  const now = Date.now()
+  if ((leases[kind]?.expires ?? 0) > now) return null
+  const lease = { expires: now + 300_000 }
+  leases[kind] = lease
+  function release() {
+    if (leases[kind] === lease) delete leases[kind]
+  }
+  try {
+    return onStreamFinished(build(), release)
+  } catch (error) {
+    release()
+    throw error
+  }
+}
+
+function onStreamFinished(
+  raw: ReadableStream<Uint8Array>,
+  onFinished: () => void,
+) {
   let finished = false
   const finish = () => {
     if (finished) return

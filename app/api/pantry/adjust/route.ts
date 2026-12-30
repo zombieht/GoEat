@@ -1,3 +1,4 @@
+import { isSameOriginRequest } from '@/lib/net/same-origin'
 import { getCurrentUser } from '@/lib/auth/user'
 import { db } from '@/lib/db/client'
 import { adjustQuantities, validAdjustments } from '@/lib/pantry-batch'
@@ -8,7 +9,7 @@ export async function POST(req: Request) {
   if (!(await getCurrentUser())) return new Response(null, { status: 401 })
   if (
     req.headers.get('x-goeat') !== 'pantry' ||
-    req.headers.get('sec-fetch-site') === 'cross-site' ||
+    !isSameOriginRequest(req) ||
     req.headers.get('content-type') !== 'application/json'
   )
     return new Response(null, { status: 403 })

@@ -1,3 +1,4 @@
+import { isSameOriginRequest } from '@/lib/net/same-origin'
 import { revalidatePath } from 'next/cache'
 import { getCurrentUser } from '@/lib/auth/user'
 import { getT } from '@/lib/i18n/server'
@@ -15,11 +16,10 @@ export const dynamic = 'force-dynamic'
  * - 拒绝浏览器标记为跨站的请求（Route Handler 没有 Server Actions 自带的来源校验）
  */
 export async function POST(req: Request) {
-  const t = await getT()
-  const site = req.headers.get('sec-fetch-site')
-  if (site && site !== 'same-origin' && site !== 'none')
+  if (!isSameOriginRequest(req))
     return Response.json({ ok: false, error: 'forbidden' }, { status: 403 })
 
+  const t = await getT()
   const me = await getCurrentUser()
   if (!me)
     return Response.json({ ok: false, error: t('err.loginRequired') }, { status: 401 })

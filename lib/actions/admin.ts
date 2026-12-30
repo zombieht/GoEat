@@ -35,14 +35,15 @@ import type { User } from '@/lib/db/schema'
 
 export type ActionResult = { ok: true } | { ok: false; error: string }
 
-async function requireAdminUser(): Promise<
-  { ok: true; me: User } | { ok: false; error: string }
+export async function requireAdminUser(): Promise<
+  | { ok: true; me: Pick<User, 'id' | 'sessionVersion'> }
+  | { ok: false; error: string }
 > {
   const t = await getT()
   const me = await getCurrentUser()
   if (!me) return { ok: false, error: t('err.loginRequired') }
   if (!me.isAdmin) return { ok: false, error: t('err.adminRequired') }
-  return { ok: true, me }
+  return { ok: true, me: { id: me.id, sessionVersion: me.sessionVersion } }
 }
 
 export async function updateFamilySettings(input: {

@@ -1,3 +1,4 @@
+import { isSameOriginRequest } from '@/lib/net/same-origin'
 import { z } from 'zod'
 import { getCurrentUser } from '@/lib/auth/user'
 import { db } from '@/lib/db/client'
@@ -18,7 +19,7 @@ export async function POST(req: Request) {
   const contentType = req.headers.get('content-type')?.toLowerCase() ?? ''
   if (
     !contentType.startsWith('application/json') ||
-    req.headers.get('sec-fetch-site') === 'cross-site'
+    !isSameOriginRequest(req)
   )
     return new Response(null, { status: 403 })
   const input = request.safeParse(await req.json().catch(() => null))
